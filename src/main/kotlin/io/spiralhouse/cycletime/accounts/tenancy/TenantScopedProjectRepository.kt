@@ -36,7 +36,7 @@ class TenantScopedProjectRepository(
 
     override suspend fun findById(id: ProjectId) = inner.findById(id).ifVisible()
     override suspend fun findIncludingDeleted(id: ProjectId) = inner.findIncludingDeleted(id).ifVisible()
-    override suspend fun findByKey(key: String) = inner.findByKey(key).ifVisible()
+    override suspend fun findByKey(key: String) = findAll().firstOrNull { it.key.equals(key, ignoreCase = true) }
     override suspend fun findByStatus(status: ProjectStatus) = inner.findByStatus(status).visible()
     override suspend fun findAll() = inner.findAll().visible()
     override suspend fun findDeleted() = inner.findDeleted().visible()

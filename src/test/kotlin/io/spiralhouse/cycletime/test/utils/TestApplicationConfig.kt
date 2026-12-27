@@ -121,7 +121,7 @@ fun testSDKApplication(
 ) = testApplication {
     // Create isolated test database
     val testDatabase = Database.connect(
-        url = "jdbc:h2:mem:test_${System.currentTimeMillis()};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+        url = "jdbc:h2:mem:test_${java.util.UUID.randomUUID()};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
         driver = "org.h2.Driver"
     )
 
@@ -247,7 +247,7 @@ fun testApplicationWithDependencies(
     block: suspend ApplicationTestBuilder.() -> Unit
 ) = testApplication {
     val testDatabase = Database.connect(
-        url = "jdbc:h2:mem:test_deps_${System.currentTimeMillis()};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+        url = "jdbc:h2:mem:test_deps_${java.util.UUID.randomUUID()};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
         driver = "org.h2.Driver"
     )
 
@@ -339,7 +339,7 @@ fun testSDKApplication(
 ): Unit = runBlocking {
     // Create isolated test database
     val testDatabase = Database.connect(
-        url = "jdbc:h2:mem:test_${System.currentTimeMillis()};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+        url = "jdbc:h2:mem:test_${java.util.UUID.randomUUID()};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
         driver = "org.h2.Driver"
     )
 

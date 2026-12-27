@@ -28,30 +28,36 @@ class WorkspaceService(
         graphLock.withLock { unitOfWork.execute { agentState.recordActivity(caller, timeProvider.now()) } }
     }
 
-    /** Links the current folder to the project; does nothing when the request has no folder. */
-    suspend fun bind(projectId: ProjectId) {
-        val path = currentWorkspace() ?: return
+    /** Links the current folder to the project; false when the request names no folder. */
+    suspend fun bind(projectId: ProjectId): Boolean {
+        val path = folder() ?: return false
         graphLock.withLock { unitOfWork.execute { agentState.bindWorkspace(path, projectId, timeProvider.now()) } }
+        return true
     }
 
-    /** The live project the current folder is linked to, if any. */
+    /** The live project that the current folder, or the nearest linked folder above it, belongs to. */
     suspend fun boundProject(): Project? {
-        val path = currentWorkspace() ?: return null
+        var path = folder() ?: return null
         return unitOfWork.execute {
-            agentState.projectForWorkspace(path)?.let { projectRepository.findById(it) }
+            var linked: ProjectId? = null
+            while (linked == null && path.isNotEmpty()) {
+                linked = agentState.projectForWorkspace(path)
+                path = path.substringBeforeLast('/', "")
+            }
+            linked?.let { projectRepository.findById(it) }
         }
     }
 
     /**
-     * The project named by [ref] (key, id or name), else the folder's project, else the only one.
-     * Naming a project links the folder to it if it has none; [rebind] replaces an existing link.
+     * The project named by [ref] (key, id or name), else the folder's project. Only a request
+     * that names no folder at all may fall back to the only project there is.
      */
-    suspend fun resolve(ref: String?, rebind: Boolean = false): Project {
-        if (ref.isNullOrBlank()) return boundProject() ?: onlyProject()
-        val project = find(ref) ?: throw ValidationException("No project '$ref'. Projects: ${describeAll()}")
-        if (rebind || boundProject() == null) bind(project.id)
-        return project
+    suspend fun resolve(ref: String?): Project {
+        if (ref.isNullOrBlank()) return boundProject() ?: withoutLink()
+        return find(ref) ?: throw ValidationException("No project '$ref'. Projects: ${describeAll()}")
     }
+
+    private suspend fun folder(): String? = currentWorkspace()?.trimEnd('/')?.takeIf { it.isNotEmpty() }
 
     /** A live project by id, key or name. */
     suspend fun find(ref: String): Project? = unitOfWork.execute {
@@ -65,14 +71,18 @@ class WorkspaceService(
         }
     }
 
-    private suspend fun onlyProject(): Project {
+    private suspend fun withoutLink(): Project {
         val all = unitOfWork.execute { projectRepository.findAll() }
-        return all.singleOrNull() ?: throw ValidationException(
-            if (all.isEmpty()) {
-                "No project yet. Create one with project_create_project"
-            } else {
-                "This folder is not linked to a project and there are several. Pass project: ${describeAll()}"
-            }
+        if (all.isEmpty()) {
+            throw ValidationException("No project yet. Create one with project_create_project")
+        }
+        if (folder() == null) {
+            return all.singleOrNull()
+                ?: throw ValidationException("There are several projects. Pass project: ${describeAll()}")
+        }
+        throw ValidationException(
+            "This folder is not linked to a project. Link it with project_link_folder, create one for it " +
+                "with project_create_project, or pass project. Projects: ${describeAll()}"
         )
     }
 
