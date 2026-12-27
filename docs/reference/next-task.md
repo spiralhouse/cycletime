@@ -29,13 +29,16 @@ A task is ready when all of these hold:
 ## Which ready task comes first
 
 1. A task you already have in progress. Finish it before starting something new.
-2. The most urgent one: urgent, high, medium, low, none. A task also counts as being as
+2. A task that was interrupted: the session holding it ended, died or went quiet before
+   finishing. The answer says so.
+3. The most urgent one: urgent, high, medium, low, none. A task also counts as being as
    urgent as the most urgent unfinished task that is waiting for it, so the groundwork for
    something urgent is done first.
-3. Position in the project: tasks with an explicit `position` first (lowest first), then the
+4. Position in the project: tasks with an explicit `position` first (lowest first), then the
    rest in the order they were created.
 
-The answer says why the task was chosen. If nothing is ready, it lists what each unfinished
+Among several tasks of the same kind (1 or 2), urgency and position decide. The answer says
+why the task was chosen, and names tasks other sessions are working on. If nothing is ready, it lists what each unfinished
 task is waiting for.
 
 ## Who holds a task
@@ -44,8 +47,7 @@ task is waiting for.
 - Another session is not offered a task you hold, and `ready` is not shown for it.
 - The preview of the next task that comes back when you finish one reserves nothing.
 - A reservation ends when you finish, block or release the task, when your session ends, or
-  after your session has been silent for 30 minutes. A task that was in progress is then
-  offered again as "resume".
+  after your session has been silent for 30 minutes.
 
 ## "Blocked by"
 

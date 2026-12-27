@@ -158,12 +158,15 @@ class DefaultProjectToolProvider(
         val graph = board.graph
         val tasks = graph.byId.values.filter { it.projectId == project.id && graph.isLeaf(it) }
         val open = tasks.filter { !it.isFinished }
+        val held = issueService.heldElsewhere(open)
+        val ready = open.filter { it.id !in held && graph.isReady(it) }
         val blocked = open.filter { !graph.isReady(it) && it.status != IssueStatus.IN_REVIEW }
         return compact(
             "project" to project.key,
             "name" to project.name,
             "done" to "${tasks.size - open.size}/${tasks.size}",
-            "ready" to open.count { graph.isReady(it) },
+            "ready" to ready.size,
+            "heldElsewhere" to held.size.takeIf { it > 0 },
             "waiting" to blocked.size,
             "inProgress" to open.filter { it.status == IssueStatus.IN_PROGRESS }.take(MAX_SHOWN)
                 .map { brief(board, it) },
