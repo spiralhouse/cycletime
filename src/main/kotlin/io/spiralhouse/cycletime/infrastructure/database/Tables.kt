@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.infrastructure.database
 
+import io.spiralhouse.cycletime.accounts.ACCOUNT_TABLES
+import io.spiralhouse.cycletime.billing.BILLING_TABLES
 import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.dao.id.IdTable
 import org.jetbrains.exposed.sql.Column
@@ -16,6 +18,9 @@ object ProjectsTable : IdTable<String>("projects") {
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")
     val deletedAt = timestamp("deleted_at").nullable()
+
+    /** The owning team on a team server; null in local mode. */
+    val teamId = varchar("team_id", 36).nullable().index()
 
     override val primaryKey = PrimaryKey(id)
 
@@ -94,6 +99,7 @@ object SessionStatesTable : IdTable<String>("session_states") {
     val lastActivity = timestamp("last_activity")
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")
+    val teamId = varchar("team_id", 36).nullable()
 
     override val primaryKey = PrimaryKey(id)
 
@@ -193,7 +199,7 @@ object TableRegistry {
         // Tables with dependencies on IssuesTable
         IssueDependenciesTable, // References IssuesTable
         IssueLabelsTable        // References IssuesTable
-    )
+    ) + ACCOUNT_TABLES + BILLING_TABLES
 
     /**
      * Validates that all table objects are registered.
