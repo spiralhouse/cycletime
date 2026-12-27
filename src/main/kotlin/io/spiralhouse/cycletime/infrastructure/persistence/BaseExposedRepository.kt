@@ -1,7 +1,6 @@
 package io.spiralhouse.cycletime.infrastructure.persistence
 
 import io.spiralhouse.cycletime.domain.services.TimeProvider
-import kotlinx.coroutines.Dispatchers
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.transactions.TransactionManager
 import org.jetbrains.exposed.sql.transactions.experimental.newSuspendedTransaction
@@ -72,9 +71,9 @@ abstract class BaseExposedRepository(
         } else {
             // No transaction - create new transaction (thread-safe)
             if (database != null) {
-                newSuspendedTransaction(Dispatchers.IO, database) { block() }
+                newSuspendedTransaction(transactionContext(), database) { block() }
             } else {
-                newSuspendedTransaction(Dispatchers.IO) { block() }
+                newSuspendedTransaction(transactionContext()) { block() }
             }
         }
     }
