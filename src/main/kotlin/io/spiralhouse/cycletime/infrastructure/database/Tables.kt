@@ -11,6 +11,8 @@ object ProjectsTable : IdTable<String>("projects") {
     val name = varchar("name", 255)
     val description = text("description").nullable()
     val status = varchar("status", 50).default("active")
+    val key = varchar("project_key", 12).nullable()
+    val nextIssueNumber = integer("next_issue_number").default(1)
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")
     val deletedAt = timestamp("deleted_at").nullable()
@@ -19,6 +21,7 @@ object ProjectsTable : IdTable<String>("projects") {
 
     init {
         index(false, deletedAt, id)
+        uniqueIndex(key)
     }
 }
 
@@ -33,6 +36,11 @@ object IssuesTable : IdTable<String>("issues") {
     val priority = integer("priority").default(0)
     val estimate = integer("estimate").nullable()
     val assigneeId = varchar("assignee_id", 100).nullable()
+    val number = integer("issue_number").nullable()
+    val position = integer("position").nullable()
+    val blockedReason = text("blocked_reason").nullable()
+    val claimedBy = varchar("claimed_by", 200).nullable()
+    val claimedAt = timestamp("claimed_at").nullable()
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")
     val deletedAt = timestamp("deleted_at").nullable()
@@ -46,6 +54,7 @@ object IssuesTable : IdTable<String>("issues") {
         index(false, assigneeId)
         index(false, projectId, type, status)
         index(false, deletedAt, parentId)
+        uniqueIndex(projectId, number)
     }
 }
 
@@ -132,6 +141,23 @@ object AuditLogsTable : IdTable<String>("audit_logs") {
     }
 }
 
+/** Which project a caller's folder belongs to. */
+object WorkspacesTable : Table("workspaces") {
+    val path = varchar("path", 1000)
+    val projectId = varchar("project_id", 100)
+    val boundAt = timestamp("bound_at")
+
+    override val primaryKey = PrimaryKey(path)
+}
+
+/** When each agent session was last heard from, so that its claims can lapse. */
+object ClientSessionsTable : Table("client_sessions") {
+    val id = varchar("id", 200)
+    val lastSeenAt = timestamp("last_seen_at")
+
+    override val primaryKey = PrimaryKey(id)
+}
+
 /**
  * Central registry for all database tables.
  *
@@ -157,6 +183,8 @@ object TableRegistry {
         ProjectsTable,
         WorkflowsTable,
         AuditLogsTable,
+        WorkspacesTable,
+        ClientSessionsTable,
 
         // Tables with dependencies on ProjectsTable
         IssuesTable,        // References ProjectsTable
