@@ -1,9 +1,12 @@
 package io.spiralhouse.cycletime.mcp.tools
 
 import io.spiralhouse.cycletime.application.dto.WorkflowDto
+import io.spiralhouse.cycletime.application.services.IssueApplicationService
 import io.spiralhouse.cycletime.application.services.WorkflowApplicationService
 import io.spiralhouse.cycletime.domain.repositories.WorkflowRepository
 import io.spiralhouse.cycletime.domain.services.TimeProvider
+import io.spiralhouse.cycletime.domain.valueobjects.IssueId
+import io.spiralhouse.cycletime.domain.valueobjects.IssueStatus
 import io.spiralhouse.cycletime.domain.valueobjects.WorkflowId
 import kotlinx.serialization.json.*
 
@@ -15,7 +18,8 @@ import kotlinx.serialization.json.*
 class DefaultWorkflowToolProvider(
     private val workflowService: WorkflowApplicationService,
     private val workflowRepository: WorkflowRepository,
-    private val timeProvider: TimeProvider
+    private val timeProvider: TimeProvider,
+    private val issueService: IssueApplicationService
 ) : AbstractToolProvider() {
     override val namespace: String = "workflow"
     
@@ -62,6 +66,7 @@ class DefaultWorkflowToolProvider(
                         allowedStatuses = setOf(
                             io.spiralhouse.cycletime.domain.valueobjects.IssueStatus.TODO,
                             io.spiralhouse.cycletime.domain.valueobjects.IssueStatus.IN_PROGRESS,
+                            io.spiralhouse.cycletime.domain.valueobjects.IssueStatus.IN_REVIEW,
                             io.spiralhouse.cycletime.domain.valueobjects.IssueStatus.DONE
                         ),
                         timeProvider = timeProvider
@@ -197,35 +202,37 @@ class DefaultWorkflowToolProvider(
         ),
         Tool(
             name = "execute_workflow_stage",
-            description = "Execute a specific workflow stage",
+            description = "Move an issue to a workflow stage (a status), if the workflow and the status rules allow it",
             parametersSchema = buildJsonObject {
                 put("type", "object")
                 put("properties", buildJsonObject {
                     put("workflowId", buildRequiredStringParam("Workflow ID"))
-                    put("stage", buildRequiredStringParam("Stage name to execute"))
-                    put("context", buildJsonObject {
-                        put("type", "object")
-                        put("description", "Execution context")
-                    })
+                    put("stage", buildRequiredStringParam("Status to move the issue to, e.g. IN_PROGRESS"))
+                    put("issueId", buildRequiredStringParam("Issue ID"))
                 })
                 put("required", buildJsonArray { 
                     add("workflowId")
                     add("stage")
+                    add("issueId")
                 })
             },
             handler = ToolHandler.Async { params ->
                 Result.runCatching {
                     val workflowId = extractRequiredParam(params, "workflowId")
-                    val stage = extractRequiredParam(params, "stage")
-                    val context = params.jsonObject["context"]?.jsonObject
+                    val stage = IssueStatus.fromString(extractRequiredParam(params, "stage"))
+                    val issueId = IssueId(extractRequiredParam(params, "issueId"))
 
-                    // For now, return success response
+                    val workflow = workflowRepository.findById(WorkflowId.fromString(workflowId))
+                        ?: throw IllegalArgumentException("Workflow not found: $workflowId")
+                    val issue = issueService.moveToStage(issueId, workflow, stage)
+
                     buildJsonObject {
                         put("workflowId", workflowId)
-                        put("stage", stage)
-                        put("status", "executed")
-                        put("result", "Stage completed successfully")
-                        put("nextStage", "next-stage-placeholder")
+                        put("issueId", issue.id.value)
+                        put("status", issue.status.name)
+                        put("nextStages", buildJsonArray {
+                            workflow.getValidTransitions(issue.status).forEach { add(it.name) }
+                        })
                     }
                 }
             }

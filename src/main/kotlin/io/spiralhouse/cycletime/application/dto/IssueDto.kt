@@ -64,6 +64,22 @@ data class IssueDto(
 }
 
 /**
+ * The next ready task of a project, with progress counts over its leaf issues.
+ *
+ * @property task The first ready task, or null when none is ready
+ * @property remaining Leaf issues that are neither DONE nor CANCELED
+ * @property inProgress Leaf issues that are IN_PROGRESS or IN_REVIEW
+ * @property blocked Leaf issues in BACKLOG or TODO with a dependency that is not DONE
+ */
+@Serializable
+data class NextTaskDto(
+    val task: IssueDto?,
+    val remaining: Int,
+    val inProgress: Int,
+    val blocked: Int
+)
+
+/**
  * Data Transfer Object containing a list of issues.
  */
 @Serializable

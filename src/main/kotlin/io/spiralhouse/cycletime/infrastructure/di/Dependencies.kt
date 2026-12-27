@@ -331,7 +331,8 @@ private fun DependencyRegistry.configureMCPDependencies() {
     
     provide<DefaultSessionToolProvider> { 
         DefaultSessionToolProvider(
-            sessionService = resolve<SessionApplicationService>()
+            sessionService = resolve<SessionApplicationService>(),
+            issueService = resolve<IssueApplicationService>()
         )
     }
     
@@ -339,7 +340,8 @@ private fun DependencyRegistry.configureMCPDependencies() {
         DefaultWorkflowToolProvider(
             workflowService = resolve<WorkflowApplicationService>(),
             workflowRepository = resolve<WorkflowRepository>(),
-            timeProvider = resolve<TimeProvider>()
+            timeProvider = resolve<TimeProvider>(),
+            issueService = resolve<IssueApplicationService>()
         )
     }
 }

@@ -96,8 +96,8 @@ object MCPSdkServerTestFactory {
         val toolProviders = listOf(
             DefaultProjectToolProvider(projectService, projectRepository),
             DefaultIssueToolProvider(issueService, issueRepository),
-            DefaultSessionToolProvider(sessionService),
-            DefaultWorkflowToolProvider(workflowService, workflowRepository, timeProvider)
+            DefaultSessionToolProvider(sessionService, issueService),
+            DefaultWorkflowToolProvider(workflowService, workflowRepository, timeProvider, issueService)
         )
 
         // Create resource providers (business logic)

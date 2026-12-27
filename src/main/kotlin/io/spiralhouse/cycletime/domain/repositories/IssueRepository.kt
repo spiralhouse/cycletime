@@ -85,6 +85,15 @@ interface IssueRepository {
      * @param issue The issue to persist
      */
     suspend fun save(issue: Issue)
+
+    /**
+     * Persists the status, assignee and update time of a claimed issue, but only if the
+     * stored issue is still active and in BACKLOG or TODO.
+     *
+     * @param issue The issue already moved to its claimed state
+     * @return true if this call claimed it, false if it was no longer claimable
+     */
+    suspend fun claim(issue: Issue): Boolean
     
     /**
      * Persists multiple issues in a batch operation.

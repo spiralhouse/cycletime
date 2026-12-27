@@ -115,6 +115,16 @@ class MockIssueRepository(
         return issues.values.filter { it.type == type }
     }
     
+    override suspend fun claim(issue: Issue): Boolean {
+        val stored = issues[issue.id] ?: return false
+        // The caller's entity is often the stored one, already moved to IN_PROGRESS
+        if (stored !== issue && stored.status != IssueStatus.BACKLOG && stored.status != IssueStatus.TODO) {
+            return false
+        }
+        save(issue)
+        return true
+    }
+
     override suspend fun save(issue: Issue) {
         saveCallCount++
         issues[issue.id] = issue

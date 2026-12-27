@@ -55,6 +55,29 @@ abstract class AbstractToolProvider : ToolProvider {
     }
     
     /**
+     * Extracts an optional array of strings; absent or null gives an empty list.
+     *
+     * @throws IllegalArgumentException if the value is not an array of strings
+     */
+    protected fun extractStringList(params: JsonElement, key: String): List<String> {
+        val value = params.jsonObject[key]
+        if (value == null || value is JsonNull) return emptyList()
+        require(value is JsonArray && value.all { it is JsonPrimitive && it.isString }) {
+            "$key must be an array of strings"
+        }
+        return value.map { it.jsonPrimitive.content }
+    }
+
+    /**
+     * Builds an array-of-strings parameter schema for MCP tool definitions.
+     */
+    protected fun buildStringArrayParam(description: String): JsonObject = buildJsonObject {
+        put("type", "array")
+        put("description", description)
+        put("items", buildJsonObject { put("type", "string") })
+    }
+
+    /**
      * Builds a required string parameter schema for MCP tool definitions.
      * 
      * @param description The parameter description

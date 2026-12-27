@@ -10,6 +10,7 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.*
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
+import io.spiralhouse.cycletime.application.services.IssueApplicationService
 import io.spiralhouse.cycletime.application.services.SessionApplicationService
 import io.spiralhouse.cycletime.application.commands.CreateSessionCommand
 import io.spiralhouse.cycletime.application.dto.*
@@ -34,11 +35,13 @@ import java.util.UUID
 class DefaultSessionToolProviderUnitTest : StringSpec({
 
     lateinit var mockSessionService: SessionApplicationService
+    lateinit var mockIssueService: IssueApplicationService
     lateinit var toolProvider: DefaultSessionToolProvider
 
     beforeEach {
         mockSessionService = mockk(relaxed = true)
-        toolProvider = DefaultSessionToolProvider(mockSessionService)
+        mockIssueService = mockk()
+        toolProvider = DefaultSessionToolProvider(mockSessionService, mockIssueService)
     }
 
     // TDD Cycle 1: Tool Registration Tests
@@ -172,30 +175,25 @@ class DefaultSessionToolProviderUnitTest : StringSpec({
         }
     }
 
-    "get_next_task should return raw task data JSON" {
+    "get_next_task should pass its parameters on and return the task with the counts" {
         runTest {
-            val sessionKey = "12345678-1234-1234-1234-123456789abc"
-            val getNextTaskTool = toolProvider.getAsyncTools().first { it.name == "get_next_task" }
-            val params = buildJsonObject {
-                put("sessionKey", sessionKey)
-            }
+            val projectId = UUID.randomUUID().toString()
+            coEvery { mockIssueService.nextTask(ProjectId(projectId), "worker-1", true) } returns
+                NextTaskDto(task = null, remaining = 3, inProgress = 2, blocked = 1)
 
-            val result = getNextTaskTool.handler.let { handler ->
-                when (handler) {
-                    is ToolHandler.Async -> handler.handler(params).getOrThrow()
-                    else -> throw IllegalStateException("Expected async handler")
-                }
-            }
+            val result = toolProvider.invoke("get_next_task", buildJsonObject {
+                put("projectId", projectId)
+                put("assigneeId", "worker-1")
+                put("claim", true)
+            }).getOrThrow().jsonObject
 
-            // Should return raw JSON data (wrapping happens in McpToolHandler, not provider)
-            result.shouldBeInstanceOf<JsonObject>()
-            result["id"]!!.jsonPrimitive.content shouldBe "task-1"
-            result["title"]!!.jsonPrimitive.content shouldBe "Continue development on current feature"
-            result["priority"]!!.jsonPrimitive.content shouldBe "high"
-            result["sessionKey"]!!.jsonPrimitive.content shouldBe sessionKey
+            result["task"] shouldBe JsonNull
+            result["remaining"]!!.jsonPrimitive.int shouldBe 3
+            result["inProgress"]!!.jsonPrimitive.int shouldBe 2
+            result["blocked"]!!.jsonPrimitive.int shouldBe 1
         }
     }
-
+    
     "get_active_session should return raw session data JSON" {
         runTest {
             val sessionKey = "12345678-1234-1234-1234-123456789abc"
@@ -417,24 +415,24 @@ class DefaultSessionToolProviderUnitTest : StringSpec({
     }
 
     // TDD Cycle 5: Enhanced Features Tests
-    "get_next_task should handle optional sessionKey parameter" {
+    "get_next_task should not claim unless asked" {
         runTest {
-            val getNextTaskTool = toolProvider.getAsyncTools().first { it.name == "get_next_task" }
-            val params = buildJsonObject {
-                // No sessionKey parameter (should be optional)
-            }
+            val projectId = UUID.randomUUID().toString()
+            coEvery { mockIssueService.nextTask(ProjectId(projectId), null, false) } returns
+                NextTaskDto(task = null, remaining = 0, inProgress = 0, blocked = 0)
 
-            val result = getNextTaskTool.handler.let { handler ->
-                when (handler) {
-                    is ToolHandler.Async -> handler.handler(params).getOrThrow()
-                    else -> throw IllegalStateException("Expected async handler")
-                }
-            }
+            toolProvider.invoke("get_next_task", buildJsonObject { put("projectId", projectId) }).getOrThrow()
 
-            // Should not throw an exception and return raw task data
-            result.shouldBeInstanceOf<JsonObject>()
-            result["id"]!!.jsonPrimitive.content shouldBe "task-1"
-            result["sessionKey"]!!.jsonPrimitive.content shouldBe "default"
+            coVerify(exactly = 1) { mockIssueService.nextTask(ProjectId(projectId), null, false) }
+        }
+    }
+
+    "get_next_task should fail without projectId" {
+        runTest {
+            val result = toolProvider.invoke("get_next_task", buildJsonObject {})
+
+            result.exceptionOrNull()?.message shouldContain "projectId is required"
+            coVerify(exactly = 0) { mockIssueService.nextTask(any(), any(), any()) }
         }
     }
 
@@ -460,3 +458,6 @@ class DefaultSessionToolProviderUnitTest : StringSpec({
         }
     }
 })
+
+private suspend fun DefaultSessionToolProvider.invoke(name: String, params: JsonObject): Result<JsonElement> =
+    (getAsyncTools().first { it.name == name }.handler as ToolHandler.Async).handler(params)

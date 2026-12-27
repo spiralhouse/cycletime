@@ -1,5 +1,9 @@
 package io.spiralhouse.cycletime.unit.mcp.sdk.adapters
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import io.modelcontextprotocol.kotlin.sdk.TextContent
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
@@ -74,22 +78,25 @@ class AdapterSessionManagementTest : StringSpec({
         // GREEN phase will verify actual session creation
     }
 
-    "should use default session when sessionKey not provided to get_next_task" {
+    "should not need a session to call get_next_task" {
         // Given
         val mcpServer = MCPSdkServerTestFactory.createWithProviders()
         val executor = MockSDKToolExecutor(mcpServer.server)
+        val created = executor.executeTool(
+            toolName = "project_create_project",
+            arguments = buildJsonObject { put("name", JsonPrimitive("Plan")) }
+        )
+        val projectId = Json.parseToJsonElement((created.content.first() as TextContent).text!!)
+            .jsonObject["id"]!!.jsonPrimitive.content
 
-        val metadata = emptyMap<String, kotlinx.serialization.json.JsonElement>()
-
-        // When - get_next_task has optional sessionKey parameter
+        // When - no session metadata at all
         val result = executor.executeTool(
             toolName = "session_get_next_task",
-            arguments = buildJsonObject { },
-            meta = metadata
+            arguments = buildJsonObject { put("projectId", JsonPrimitive(projectId)) },
+            meta = emptyMap()
         )
 
-        // Then - should succeed with default session (sessionKey is optional)
-        result shouldNotBe null
+        // Then
         result.isError shouldBe false
     }
 

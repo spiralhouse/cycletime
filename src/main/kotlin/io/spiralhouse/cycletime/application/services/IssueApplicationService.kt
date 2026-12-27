@@ -4,6 +4,7 @@ import io.spiralhouse.cycletime.application.commands.*
 import io.spiralhouse.cycletime.application.dto.*
 import io.spiralhouse.cycletime.application.exceptions.*
 import io.spiralhouse.cycletime.domain.entities.Issue
+import io.spiralhouse.cycletime.domain.entities.Workflow
 import io.spiralhouse.cycletime.domain.exceptions.DomainException
 import io.spiralhouse.cycletime.domain.repositories.IssueRepository
 import io.spiralhouse.cycletime.domain.repositories.ProjectRepository
@@ -11,6 +12,8 @@ import io.spiralhouse.cycletime.domain.repositories.UnitOfWork
 import io.spiralhouse.cycletime.domain.services.TimeProvider
 import io.spiralhouse.cycletime.domain.valueobjects.*
 import io.spiralhouse.cycletime.infrastructure.persistence.queries.HierarchyQueries
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Application service for managing Issue operations.
@@ -37,7 +40,9 @@ import io.spiralhouse.cycletime.infrastructure.persistence.queries.HierarchyQuer
  *
  * ## Thread Safety:
  * All methods are suspend functions designed for concurrent access.
- * The Unit of Work ensures transactional isolation between operations.
+ * The Unit of Work ensures transactional isolation between operations. Operations that read an
+ * existing issue and write it back are additionally serialized by [writeLock], because H2's
+ * isolation alone would let one overwrite another's claim or let two of them form a dependency cycle.
  *
  * @property issueRepository Repository for Issue aggregate persistence
  * @property projectRepository Repository for Project aggregate persistence
@@ -52,6 +57,12 @@ class IssueApplicationService(
     private val unitOfWork: UnitOfWork,
     private val timeProvider: TimeProvider
 ) : ApplicationServiceBase() {
+
+    /** Held around the whole transaction, so the next holder always sees the committed result. */
+    private val writeLock = Mutex()
+
+    private suspend fun <T> writeExisting(block: suspend () -> T): T =
+        writeLock.withLock { unitOfWork.execute(block) }
 
     // ================================================================================
     // CRUD Operations
@@ -123,6 +134,14 @@ class IssueApplicationService(
                 issue.updateAssignee(assigneeId)
             }
 
+            command.status?.let { status -> applyInitialStatus(issue, status) }
+
+            // A new issue has no dependents, so its dependencies cannot form a cycle
+            command.dependencies.forEach { dependencyId ->
+                findIssueOrThrow(dependencyId)
+                issue.addDependency(dependencyId)
+            }
+
             issueRepository.save(issue)
             IssueDto.fromIssue(issue)
         }
@@ -151,7 +170,7 @@ class IssueApplicationService(
      * @throws io.spiralhouse.cycletime.domain.exceptions.DomainException if updates violate domain rules
      */
     suspend fun updateIssue(command: UpdateIssueCommand): IssueDto {
-        return unitOfWork.execute {
+        return writeExisting {
             val issue = findIssueOrThrow(command.id)
 
             // Apply updates
@@ -172,6 +191,11 @@ class IssueApplicationService(
             command.assigneeId?.let { assigneeId ->
                 issue.updateAssignee(assigneeId)
             }
+
+            command.status?.let { status -> transition(issue, status) }
+
+            command.removeDependencies.forEach { issue.removeDependency(it) }
+            command.addDependencies.forEach { addCheckedDependency(issue, it) }
 
             issueRepository.save(issue)
             IssueDto.fromIssue(issue)
@@ -202,7 +226,7 @@ class IssueApplicationService(
      * @throws io.spiralhouse.cycletime.application.exceptions.IssueNotFoundException if the issue doesn't exist at all
      */
     suspend fun deleteIssue(issueId: IssueId) {
-        return unitOfWork.execute {
+        return writeExisting {
             // Check if issue exists (including deleted) for idempotent behavior
             val existingIssue = issueRepository.findIncludingDeleted(issueId)
                 ?: throw IssueNotFoundException(issueId)
@@ -236,7 +260,7 @@ class IssueApplicationService(
      * @throws IllegalStateException if attempting to restore child when parent is deleted
      */
     suspend fun restoreIssue(id: IssueId): IssueDto {
-        return unitOfWork.execute {
+        return writeExisting {
             val issue = issueRepository.findIncludingDeleted(id)
                 ?: throw IssueNotFoundException(id)
 
@@ -282,7 +306,7 @@ class IssueApplicationService(
      * @throws IssueNotFoundException if issue or parent doesn't exist
      */
     suspend fun moveIssue(command: MoveIssueCommand): IssueDto {
-        return unitOfWork.execute {
+        return writeExisting {
             val issue = findIssueOrThrow(command.issueId)
 
             // Determine new parent type and project
@@ -427,20 +451,10 @@ class IssueApplicationService(
      * @throws io.spiralhouse.cycletime.application.exceptions.IssueNotFoundException if either issue doesn't exist
      */
     suspend fun addDependency(command: AddDependencyCommand): IssueDto {
-        return unitOfWork.execute {
+        return writeExisting {
             val issue = findIssueOrThrow(command.issueId)
 
-            // Validate dependency exists
-            val dependency = findIssueOrThrow(command.dependencyId)
-
-            // Check for circular dependency BEFORE adding
-            // Note: Domain entity will handle self-dependency validation
-            if (command.issueId != command.dependencyId && hasCircularDependency(command.issueId, command.dependencyId)) {
-                throw CircularDependencyException(command.issueId, command.dependencyId)
-            }
-
-            // Add dependency - domain entity validates (including self-dependency)
-            issue.addDependency(command.dependencyId)
+            addCheckedDependency(issue, command.dependencyId)
 
             issueRepository.save(issue)
             IssueDto.fromIssue(issue)
@@ -455,7 +469,7 @@ class IssueApplicationService(
      * @throws io.spiralhouse.cycletime.application.exceptions.IssueNotFoundException if the issue doesn't exist
      */
     suspend fun removeDependency(command: RemoveDependencyCommand): IssueDto {
-        return unitOfWork.execute {
+        return writeExisting {
             val issue = findIssueOrThrow(command.issueId)
 
             issue.removeDependency(command.dependencyId)
@@ -472,7 +486,7 @@ class IssueApplicationService(
      * @throws io.spiralhouse.cycletime.application.exceptions.IssueNotFoundException if either issue doesn't exist
      */
     suspend fun addBlocker(command: AddBlockerCommand): IssueDto {
-        return unitOfWork.execute {
+        return writeExisting {
             val issue = findIssueOrThrow(command.issueId)
 
             // Validate blocker exists
@@ -492,7 +506,7 @@ class IssueApplicationService(
      * @throws io.spiralhouse.cycletime.application.exceptions.IssueNotFoundException if the issue doesn't exist
      */
     suspend fun removeBlocker(command: RemoveBlockerCommand): IssueDto {
-        return unitOfWork.execute {
+        return writeExisting {
             val issue = findIssueOrThrow(command.issueId)
 
             issue.removeBlockedBy(command.blockerId)
@@ -514,18 +528,112 @@ class IssueApplicationService(
      * @throws io.spiralhouse.cycletime.application.exceptions.IssueNotFoundException if the issue doesn't exist
      */
     suspend fun updateStatus(command: UpdateIssueStatusCommand): IssueDto {
-        return unitOfWork.execute {
+        return writeExisting {
             val issue = findIssueOrThrow(command.issueId)
 
-            try {
-                issue.updateStatus(command.newStatus)
-            } catch (e: DomainException) {
-                throw InvalidStatusTransitionException(issue.status, command.newStatus, e)
-            }
+            transition(issue, command.newStatus)
 
             issueRepository.save(issue)
             IssueDto.fromIssue(issue)
         }
+    }
+
+    /**
+     * Moves an issue to a workflow stage, if both the workflow and the status rules allow it.
+     *
+     * @param issueId The issue to move
+     * @param workflow The workflow governing the move
+     * @param stage The status to move to
+     * @return IssueDto representing the moved issue
+     * @throws IssueNotFoundException if the issue doesn't exist
+     * @throws DomainException if the transition is not allowed
+     */
+    suspend fun moveToStage(issueId: IssueId, workflow: Workflow, stage: IssueStatus): IssueDto {
+        return writeExisting {
+            val issue = findIssueOrThrow(issueId)
+
+            workflow.validateTransition(issue.status, stage)
+            transition(issue, stage)
+
+            issueRepository.save(issue)
+            IssueDto.fromIssue(issue)
+        }
+    }
+
+    // ================================================================================
+    // Task Scheduling
+    // ================================================================================
+
+    /**
+     * Finds the next ready task of a project and optionally claims it.
+     *
+     * A task is ready when it has no children, is BACKLOG or TODO, and every dependency is DONE.
+     * Tasks with the most transitive dependents come first, then the oldest.
+     * Claiming moves the task to IN_PROGRESS for [assigneeId]; two callers never claim the same task.
+     *
+     * @throws ProjectNotFoundException if the project doesn't exist
+     */
+    suspend fun nextTask(projectId: ProjectId, assigneeId: String? = null, claim: Boolean = false): NextTaskDto {
+        val find: suspend () -> NextTaskDto = { findNextTask(projectId, assigneeId, claim) }
+        return if (claim) writeExisting(find) else unitOfWork.execute(find)
+    }
+
+    private suspend fun findNextTask(projectId: ProjectId, assigneeId: String?, claim: Boolean): NextTaskDto {
+        if (projectRepository.findById(projectId) == null) {
+            throw ProjectNotFoundException(projectId)
+        }
+
+        val issues = issueRepository.findByProject(projectId)
+        val parentIds = issues.mapNotNull { it.parentId }.toSet()
+        val leaves = issues.filter { it.id !in parentIds }
+
+        // Dependencies outside the listed issues (another project, or deleted) are looked up one by one
+        val statuses = issues.associate { it.id to it.status }.toMutableMap()
+        issues.flatMap { it.dependencies }.toSet()
+            .filterNot { it in statuses }
+            .forEach { id -> issueRepository.findIncludingDeleted(id)?.let { statuses[id] = it.status } }
+
+        fun isOpen(issue: Issue) = issue.status == IssueStatus.BACKLOG || issue.status == IssueStatus.TODO
+        fun isWaiting(issue: Issue) = issue.dependencies.any { statuses[it] != IssueStatus.DONE }
+
+        val ready = leaves.filter { isOpen(it) && !isWaiting(it) }
+        val dependentCounts = transitiveDependentCounts(issues, ready)
+        val ordered = ready.sortedWith(
+            compareByDescending<Issue> { dependentCounts.getValue(it.id) }
+                .thenBy { it.createdAt }
+                .thenBy { it.id.value }
+        )
+        val task = if (claim) ordered.firstOrNull { tryClaim(it, assigneeId) } else ordered.firstOrNull()
+
+        return NextTaskDto(
+            task = task?.let { IssueDto.fromIssue(it) },
+            remaining = leaves.count { it.status != IssueStatus.DONE && it.status != IssueStatus.CANCELED },
+            inProgress = leaves.count { it.status.isInProgress() },
+            blocked = leaves.count { isOpen(it) && isWaiting(it) }
+        )
+    }
+
+    /** For each of [roots], counts the issues that depend on it directly or indirectly. */
+    private fun transitiveDependentCounts(issues: List<Issue>, roots: List<Issue>): Map<IssueId, Int> {
+        val dependents = issues
+            .flatMap { issue -> issue.dependencies.map { dependency -> dependency to issue.id } }
+            .groupBy({ it.first }, { it.second })
+
+        return roots.associate { root ->
+            val seen = mutableSetOf<IssueId>()
+            val queue = ArrayDeque(listOf(root.id))
+            while (queue.isNotEmpty()) {
+                dependents[queue.removeFirst()].orEmpty().forEach { if (seen.add(it)) queue.add(it) }
+            }
+            root.id to seen.size
+        }
+    }
+
+    private suspend fun tryClaim(issue: Issue, assigneeId: String?): Boolean {
+        if (issue.status == IssueStatus.BACKLOG) transition(issue, IssueStatus.TODO)
+        transition(issue, IssueStatus.IN_PROGRESS)
+        issue.updateAssignee(assigneeId)
+        return issueRepository.claim(issue)
     }
 
     /**
@@ -555,16 +663,21 @@ class IssueApplicationService(
      *
      * @return IssueListDto containing all issues and total count
      */
-    suspend fun listIssues(): IssueListDto {
+    suspend fun listIssues(projectId: ProjectId? = null, status: IssueStatus? = null): IssueListDto {
         return unitOfWork.execute {
-            // Query each issue type separately and combine results
-            val allIssues = listOf(
-                issueRepository.findByType(IssueType.EPIC),
-                issueRepository.findByType(IssueType.STORY),
-                issueRepository.findByType(IssueType.SUBTASK)
-            ).flatten()
-            
-            IssueListDto.fromIssues(allIssues)
+            val issues = when {
+                projectId != null -> issueRepository.findByProject(projectId)
+                    .filter { status == null || it.status == status }
+                status != null -> issueRepository.findByStatus(status)
+                // Query each issue type separately and combine results
+                else -> listOf(
+                    issueRepository.findByType(IssueType.EPIC),
+                    issueRepository.findByType(IssueType.STORY),
+                    issueRepository.findByType(IssueType.SUBTASK)
+                ).flatten()
+            }
+
+            IssueListDto.fromIssues(issues)
         }
     }
 
@@ -630,6 +743,34 @@ class IssueApplicationService(
     // ================================================================================
     // Private Helper Methods
     // ================================================================================
+
+    /** New issues start in BACKLOG; TODO is the only other allowed starting status. */
+    private fun applyInitialStatus(issue: Issue, status: IssueStatus) {
+        if (status != IssueStatus.BACKLOG && status != IssueStatus.TODO) {
+            throw ValidationException("A new issue must be BACKLOG or TODO, not ${status.name}")
+        }
+        if (status == IssueStatus.TODO) transition(issue, status)
+    }
+
+    private fun transition(issue: Issue, status: IssueStatus) {
+        try {
+            issue.updateStatus(status)
+        } catch (e: DomainException) {
+            throw InvalidStatusTransitionException(issue.status, status, e)
+        }
+    }
+
+    /** Adds a dependency to [issue], rejecting unknown issues and cycles. */
+    private suspend fun addCheckedDependency(issue: Issue, dependencyId: IssueId) {
+        findIssueOrThrow(dependencyId)
+
+        // Self-dependency is left to the domain entity, which reports it more precisely
+        if (issue.id != dependencyId && hasCircularDependency(issue.id, dependencyId)) {
+            throw CircularDependencyException(issue.id, dependencyId)
+        }
+
+        issue.addDependency(dependencyId)
+    }
 
     /**
      * Finds an issue by ID or throws IssueNotFoundException.

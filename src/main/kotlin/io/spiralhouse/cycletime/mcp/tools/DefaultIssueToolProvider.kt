@@ -3,6 +3,7 @@ package io.spiralhouse.cycletime.mcp.tools
 import io.spiralhouse.cycletime.application.commands.*
 import io.spiralhouse.cycletime.application.dto.IssueDto
 import io.spiralhouse.cycletime.application.services.*
+import io.spiralhouse.cycletime.domain.entities.Issue
 import io.spiralhouse.cycletime.domain.repositories.IssueRepository
 import io.spiralhouse.cycletime.domain.valueobjects.*
 import kotlinx.serialization.json.*
@@ -41,6 +42,12 @@ class DefaultIssueToolProvider(
                         put("default", "STORY")
                     })
                     put("parentId", buildOptionalStringParam("Parent issue ID for hierarchical relationships (Epic → Story → Subtask)"))
+                    put("estimate", buildJsonObject {
+                        put("type", "number")
+                        put("description", "Estimate in points: 1, 2, 3, 5, 8 or 13 (not for EPIC)")
+                    })
+                    put("status", buildStatusParam("Initial status", listOf(IssueStatus.BACKLOG, IssueStatus.TODO)))
+                    put("dependencies", buildStringArrayParam("IDs of issues that must be DONE first"))
                 })
                 put("required", buildJsonArray { 
                     add("title")
@@ -62,7 +69,10 @@ class DefaultIssueToolProvider(
                         description = description,
                         type = type,
                         projectId = ProjectId(projectId),
-                        parentId = parentId
+                        parentId = parentId,
+                        estimate = extractEstimate(params),
+                        status = extractStatus(params),
+                        dependencies = extractStringList(params, "dependencies").map { IssueId(it) }
                     )
                     val result = issueService.createIssue(command)
                     buildJsonObject {
@@ -109,10 +119,12 @@ class DefaultIssueToolProvider(
         ),
         Tool(
             name = "list_issues",
-            description = "List all issues (optionally include soft-deleted)",
+            description = "List issues, optionally of one project or status (optionally include soft-deleted)",
             parametersSchema = buildJsonObject {
                 put("type", "object")
                 put("properties", buildJsonObject {
+                    put("projectId", buildOptionalStringParam("Only issues of this project"))
+                    put("status", buildStatusParam("Only issues with this status", IssueStatus.entries))
                     put("includeDeleted", buildJsonObject {
                         put("type", "boolean")
                         put("description", "Include soft-deleted issues (default: false)")
@@ -123,6 +135,8 @@ class DefaultIssueToolProvider(
             handler = ToolHandler.Async { params ->
                 Result.runCatching {
                     val includeDeleted = params.jsonObject["includeDeleted"]?.jsonPrimitive?.boolean ?: false
+                    val projectId = extractOptionalParam(params, "projectId")?.let { ProjectId(it) }
+                    val status = extractStatus(params)
                     val listDto = if (includeDeleted) {
                         // Get both active and deleted issues
                         val active = listOf(
@@ -131,11 +145,11 @@ class DefaultIssueToolProvider(
                             issueRepository.findByType(IssueType.SUBTASK)
                         ).flatten()
                         val deleted = issueRepository.findDeleted()
-                        val allIssues = active + deleted
+                        val allIssues = (active + deleted).filter { matches(it, projectId, status) }
                         io.spiralhouse.cycletime.application.dto.IssueListDto.fromIssues(allIssues)
                     } else {
                         // Get only active issues (use existing application service method)
-                        issueService.listIssues()
+                        issueService.listIssues(projectId, status)
                     }
                     Json.encodeToJsonElement(listDto)
                 }
@@ -194,13 +208,17 @@ class DefaultIssueToolProvider(
         ),
         Tool(
             name = "update_issue",
-            description = "Update an existing issue",
+            description = "Update an existing issue; all changes apply together or not at all",
             parametersSchema = buildJsonObject {
                 put("type", "object")
                 put("properties", buildJsonObject {
                     put("id", buildRequiredStringParam("Issue ID"))
                     put("title", buildOptionalStringParam("Issue title"))
                     put("description", buildOptionalStringParam("Issue description"))
+                    put("status", buildStatusParam("New status (must be a legal transition)", IssueStatus.entries))
+                    put("assigneeId", buildOptionalStringParam("Assignee ID"))
+                    put("addDependencies", buildStringArrayParam("IDs of issues to start depending on"))
+                    put("removeDependencies", buildStringArrayParam("IDs of issues to stop depending on"))
                 })
                 put("required", buildJsonArray { add("id") })
             },
@@ -224,7 +242,11 @@ class DefaultIssueToolProvider(
                     val command = UpdateIssueCommand(
                         id = IssueId(id),
                         title = title,
-                        description = description
+                        description = description,
+                        assigneeId = extractOptionalParam(params, "assigneeId"),
+                        status = extractStatus(params),
+                        addDependencies = extractStringList(params, "addDependencies").map { IssueId(it) },
+                        removeDependencies = extractStringList(params, "removeDependencies").map { IssueId(it) }
                     )
 
                     // Call service to persist update
@@ -236,4 +258,23 @@ class DefaultIssueToolProvider(
             }
         )
     )
+
+    private fun matches(issue: Issue, projectId: ProjectId?, status: IssueStatus?): Boolean =
+        (projectId == null || issue.projectId == projectId) && (status == null || issue.status == status)
+
+    private fun buildStatusParam(description: String, allowed: List<IssueStatus>) = buildJsonObject {
+        put("type", "string")
+        put("enum", buildJsonArray { allowed.forEach { add(it.name) } })
+        put("description", description)
+    }
+
+    private fun extractStatus(params: JsonElement): IssueStatus? =
+        extractOptionalParam(params, "status")?.let { IssueStatus.fromString(it) }
+
+    private fun extractEstimate(params: JsonElement): Estimate? {
+        val value = params.jsonObject["estimate"]
+        if (value == null || value is JsonNull) return null
+        val points = requireNotNull((value as? JsonPrimitive)?.intOrNull) { "estimate must be an integer" }
+        return Estimate.of(points)
+    }
 }

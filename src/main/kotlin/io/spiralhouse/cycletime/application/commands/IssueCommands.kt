@@ -12,7 +12,9 @@ data class CreateIssueCommand(
     val parentId: IssueId? = null,
     val projectId: ProjectId? = null,
     val estimate: Estimate? = null,
-    val assigneeId: String? = null
+    val assigneeId: String? = null,
+    val status: IssueStatus? = null,
+    val dependencies: List<IssueId> = emptyList()
 )
 
 /**
@@ -23,7 +25,10 @@ data class UpdateIssueCommand(
     val title: String? = null,
     val description: String? = null,
     val estimate: Estimate? = null,
-    val assigneeId: String? = null
+    val assigneeId: String? = null,
+    val status: IssueStatus? = null,
+    val addDependencies: List<IssueId> = emptyList(),
+    val removeDependencies: List<IssueId> = emptyList()
 )
 
 /**

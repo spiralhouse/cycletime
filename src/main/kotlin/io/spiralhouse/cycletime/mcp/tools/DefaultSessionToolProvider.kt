@@ -11,7 +11,8 @@ import kotlinx.serialization.json.*
  * Provides session-related tools for MCP operations.
  */
 class DefaultSessionToolProvider(
-    private val sessionService: SessionApplicationService
+    private val sessionService: SessionApplicationService,
+    private val issueService: IssueApplicationService
 ) : AbstractToolProvider() {
     override val namespace: String = "session"
     
@@ -78,25 +79,28 @@ class DefaultSessionToolProvider(
         ),
         Tool(
             name = "get_next_task",
-            description = "Get the next task for the current session",
+            description = "Get the next ready task of a project: a task without children, in BACKLOG or TODO, " +
+                "with every dependency DONE. With claim, move it to IN_PROGRESS so no other caller gets it",
             parametersSchema = buildJsonObject {
                 put("type", "object")
                 put("properties", buildJsonObject {
-                    put("sessionKey", buildOptionalStringParam("Session key (optional)"))
+                    put("projectId", buildRequiredStringParam("Project ID"))
+                    put("assigneeId", buildOptionalStringParam("Assignee to claim the task for"))
+                    put("claim", buildJsonObject {
+                        put("type", "boolean")
+                        put("description", "Claim the task (default: false)")
+                        put("default", false)
+                    })
                 })
+                put("required", buildJsonArray { add("projectId") })
             },
             handler = ToolHandler.Async { params ->
                 Result.runCatching {
-                    val sessionKeyValue = extractOptionalParam(params, "sessionKey")
-                    val sessionKey = sessionKeyValue?.let { SessionKey(it) }
-                    
-                    // For now, return a placeholder task
-                    buildJsonObject {
-                        put("id", "task-1")
-                        put("title", "Continue development on current feature")
-                        put("priority", "high")
-                        put("sessionKey", sessionKey?.value ?: "default")
-                    }
+                    val projectId = ProjectId(extractRequiredParam(params, "projectId"))
+                    val assigneeId = extractOptionalParam(params, "assigneeId")
+                    val claim = params.jsonObject["claim"]?.jsonPrimitive?.boolean ?: false
+
+                    Json.encodeToJsonElement(issueService.nextTask(projectId, assigneeId, claim))
                 }
             }
         ),

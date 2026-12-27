@@ -6,7 +6,7 @@ description: "Complete MCP tools specification with JSON-RPC examples and parame
 dependencies: [../../concepts/mcp/model-context-protocol.md]
 related: [mcp-resources-reference.md, rest-api-reference.md, api-best-practices.md]
 keywords: [mcp, tools, json-rpc, protocol, reference]
-last_updated: 2025-10-26
+last_updated: 2026-12-27
 ---
 
 # MCP Tools & Resources Reference
@@ -50,6 +50,8 @@ All MCP tools use the standard JSON-RPC 2.0 protocol.
   }
 }
 ```
+
+Call a tool by its full name, `{namespace}_{tool}`: `issue_create_issue`, `session_get_next_task`, `workflow_execute_workflow_stage`. This document uses the short names. IDs such as `issue_xyz789` are placeholders; real IDs are UUIDs.
 
 ### Response Format
 
@@ -312,6 +314,11 @@ Create a new issue with proper hierarchy support.
 | projectId | string | Yes | Project ID this issue belongs to |
 | type | string | No | Issue type: "EPIC", "STORY", "SUBTASK" (default: "STORY") |
 | parentId | string | No | Parent issue ID for hierarchical relationships (see Hierarchy Rules below) |
+| estimate | integer | No | Points: 1, 2, 3, 5, 8 or 13. Not allowed for EPIC |
+| status | string | No | "BACKLOG" or "TODO" (default: "BACKLOG") |
+| dependencies | string[] | No | IDs of existing issues that must be DONE before this one is ready |
+
+The call is all or nothing: if any value is invalid, no issue is created.
 
 **Hierarchy Rules:**
 
@@ -346,7 +353,10 @@ CycleTime enforces strict hierarchy validation:
       "title": "Implement user authentication",
       "description": "Add login/logout functionality with JWT",
       "projectId": "proj_abc123",
-      "type": "STORY"
+      "type": "STORY",
+      "estimate": 5,
+      "status": "TODO",
+      "dependencies": ["issue_abc123"]
     }
   }
 }
@@ -466,29 +476,26 @@ val subtaskResponse = mcpClient.callTool("create_issue", buildJsonObject {
 }
 ```
 
-#### Project Inheritance
+#### Project ID
 
-When creating child issues, the `projectId` parameter is **optional** if the parent issue exists. The project is automatically inherited from the parent:
-
-```json
-{
-  "jsonrpc": "2.0",
-  "method": "tools/call",
-  "params": {
-    "name": "create_issue",
-    "arguments": {
-      "title": "Implementation subtask",
-      "type": "SUBTASK",
-      "parentId": "story_xyz789"
-      // projectId omitted - inherited from parent
-    }
-  }
-}
-```
-
-**Best Practice:** Explicitly specify `projectId` for clarity, even when it could be inherited.
+`projectId` is required for every issue, including children. It is not taken from the parent.
 
 #### Validation Errors
+
+| Message | Cause |
+|---------|-------|
+| "{param} is required" | `title` or `projectId` is missing |
+| "Project with ID {id} not found" | Unknown project |
+| "Issue with ID {id} not found" | Unknown parent or dependency |
+| "A new issue must be BACKLOG or TODO, not {status}" | Any other starting status |
+| "Invalid IssueStatus: {value}" | Not a status |
+| "estimate must be an integer" | Estimate is not a whole number |
+| "Estimate must be a valid Fibonacci number: 1, 2, 3, 5, 8, 13" | Any other estimate |
+| "Epics cannot have estimates" | `estimate` set on an EPIC |
+| "dependencies must be an array of strings" | Wrong type |
+| "Dependency already exists" | The same ID is listed twice |
+
+A missing parameter returns code -32602 with the prefix "Invalid params: ". Other failures return code -32000 with the prefix "Tool handler error: ". This holds for all tools.
 
 **Invalid: Epic with parent**
 
@@ -510,8 +517,8 @@ When creating child issues, the `projectId` parameter is **optional** if the par
 {
   "jsonrpc": "2.0",
   "error": {
-    "code": -32600,
-    "message": "Issue hierarchy violation: EPIC cannot have parent of type EPIC"
+    "code": -32000,
+    "message": "Tool handler error: Issue hierarchy violation: EPIC cannot have parent of type EPIC"
   }
 }
 ```
@@ -536,8 +543,8 @@ When creating child issues, the `projectId` parameter is **optional** if the par
 {
   "jsonrpc": "2.0",
   "error": {
-    "code": -32600,
-    "message": "Issue hierarchy violation: SUBTASK cannot have parent of type EPIC"
+    "code": -32000,
+    "message": "Tool handler error: Issue hierarchy violation: SUBTASK cannot have parent of type EPIC"
   }
 }
 ```
@@ -562,8 +569,8 @@ When creating child issues, the `projectId` parameter is **optional** if the par
 {
   "jsonrpc": "2.0",
   "error": {
-    "code": -32600,
-    "message": "Issue hierarchy violation: SUBTASK cannot have parent of type none"
+    "code": -32000,
+    "message": "Tool handler error: Issue hierarchy violation: SUBTASK cannot have parent of type none"
   }
 }
 ```
@@ -588,8 +595,8 @@ When creating child issues, the `projectId` parameter is **optional** if the par
 {
   "jsonrpc": "2.0",
   "error": {
-    "code": -32600,
-    "message": "Issue hierarchy violation: STORY cannot have parent of type SUBTASK"
+    "code": -32000,
+    "message": "Tool handler error: Issue hierarchy violation: STORY cannot have parent of type SUBTASK"
   }
 }
 ```
@@ -614,8 +621,8 @@ When creating child issues, the `projectId` parameter is **optional** if the par
 {
   "jsonrpc": "2.0",
   "error": {
-    "code": -32600,
-    "message": "Issue with ID non_existent_id not found"
+    "code": -32000,
+    "message": "Tool handler error: Issue with ID non_existent_id not found"
   }
 }
 ```
@@ -675,11 +682,17 @@ Retrieve an issue by ID.
 
 ### list_issues
 
-List all issues in the system.
+List issues. Filters can be combined.
 
 **Tool Name:** `list_issues`
 
-**Parameters:** None
+**Parameters:**
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| projectId | string | No | Only issues of this project |
+| status | string | No | Only issues with this status: "BACKLOG", "TODO", "IN_PROGRESS", "IN_REVIEW", "DONE", "CANCELED" |
+| includeDeleted | boolean | No | Include soft-deleted issues (default: false) |
 
 **JSON-RPC Request:**
 
@@ -690,33 +703,37 @@ List all issues in the system.
   "method": "tools/call",
   "params": {
     "name": "list_issues",
-    "arguments": {}
+    "arguments": {
+      "projectId": "proj_abc123",
+      "status": "TODO"
+    }
   }
 }
 ```
 
-**Response:**
+**Response:** the `text` field holds this JSON. Each issue has the same fields as in the [update_issue](#update_issue) response.
 
 ```json
 {
-  "jsonrpc": "2.0",
-  "id": 7,
-  "result": {
-    "content": [
-      {
-        "type": "text",
-        "text": "[{\"id\":\"issue_xyz789\",\"title\":\"Implement user authentication\",\"type\":\"STORY\"},{\"id\":\"issue_abc123\",\"title\":\"Add user profile\",\"type\":\"STORY\"}]"
-      }
-    ]
-  }
+  "issues": [
+    {"id": "issue_xyz789", "title": "Implement user authentication", "type": "STORY", "status": "TODO"}
+  ],
+  "totalCount": 1
 }
 ```
+
+(Issue fields shortened.)
+
+**Error Cases:**
+
+- Unknown status: "Invalid IssueStatus: {value}"
+- Unknown project: not an error; the list is empty
 
 ---
 
 ### update_issue
 
-Update an existing issue.
+Update an existing issue. All changes apply in one transaction: if one fails, nothing changes.
 
 **Tool Name:** `update_issue`
 
@@ -727,7 +744,27 @@ Update an existing issue.
 | id | string | Yes | Issue ID |
 | title | string | No | New issue title |
 | description | string | No | New issue description |
-| type | string | No | New issue type: "EPIC", "STORY", "SUBTASK" |
+| status | string | No | New status; must be an allowed move (see below) |
+| assigneeId | string | No | New assignee |
+| addDependencies | string[] | No | IDs of issues to start depending on |
+| removeDependencies | string[] | No | IDs of issues to stop depending on; applied before `addDependencies` |
+
+The issue type cannot be changed.
+
+#### Status Order
+
+The normal order is TODO → IN_PROGRESS → IN_REVIEW → DONE. Steps cannot be skipped: IN_PROGRESS cannot go straight to DONE.
+
+| From | Allowed next |
+|------|--------------|
+| BACKLOG | TODO, CANCELED |
+| TODO | IN_PROGRESS, CANCELED |
+| IN_PROGRESS | IN_REVIEW, TODO, CANCELED |
+| IN_REVIEW | DONE, IN_PROGRESS, CANCELED |
+| DONE | none |
+| CANCELED | BACKLOG |
+
+Setting the status an issue already has is an error.
 
 **JSON-RPC Request:**
 
@@ -740,29 +777,47 @@ Update an existing issue.
     "name": "update_issue",
     "arguments": {
       "id": "issue_xyz789",
-      "title": "Implement JWT authentication",
-      "description": "Add JWT-based login/logout functionality"
+      "status": "IN_PROGRESS",
+      "assigneeId": "worker-1",
+      "addDependencies": ["issue_def456"],
+      "removeDependencies": ["issue_abc123"]
     }
   }
 }
 ```
 
-**Response:**
+**Response:** the `text` field holds the full updated issue.
 
 ```json
 {
-  "jsonrpc": "2.0",
-  "id": 8,
-  "result": {
-    "content": [
-      {
-        "type": "text",
-        "text": "{\"id\":\"issue_xyz789\",\"updated\":true,\"title\":\"Implement JWT authentication\",\"description\":\"Add JWT-based login/logout functionality\"}"
-      }
-    ]
-  }
+  "id": "issue_xyz789",
+  "title": "Implement user authentication",
+  "description": "Add login/logout functionality with JWT",
+  "type": "STORY",
+  "status": "IN_PROGRESS",
+  "parentId": null,
+  "projectId": "proj_abc123",
+  "estimate": {"value": 5},
+  "assigneeId": "worker-1",
+  "dependencies": ["issue_def456"],
+  "blockedBy": [],
+  "createdAt": "2026-12-27T09:00:00Z",
+  "updatedAt": "2026-12-27T10:00:00Z"
 }
 ```
+
+**Error Cases:**
+
+| Message | Cause |
+|---------|-------|
+| "Issue with ID {id} not found" | Unknown issue or dependency to add |
+| "Cannot transition from {from} to {to}" | Move not allowed |
+| "Invalid IssueStatus: {value}" | Not a status |
+| "Adding dependency from {id} to {id} would create a circular dependency" | Cycle |
+| "Issue cannot depend on itself" | Own ID in `addDependencies` |
+| "Dependency already exists" | Issue already depends on that ID |
+
+Removing a dependency the issue does not have is not an error.
 
 ---
 
@@ -1010,7 +1065,7 @@ List all sessions (active and inactive).
 
 ### get_next_task
 
-Get the next task for the current session.
+Get the next ready task of a project, and optionally claim it.
 
 **Tool Name:** `get_next_task`
 
@@ -1018,7 +1073,17 @@ Get the next task for the current session.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| sessionKey | string | No | Session key (optional) |
+| projectId | string | Yes | Project ID |
+| assigneeId | string | No | Who claims the task; used only with `claim` |
+| claim | boolean | No | Claim the task (default: false) |
+
+**Which task is returned:**
+
+- A task is ready when it has no children, is BACKLOG or TODO, and every dependency is DONE.
+- The task with the most direct and indirect dependents comes first, then the oldest.
+- A canceled dependency is not DONE, so it keeps blocking until you remove it with `update_issue` and `removeDependencies`.
+
+**Claiming:** with `claim: true` the task moves to IN_PROGRESS and is assigned to `assigneeId`. Claiming is atomic: two callers never get the same task. This holds for one server process per database; do not run several servers on the same database. Without `claim` nothing changes, and another caller can get the same task.
 
 **JSON-RPC Request:**
 
@@ -1030,28 +1095,38 @@ Get the next task for the current session.
   "params": {
     "name": "get_next_task",
     "arguments": {
-      "sessionKey": "session_xyz789"
+      "projectId": "proj_abc123",
+      "assigneeId": "worker-1",
+      "claim": true
     }
   }
 }
 ```
 
-**Response:**
+**Response:** the `text` field holds this JSON (issue fields shortened).
 
 ```json
 {
-  "jsonrpc": "2.0",
-  "id": 14,
-  "result": {
-    "content": [
-      {
-        "type": "text",
-        "text": "{\"id\":\"task-1\",\"title\":\"Continue development on current feature\",\"priority\":\"high\",\"sessionKey\":\"session_xyz789\"}"
-      }
-    ]
-  }
+  "task": {"id": "issue_xyz789", "title": "Create login endpoint", "status": "IN_PROGRESS", "assigneeId": "worker-1"},
+  "remaining": 4,
+  "inProgress": 1,
+  "blocked": 2
 }
 ```
+
+| Field | Description |
+|-------|-------------|
+| task | The issue, or `null` when none is ready |
+| remaining | Issues that are not DONE or CANCELED |
+| inProgress | Issues that are IN_PROGRESS or IN_REVIEW |
+| blocked | BACKLOG or TODO issues with a dependency that is not DONE |
+
+The counts cover only issues without children, and include the effect of the claim. When `task` is `null` but `remaining` is above 0, work is still in progress or blocked.
+
+**Error Cases:**
+
+- Missing project: "projectId is required"
+- Unknown project: "Project with ID {id} not found"
 
 ---
 
@@ -1061,7 +1136,7 @@ Workflow tools manage development workflows and stages.
 
 ### create_workflow
 
-Create a new workflow with stages.
+Create a new workflow. Every workflow created here allows the statuses TODO, IN_PROGRESS, IN_REVIEW and DONE.
 
 **Tool Name:** `create_workflow`
 
@@ -1071,7 +1146,7 @@ Create a new workflow with stages.
 |-----------|------|----------|-------------|
 | name | string | Yes | Workflow name |
 | description | string | No | Workflow description |
-| stages | array | No | Array of stage objects with name and description |
+| stages | array | No | Array of stage objects with name and description. Only counted in `stageCount`; not stored, and not usable in `execute_workflow_stage` |
 
 **JSON-RPC Request:**
 
@@ -1111,8 +1186,6 @@ Create a new workflow with stages.
   }
 }
 ```
-
-**Note:** Current implementation (SPI-663) returns unwrapped JSON. This will be fixed to match the wrapped format shown above.
 
 ---
 
@@ -1161,7 +1234,7 @@ List all available workflows.
 
 ### execute_workflow_stage
 
-Execute a specific workflow stage.
+Move an issue to a workflow stage. A stage is an issue status. The move must be allowed by both the workflow and the [status order](#status-order).
 
 **Tool Name:** `execute_workflow_stage`
 
@@ -1170,8 +1243,8 @@ Execute a specific workflow stage.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | workflowId | string | Yes | Workflow ID |
-| stage | string | Yes | Stage name to execute |
-| context | object | No | Execution context data |
+| stage | string | Yes | Status to move the issue to, e.g. "IN_PROGRESS" |
+| issueId | string | Yes | Issue ID |
 
 **JSON-RPC Request:**
 
@@ -1183,32 +1256,36 @@ Execute a specific workflow stage.
   "params": {
     "name": "execute_workflow_stage",
     "arguments": {
-      "workflowId": "workflow-1",
-      "stage": "implementation",
-      "context": {
-        "issueId": "issue_xyz789",
-        "branch": "feat/user-auth"
-      }
+      "workflowId": "workflow-abc123",
+      "stage": "IN_PROGRESS",
+      "issueId": "issue_xyz789"
     }
   }
 }
 ```
 
-**Response:**
+**Response:** the `text` field holds the issue's new status and the stages it can move to next.
 
 ```json
 {
-  "jsonrpc": "2.0",
-  "id": 17,
-  "result": {
-    "workflowId": "workflow-1",
-    "stage": "implementation",
-    "status": "executed",
-    "result": "Stage completed successfully",
-    "nextStage": "testing"
-  }
+  "workflowId": "workflow-abc123",
+  "issueId": "issue_xyz789",
+  "status": "IN_PROGRESS",
+  "nextStages": ["IN_REVIEW", "TODO"]
 }
 ```
+
+**Error Cases** (the issue is not changed):
+
+| Message | Cause |
+|---------|-------|
+| "{param} is required" | Missing parameter |
+| "Invalid IssueStatus: {value}" | `stage` is not a status |
+| "Workflow not found: {id}" | Unknown workflow |
+| "Issue with ID {id} not found" | Unknown issue |
+| "Invalid transition from {from} to {to} in workflow '{name}'" | Move not allowed |
+
+An issue in BACKLOG or CANCELED is outside workflows made with `create_workflow`. Move it to TODO with `update_issue` first (CANCELED goes through BACKLOG).
 
 ---
 
@@ -1690,16 +1767,29 @@ if (sessionData["id"]?.jsonPrimitive?.content == "no-active-session") {
     })
 }
 
-// 2. Get next task
+// 2. Claim the next task
 val nextTaskResponse = mcpClient.callTool("get_next_task", buildJsonObject {
-    put("sessionKey", sessionData["sessionKey"]?.jsonPrimitive?.content)
+    put("projectId", "proj_abc123")
+    put("assigneeId", "worker-1")
+    put("claim", true)
 })
 
-val nextTask = Json.decodeFromString<JsonObject>(nextTaskResponse.content[0].text)
-println("Working on: ${nextTask["title"]?.jsonPrimitive?.content}")
+val next = Json.decodeFromString<JsonObject>(nextTaskResponse.content[0].text)
+val task = next["task"] as? JsonObject // null when no task is ready
 
-// 3. Work on task...
-// 4. Update task status...
+if (task != null) {
+    println("Working on: ${task["title"]?.jsonPrimitive?.content}")
+
+    // 3. Work on task...
+
+    // 4. Update task status, one step at a time
+    for (status in listOf("IN_REVIEW", "DONE")) {
+        mcpClient.callTool("update_issue", buildJsonObject {
+            put("id", task["id"]?.jsonPrimitive?.content)
+            put("status", status)
+        })
+    }
+}
 
 // 5. List all sessions for review
 val sessionsData = mcpClient.readResource("cycletime://sessions")
@@ -1746,7 +1836,7 @@ if (projects.size > 0) {
 ### Issue Hierarchy Best Practices
 
 1. **Top-down creation** - Create Epics first, then Stories, then Subtasks
-2. **Explicit project IDs** - Always specify `projectId` even when it could be inherited
+2. **Explicit project IDs** - Always specify `projectId`; it is required
 3. **Validate before creation** - Check parent type before creating child issues
 4. **Error handling** - Handle `HierarchyViolationException` for invalid parent relationships
 5. **Use appropriate granularity** -
@@ -1831,14 +1921,15 @@ try {
 - All Project tools: **Implemented**
 - All Issue tools: **Implemented**
 - All Session tools: **Implemented**
-- All Workflow tools: **Partially implemented** (return placeholder data)
+- All Workflow tools: **Implemented** (custom `stages` are not stored)
 
 ### Limitations
 
-1. **Workflow execution** - Currently returns placeholder responses
-2. **Task prioritization** - `get_next_task` returns static data
-3. **Resource updates** - All resources are read-only
-4. **Filtering and pagination** - Not yet implemented for list operations
+1. **Task claiming** - Atomic for one server process per database only
+2. **Canceled dependencies** - Keep blocking a task until removed
+3. **Workflow stages** - Stages are issue statuses; custom stages are not stored
+4. **Resources** - Read-only; `cycletime://tasks/next` and the workflow resources return placeholder data. Use the tools instead
+5. **Filtering and pagination** - Only `list_issues` has filters (`projectId`, `status`); no list operation has pagination
 
 ### Future Enhancements
 
@@ -1847,7 +1938,6 @@ Planned features referenced in the [MCP Resources Specification](./mcp-resources
 - Dependency graph resources
 - Issue hierarchy resources
 - Advanced filtering and search
-- Workflow stage execution
 - Resource subscriptions for real-time updates
 
 ---

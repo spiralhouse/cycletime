@@ -14,9 +14,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 
 /**
- * RED Phase tests for execute_workflow_stage tool adapter.
- *
- * These tests WILL and SHOULD fail in RED phase. This is correct and expected in TDD methodology.
+ * Tests for the execute_workflow_stage tool adapter.
  */
 class ExecuteWorkflowStageAdapterTest : StringSpec({
 
@@ -31,17 +29,15 @@ class ExecuteWorkflowStageAdapterTest : StringSpec({
         tools shouldContain "workflow_execute_workflow_stage"
     }
 
-    "should execute execute_workflow_stage via SDK CallToolRequest" {
+    "should return an error result for an unknown workflow" {
         // Given
         val mcpServer = MCPSdkServerTestFactory.createWithProviders()
         val executor = MockSDKToolExecutor(mcpServer.server)
 
         val arguments = buildJsonObject {
-            put("workflowId", JsonPrimitive("workflow-123"))
-            put("stage", JsonPrimitive("analysis"))
-            put("context", buildJsonObject {
-                put("issueId", JsonPrimitive("ISSUE-456"))
-            })
+            put("workflowId", JsonPrimitive("00000000-0000-0000-0000-000000000000"))
+            put("stage", JsonPrimitive("IN_PROGRESS"))
+            put("issueId", JsonPrimitive("00000000-0000-0000-0000-000000000000"))
         }
 
         val result = executor.executeTool(
@@ -50,7 +46,7 @@ class ExecuteWorkflowStageAdapterTest : StringSpec({
         )
 
         // Then
-        result shouldNotBe null  // Will be CallToolResult.Success in GREEN phase
+        result.isError shouldBe true
     }
 
     "should return error when required fields missing" {

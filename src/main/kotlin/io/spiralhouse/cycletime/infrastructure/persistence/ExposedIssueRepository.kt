@@ -163,6 +163,19 @@ class ExposedIssueRepository(
         }
     }
 
+    override suspend fun claim(issue: Issue): Boolean = dbQuery {
+        val claimable = listOf(IssueStatus.BACKLOG.name, IssueStatus.TODO.name)
+        IssuesTable.update({
+            (IssuesTable.id eq issue.id.value) and
+            (IssuesTable.status inList claimable) and
+            IssuesTable.deletedAt.isNull()
+        }) {
+            it[status] = issue.status.name
+            it[assigneeId] = issue.assigneeId
+            it[updatedAt] = issue.updatedAt
+        } == 1
+    }
+
     /**
      * Persists multiple issues to the repository in a single transaction.
      *
@@ -339,7 +352,7 @@ class ExposedIssueRepository(
             .selectAll()
             .where { IssuesTable.deletedAt.isNotNull() }
             .orderBy(IssuesTable.deletedAt to SortOrder.DESC)
-            .map { it.toIssue() }
+            .toIssues()
     }
 
     /**
@@ -542,14 +555,36 @@ class ExposedIssueRepository(
      * @param issueId The issue ID to load dependencies for
      * @return Pair of (dependencies, blockedBy) lists of issue IDs
      */
-    private fun loadIssueDependencies(issueId: String): DependencyRelationships {
+    private fun loadIssueDependencies(issueId: String): DependencyRelationships =
+        toRelationships(
+            IssueDependenciesTable
+                .selectAll()
+                .where { IssueDependenciesTable.blockedId eq issueId }
+                .toList()
+        )
+
+    /**
+     * Converts issue rows to entities, loading all their dependencies with a single query.
+     */
+    private fun Iterable<ResultRow>.toIssues(): List<Issue> {
+        val rows = toList()
+        if (rows.isEmpty()) return emptyList()
+
+        val relationshipRows = IssueDependenciesTable
+            .selectAll()
+            .where { IssueDependenciesTable.blockedId inList rows.map { it[IssuesTable.id].value } }
+            .groupBy { it[IssueDependenciesTable.blockedId] }
+
+        return rows.map { row ->
+            row.toIssue(toRelationships(relationshipRows[row[IssuesTable.id].value].orEmpty()))
+        }
+    }
+
+    private fun toRelationships(rows: List<ResultRow>): DependencyRelationships {
         val dependencies = mutableSetOf<IssueId>()
         val blockedBy = mutableSetOf<IssueId>()
 
-        IssueDependenciesTable
-            .selectAll()
-            .where { IssueDependenciesTable.blockedId eq issueId }
-            .forEach { row ->
+        rows.forEach { row ->
                 val blockerId = IssueId.fromString(row[IssueDependenciesTable.blockerId])
                 val depType = row[IssueDependenciesTable.dependencyType]
 
@@ -586,9 +621,10 @@ class ExposedIssueRepository(
      * @receiver ResultRow from the IssuesTable query
      * @return The fully reconstituted Issue entity
      */
-    private fun ResultRow.toIssue(): Issue {
+    private fun ResultRow.toIssue(
+        relationships: DependencyRelationships = loadIssueDependencies(this[IssuesTable.id].value)
+    ): Issue {
         val issueId = this[IssuesTable.id].value
-        val relationships = loadIssueDependencies(issueId)
 
         // Build snapshot for reconstitution
         val snapshot = IssueSnapshot(
@@ -649,7 +685,7 @@ class ExposedIssueRepository(
                 condition() and IssuesTable.deletedAt.isNull()
             }
             .orderBy(IssuesTable.createdAt to SortOrder.ASC)
-            .map { it.toIssue() }
+            .toIssues()
     }
 
     /**
