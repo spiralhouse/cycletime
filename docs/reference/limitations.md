@@ -9,7 +9,7 @@ keywords: [scope, boundaries, limitations, design-decisions, architecture]
 version: 1.0
 date: 2025-08-01
 authors: ["Software Architect Agent", "Claude Code"]
-last_updated: 2025-10-21
+last_updated: 2026-12-27
 ---
 
 # CycleTime Scope Limitations and Boundaries
@@ -91,7 +91,13 @@ them.**
 - No performance metrics and reporting
 - No team coordination and communication tools
 
-### ❌ **Agent Coordination and Management (Out of Scope)**
+### ❌ **Agent Coordination and Management (Out of Scope for the Server)**
+
+**Exception: the factory.** The `factory/` package runs up to 50 agents at once
+on one brief and joins their work. It was approved in December 2026 and
+overrides the lists below for that package only. The CycleTime server still runs
+no agents: it holds the plan and hands out tasks. See
+[factory/README.md](../../factory/README.md).
 
 **Agent Framework Replacement**
 
@@ -249,19 +255,23 @@ AST analysis to detect architectural changes."
 **Alternative**: Provide documentation templates and basic project context; let
 Claude Code suggest updates.
 
-### ❌ **Rejected: Multi-Agent Workflow Orchestration**
+### 🔄 **Reversed: Multi-Agent Workflow Orchestration**
 
 **Request**: "Coordinate multiple Claude Code agents working on different parts
 of the project, with automatic handoffs and conflict resolution."
 
-**Rejection Reason**:
+**First decision (August 2025)**: Rejected. Claude Code was expected to handle
+agent delegation by itself.
 
-- Agent coordination (violates Claude Code integration principle)
-- Complex orchestration (beyond context provision)
-- External management (replaces Claude Code's native capabilities)
+**Decision now (December 2026)**: Accepted, in the separate `factory/` package.
 
-**Alternative**: Provide project context through MCP Resources; let Claude Code
-handle agent delegation.
+- The server keeps to data operations: dependencies, status, and claiming a task
+  so that no two agents get the same one
+- Conflicts are avoided rather than resolved: every file belongs to one part
+- The factory is optional; nothing else in CycleTime depends on it
+
+**Not shown yet**: whether agent teams beat a single agent at the same cost. No
+benchmark has been scored.
 
 ## Examples of Acceptable Features
 
