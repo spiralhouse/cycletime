@@ -1,7 +1,6 @@
 package io.spiralhouse.cycletime.mcp.integration
 
 import io.spiralhouse.cycletime.mcp.sdk.MCPSdkServer
-import kotlinx.coroutines.*
 import org.slf4j.LoggerFactory
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -40,15 +39,11 @@ class MCPIntegrationService(
     }
 
     /**
-     * Stop the MCP integration service.
-     * Graceful shutdown with configurable grace period.
+     * Stop the MCP integration service. It holds no work of its own: requests in flight are
+     * drained by the engine.
      */
-    suspend fun stop(gracePeriod: Long = 5000) {
+    suspend fun stop() {
         if (isRunning.compareAndSet(true, false)) {
-            logger.info("Stopping MCP integration service (grace period: ${gracePeriod}ms)")
-            withContext(Dispatchers.Default) {
-                delay(gracePeriod)
-            }
             logger.info("MCP integration service stopped")
         }
     }
