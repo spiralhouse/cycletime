@@ -91,7 +91,6 @@ object SimpleRouteTestUtils {
             projectId = projectId,
             estimate = estimate,
             assigneeId = assigneeId,
-            dependencies = emptyList(),
             blockedBy = emptyList(),
             createdAt = timeProvider.now(),
             updatedAt = timeProvider.now()
