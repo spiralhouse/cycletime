@@ -256,7 +256,7 @@ For detailed troubleshooting, see [Troubleshooting Guide](troubleshooting.md).
 ## Integration
 
 This agent reference integrates with:
-- [Single Feature Workflow](../development/single-feature-workflow.md)
-- [Parallel Development](../testing/parallel-development.md)
+- [Single Feature Workflow](../guides/development/feature-workflow.md)
+- [Parallel Development](../guides/testing/parallel-testing-guide.md)
 - [Worktree Operations](worktree-operations.md)
 - [Decision Guide](decision-guide.md)

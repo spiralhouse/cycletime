@@ -127,7 +127,7 @@ Uses [Status Colors](../../reference/ui/design-tokens.md#status-colors) from des
 
 ### Live Demo
 
-See this component: [Badges - Status Badges](../../../../src/main/resources/static/mockups/design-system.html#badges)
+See this component: [Badges - Status Badges](../../../src/main/resources/static/mockups/design-system.html#badges)
 
 ## Example 2: Count Badges
 
@@ -244,7 +244,7 @@ fun FlowContent.countBadgeExamples() {
 
 ### Live Demo
 
-See this component: [Badges - Count Badges](../../../../src/main/resources/static/mockups/design-system.html#badges)
+See this component: [Badges - Count Badges](../../../src/main/resources/static/mockups/design-system.html#badges)
 
 ## Example 3: Pill Badges
 
@@ -336,7 +336,7 @@ fun FlowContent.pillBadgeExamples() {
 
 ### Live Demo
 
-See this component: [Badges - Pill Badges](../../../../src/main/resources/static/mockups/design-system.html#badges)
+See this component: [Badges - Pill Badges](../../../src/main/resources/static/mockups/design-system.html#badges)
 
 ## Example 4: Primary Navigation Bar
 
@@ -458,7 +458,7 @@ fun FlowContent.appNavigation(currentPath: String) {
 
 ### Live Demo
 
-See this component: [Navigation - Primary Nav Bar](../../../../src/main/resources/static/mockups/design-system.html#navigation)
+See this component: [Navigation - Primary Nav Bar](../../../src/main/resources/static/mockups/design-system.html#navigation)
 
 ## Example 5: Breadcrumb Navigation
 
@@ -632,11 +632,11 @@ fun FlowContent.mobileBreadcrumbs() {
 
 ### Live Demo
 
-See this component: [Navigation - Breadcrumbs](../../../../src/main/resources/static/mockups/design-system.html#navigation)
+See this component: [Navigation - Breadcrumbs](../../../src/main/resources/static/mockups/design-system.html#navigation)
 
 ## Live Reference: Issue List Hierarchy
 
-See the [issues-page.html mockup](../../reference/ui/mockup-catalog.md#issues-page) for status badge usage in a complete hierarchical issue list context.
+See the [issues-page.html mockup](../../reference/ui/mockup-catalog.md#4-issues-page) for status badge usage in a complete hierarchical issue list context.
 
 **Status Badge Integration**:
 The issues page demonstrates status badges at all hierarchy levels:

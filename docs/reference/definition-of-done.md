@@ -39,7 +39,7 @@ The Definition of Done (DoD) ensures:
 - [ ] Error conditions have proper error handling
 - [ ] No known bugs or defects remain
 
-**Verification:** See [Verification Commands](#verification-commands-reference)
+**Verification:** See [Verification Commands](#10-verification-commands-reference)
 
 **Examples:** [Error Handling Example](../examples/definition-of-done/error-handling-example.md)
 
@@ -54,7 +54,7 @@ The Definition of Done (DoD) ensures:
 - [ ] No hardcoded values (use configuration)
 - [ ] No security vulnerabilities (secrets, SQL injection, etc.)
 
-**Verification:** See [Verification Commands](#verification-commands-reference)
+**Verification:** See [Verification Commands](#10-verification-commands-reference)
 
 ### 1.3 Architecture Alignment
 
@@ -85,7 +85,7 @@ The Definition of Done (DoD) ensures:
 - [ ] Memory usage remains stable (no leaks)
 - [ ] No unnecessary blocking operations
 
-**Verification:** See [Verification Commands](#verification-commands-reference)
+**Verification:** See [Verification Commands](#10-verification-commands-reference)
 
 ---
 
@@ -112,7 +112,7 @@ The Definition of Done (DoD) ensures:
 - [ ] Relative paths used for all internal links
 - [ ] Document length appropriate for type (200-500 lines optimal)
 
-**Verification:** See [Verification Commands](#verification-commands-reference)
+**Verification:** See [Verification Commands](#10-verification-commands-reference)
 
 **References:** [DAG Documentation Architecture](../README.md)
 
@@ -139,7 +139,7 @@ The Definition of Done (DoD) ensures:
 - [ ] Code complexity within thresholds (cyclomatic complexity < 15)
 - [ ] No duplicated code blocks
 
-**Verification:** See [Verification Commands](#verification-commands-reference)
+**Verification:** See [Verification Commands](#10-verification-commands-reference)
 
 **Note:** Suppressions require justification comment explaining why complexity is inherent to domain.
 
@@ -160,7 +160,7 @@ The Definition of Done (DoD) ensures:
 - MCP handlers: 90% (tool and resource handlers)
 - Configuration: 60% (mostly boilerplate)
 
-**Verification:** See [Verification Commands](#verification-commands-reference)
+**Verification:** See [Verification Commands](#10-verification-commands-reference)
 
 **References:** [Testing Strategy](../concepts/testing/testing-strategy.md)
 
@@ -181,7 +181,7 @@ The Definition of Done (DoD) ensures:
 - [ ] Authentication checks on protected endpoints
 - [ ] Rate limiting on public endpoints
 
-**Verification:** See [Verification Commands](#verification-commands-reference)
+**Verification:** See [Verification Commands](#10-verification-commands-reference)
 
 **Examples:** [Error Handling Example](../examples/definition-of-done/error-handling-example.md)
 
@@ -195,7 +195,7 @@ The Definition of Done (DoD) ensures:
 
 **CI Checks:** Commit validation, unit tests (parallel), integration tests (parallel), system tests (sequential), static analysis (detekt), coverage report (kover), security scan, build verification
 
-**Verification:** See [Verification Commands](#verification-commands-reference)
+**Verification:** See [Verification Commands](#10-verification-commands-reference)
 
 ---
 
@@ -261,7 +261,7 @@ The Definition of Done (DoD) ensures:
 
 **Performance:** All pass, < 30s total runtime
 
-**Verification:** See [Verification Commands](#verification-commands-reference)
+**Verification:** See [Verification Commands](#10-verification-commands-reference)
 
 **Examples:** [Unit Test Example](../examples/definition-of-done/unit-test-example.md)
 
@@ -279,7 +279,7 @@ The Definition of Done (DoD) ensures:
 
 **Performance:** All pass, < 3min total runtime
 
-**Verification:** See [Verification Commands](#verification-commands-reference)
+**Verification:** See [Verification Commands](#10-verification-commands-reference)
 
 **Examples:** [Integration Test Example](../examples/definition-of-done/integration-test-example.md)
 
@@ -296,7 +296,7 @@ The Definition of Done (DoD) ensures:
 
 **Performance:** All pass, < 10min total runtime
 
-**Verification:** See [Verification Commands](#verification-commands-reference)
+**Verification:** See [Verification Commands](#10-verification-commands-reference)
 
 **Examples:** [System Test Example](../examples/definition-of-done/system-test-example.md)
 
@@ -347,7 +347,7 @@ The Definition of Done (DoD) ensures:
 - [ ] Body explains "why" not "what" (optional)
 - [ ] References Linear issue in footer
 
-**Verification:** See [Verification Commands](#verification-commands-reference)
+**Verification:** See [Verification Commands](#10-verification-commands-reference)
 
 ### 6.3 Pull Request Requirements
 
@@ -563,8 +563,7 @@ git diff main | grep -iE '(password|secret|key|token).*=.*["\']'
 
 ### Commit Message Validation
 ```bash
-npm run commitlint-ci                  # Validate last commit message
-npm run commitlint-pr                  # Validate all commits in current branch
+git log --oneline origin/main..         # Read the commit messages of this branch
 ```
 
 ### Documentation Validation

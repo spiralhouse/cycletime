@@ -1,4 +1,17 @@
+---
+title: "ADR-008: Soft deletion"
+type: reference
+domain: [architecture, decisions, persistence]
+description: "Decision to mark deleted projects and issues instead of removing them, with a retention of 30 days"
+dependencies: []
+related: [../../guides/operations/soft-deletion-recovery.md, ADR-010-launch-architecture.md]
+keywords: [adr, soft-deletion, retention, restore]
+last_updated: 2025-11-22
+---
+
 # ADR-008: Soft Deletion with Paranoid Pattern and 30-Day Retention
+
+> **Status of the retention job (December 2026):** not running. Nothing is removed after 30 days yet. See [Restore deleted projects and tasks](../../guides/operations/soft-deletion-recovery.md).
 
 ## Status
 Accepted

@@ -1,11 +1,24 @@
+---
+title: "Architecture overview"
+type: reference
+domain: [architecture]
+description: "Layers, components and data model of CycleTime as first designed"
+dependencies: []
+related: [decisions/ADR-010-launch-architecture.md, ../reference/PRD.md]
+keywords: [architecture, layers, components, database, mcp]
+last_updated: 2025-11-21
+---
+
 # CycleTime Technical Architecture
+
+> **Partly out of date.** [ADR-010](decisions/ADR-010-launch-architecture.md) describes how CycleTime runs now: one local server per user, port 47821, an access token, the plugin and sync. Where the two differ, ADR-010 is right.
 
 **Version:** 1.0  
 **Date:** July 30, 2025  
 **Authors:** Software Architect Agent, Claude Code
 
 **Related Documents:**
-📋 [PRD](../reference/PRD.md) | 👤 [User Experience](../reference/user-experience.md) | 🚀 [Onboarding Guide](../getting-started/onboarding.md)
+📋 [PRD](../reference/PRD.md) | 👤 [User Experience](../reference/user-experience.md) | 🚀 [First project](../guides/getting-started/quick-start-guide.md)
 
 ---
 
@@ -402,7 +415,7 @@ graph TB
 
 - [PRD.md](../reference/PRD.md) - Product Requirements Document
 - [overview.md](overview.md) - Technical Architecture (this document)
-- [rest-endpoints.md](../api/rest-endpoints.md) - REST API Documentation
+- [rest-api-reference.md](../reference/api/rest-api-reference.md) - REST API Documentation
 - OpenAPI Documentation - Available at `/swagger` endpoint when server is running
 - [deployment-guide.md](../operations/deployment-guide.md) - Infrastructure and Deployment
 - [ADR Directory](../reference/adr/) - Architecture Decision Records
@@ -465,7 +478,7 @@ suspend fun addDependency(blockerId: String, blockedId: String)
 
 **Purpose**: Cross-session state persistence for Claude Code interactions.
 
-See [Session Management](session-management.md) for complete technical reference.
+See [ADR-010](decisions/ADR-010-launch-architecture.md#agent-connection) for how sessions are told apart today.
 
 **Key Features:**
 - Domain-Driven Design with validation and auto-repair
@@ -594,7 +607,7 @@ terminology.
 
 - **Business Requirements**: See [PRD](../reference/PRD.md) for functional requirements and success criteria
 - **User Workflows**: See [User Experience](../reference/user-experience.md) for detailed user interaction patterns
-- **API Documentation**: See [MCP Resources](../api/mcp-resources.md) for detailed MCP server interface specifications
+- **API Documentation**: See [MCP tools](../reference/mcp-tools.md) and [MCP resources](../reference/api/mcp-resources-reference.md) for detailed MCP server interface specifications
 - **Deployment Guide**: See [Deployment Guide](../operations/deployment-guide.md) for installation and configuration instructions
 
 ---

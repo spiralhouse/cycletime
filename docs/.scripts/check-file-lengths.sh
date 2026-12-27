@@ -2,6 +2,7 @@
 # Warns about files exceeding target length
 
 set -e
+cd "$(dirname "$0")/../.."
 
 DOCS_DIR="docs"
 TARGET=500
@@ -11,16 +12,16 @@ ERRORS=0
 
 echo "🔍 Checking document lengths..."
 
-find "$DOCS_DIR" -name "*.md" -not -path "*/archive/*" -not -path "*/.templates/*" | while read -r file; do
+while read -r file; do
     lines=$(wc -l < "$file")
     if [ $lines -gt $MAX ]; then
         echo "❌ $file: $lines lines (exceeds maximum $MAX)"
-        ((ERRORS++))
+        ERRORS=$((ERRORS + 1))
     elif [ $lines -gt $TARGET ]; then
         echo "⚠️  $file: $lines lines (exceeds target $TARGET)"
-        ((WARNINGS++))
+        WARNINGS=$((WARNINGS + 1))
     fi
-done
+done < <(find "$DOCS_DIR" -name "*.md" -not -path "*/archive/*" -not -path "*/.templates/*")
 
 if [ $ERRORS -eq 0 ] && [ $WARNINGS -eq 0 ]; then
     echo "✅ All documents within target length"

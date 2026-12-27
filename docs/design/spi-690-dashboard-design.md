@@ -12,6 +12,8 @@ status: deprecated
 
 # SPI-690: CycleTime Dashboard Technical Design [DEPRECATED]
 
+> **The design as written in 2025.** Port 8080 and access without a sign-in no longer apply. See [ADR-010](../architecture/decisions/ADR-010-launch-architecture.md).
+
 > **⚠️ DEPRECATION NOTICE**
 >
 > This monolithic design document (1455 lines) has been refactored into 6 focused topic documents following the DAG architecture (SPI-861). Please use the new documentation:
@@ -1428,10 +1430,10 @@ The implementation follows the project's architecture principles while deliverin
 ## Appendix A: Related Documents
 
 ### Core Documentation
-- [Project Fundamentals](/Users/jburbridge/Projects/cycletime/docs/reference/project-fundamentals.md)
-- [Architecture Overview](/Users/jburbridge/Projects/cycletime/docs/architecture/overview.md)
-- [Testing Standards](/Users/jburbridge/Projects/cycletime/.claude/shared/testing-standards.md)
-- [Definition of Done](/Users/jburbridge/Projects/cycletime/docs/reference/definition-of-done.md)
+- [Project Fundamentals](../reference/project-fundamentals.md)
+- [Architecture Overview](../architecture/overview.md)
+- [Testing Standards](../../.claude/shared/testing-standards.md)
+- [Definition of Done](../reference/definition-of-done.md)
 
 ### UI Implementation Patterns (Created for SPI-690)
 - [HTMX Patterns for Server-Driven UIs](../patterns/ui/htmx-patterns.md) - Progressive enhancement patterns, lazy loading, optimistic UI, form validation

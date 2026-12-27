@@ -1,215 +1,123 @@
 # CycleTime
 
-*Context Management for Claude Code*
+CycleTime keeps the plan for your project so that Claude Code does not have to remember it.
 
-[![Build Status](https://github.com/spiralhouse/cycletime/actions/workflows/cicd.yml/badge.svg)](https://github.com/spiralhouse/cycletime/actions/workflows/cicd.yml)
-[![codecov](https://codecov.io/gh/spiralhouse/cycletime/graph/badge.svg?token=8mTaC8tX64)](https://codecov.io/gh/spiralhouse/cycletime)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Kotlin](https://img.shields.io/badge/kotlin-2.0.21-7F52FF.svg?logo=kotlin)](https://kotlinlang.org/)
-[![Gradle](https://img.shields.io/badge/gradle-9.1-02303A.svg?logo=gradle)](https://gradle.org/)
+Claude Code starts every session without knowing what the last one did. On a small job that is fine. On a job of thirty tasks over many sessions, you end up explaining again what is done, what is next and what has to wait.
 
-> [!WARNING]
-> **Development Status**: CycleTime is currently under active development as we work towards our MVP release. While core functionality is operational, features and APIs may change. For detailed information about current capabilities and roadmap, see our [MVP Capability Summary](docs/MVP_CAPABILITY_SUMMARY.md).
+CycleTime stores the tasks, their order and what blocks what in a small database on your machine. At the start of a session Claude asks it what to do next and gets one task and the reason for it. You can open the same plan in a browser.
 
-CycleTime provides structured context management for Claude Code, solving the fundamental challenge of maintaining project continuity across sessions. It preserves your project state, tracks dependencies, and maintains decision history through an embedded H2 database accessible via MCP (Model Context Protocol), enabling you to resume work exactly where you left off.
-
-## Key Capabilities
-
-- **Cross-Session Continuity** - Resume work where you left off with preserved project context and decision history
-- **Dependency Tracking** - Automatically maintain relationships between tasks, files, and project components
-- **MCP Integration** - Native server implementation for direct Claude Code communication
-- **Embedded H2 Database** - Fast, reliable storage with no external dependencies required
-- **Structured Project Data** - Domain-driven models for projects, tasks, and workflows
-- **Minimal Configuration** - Start with defaults, configure as needed
-
-## Who Benefits
-
-CycleTime is designed for developers using Claude Code who:
-- Work on multi-file projects requiring context across sessions
-- Need to track complex dependencies and decision rationale
-- Want systematic project organization without manual documentation overhead
-- Collaborate with Claude Code on long-running development efforts
+> **Not released yet.** The install command below works once the first plugin release is published. Until then you can [build it yourself](#build-it-yourself). Commands and tools may still change.
 
 ## Install
 
-In Claude Code on macOS or Linux:
-
-```
-/plugin install cycletime --marketplace spiralhouse/cycletime
-```
-
-or in a terminal:
+You need Claude Code on macOS or Linux. On Windows, use WSL.
 
 ```bash
 claude plugin install cycletime --marketplace spiralhouse/cycletime
 ```
 
-Start a new session and ask "what should I work on next?", or plan something with `/cycletime:plan <goal>`. Nothing else is needed: the plugin fetches the CycleTime program for your machine and starts it when a session needs it. Your data stays in `~/.cycletime`. See [the plugin's README](plugin/README.md) for commands, permissions and removal.
+Then start a new Claude Code session. The first session downloads the CycleTime program for your machine and checks it against a checksum. There is nothing to configure, and you need no account, Java, Node or Docker.
 
-### Building from Source (Contributors)
+[Installation guide](docs/guides/getting-started/installation-guide.md): requirements, updates, moving to another machine, removal.
 
-For contributors who want to test changes locally:
+## Your first session
+
+Open Claude Code in your project folder.
+
+1. **Plan.** Type `/cycletime:plan add a checkout page to the shop`. You can also name a file that describes the work. Claude reads your code, splits the goal into tasks and links the ones that depend on each other. Claude Code asks you before it creates anything.
+2. **Work.** Type `/cycletime:next`. Claude takes the next task, says why it comes next, does it and marks it done.
+3. **Come back.** Close the session. Tomorrow, or in another window, type `/cycletime:next` again. Claude goes on from where the plan stands.
+
+| Command | What it does |
+|---|---|
+| `/cycletime:plan <goal>` | Turns a goal or a file into ordered, linked tasks |
+| `/cycletime:next` | Takes the next task and does it |
+| `/cycletime:status` | Shows what is done, in progress and blocked |
+| `/cycletime:dashboard` | Opens the plan in your browser |
+| `/cycletime:sync` | Connects Linear or GitHub Issues |
+
+You can also just ask, for example "what should I work on next?" or "the login task has to wait for the database one".
+
+[Your first project](docs/guides/getting-started/quick-start-guide.md) walks through one plan from start to finish.
+
+## How it picks the next task
+
+A task is ready when it is not finished, not marked as blocked, and everything it waits for is done. Among the ready tasks, the order is:
+
+1. A task this session already started.
+2. The most urgent one. A task is as urgent as the most urgent task waiting for it.
+3. The one that comes first in the plan.
+
+It never hands you a task that another open session is working on. If nothing is ready, it says what everything is waiting for.
+
+This is a fixed rule, not a guess by the model: the same plan gives the same answer. [The full rule](docs/reference/next-task.md).
+
+## Your data
+
+Everything is in the folder `~/.cycletime` on your machine. The server that Claude Code talks to runs on your machine too and accepts connections only from it. CycleTime sends your tasks nowhere unless you connect Linear or GitHub. What Claude reads from the plan becomes part of your conversation with Claude, like the files it reads.
+
+To make a backup and to put it back:
 
 ```bash
-# Clone repository
+~/.cycletime/bin/cycletime backup ~/cycletime-backup.zip
+~/.cycletime/bin/cycletime restore ~/cycletime-backup.zip --stop
+```
+
+`restore` saves the present data first. CycleTime also makes a backup once a day while it is in use, and keeps the last seven, in `~/.cycletime/backups`. These are on the same disk, so keep a copy somewhere else if the plan matters to you.
+
+## Linear and GitHub Issues
+
+`/cycletime:sync` connects a project to a Linear team or a GitHub repository and keeps both sides in step. It first shows what it would change. If both sides changed the same field, the newer edit wins and the other value is kept, so you can bring it back. [Sync guide](docs/guides/sync.md).
+
+## Teams
+
+Alone, you need no account and no server of your own. A team can run one shared CycleTime server where people sign in with GitHub and see the same plan. [Team server guide](docs/guides/team-server.md).
+
+## What it does not do
+
+- It works with Claude Code. Other MCP clients may work, but we do not test them.
+- It does not write your plan without you. A plan is as good as the goal you give and the tasks you accept.
+- It does not check that a task marked done is really done. It records what Claude or you say.
+- It does not run agents, start sessions or work while you are away.
+- It has no time tracking, sprints or reports.
+- There is no Windows version. WSL is the way on Windows.
+
+[All limits](docs/reference/limitations.md).
+
+## Remove
+
+```bash
+claude plugin uninstall cycletime
+~/.cycletime/bin/cycletime stop
+```
+
+Your tasks stay in `~/.cycletime`. Delete that folder if you do not want them any more.
+
+## Build it yourself
+
+You need Java 21 and Python 3.
+
+```bash
 git clone https://github.com/spiralhouse/cycletime.git
 cd cycletime
-
-# Build and run with Gradle (requires Java 21+)
-./gradlew run
+scripts/build-test-plugin.sh --jar
+claude plugin install cycletime --marketplace "$PWD/build/test-plugin"
 ```
 
-### Claude Code Integration
+This makes a plugin with the program inside. Nothing is downloaded from a release, and the plugin needs Java 21 to run.
 
-**CycleTime extends Claude Code with persistent context management through MCP:**
-
-When integrated with Claude Code, CycleTime enables:
-- **Persistent Project Context** - Your project state survives between Claude Code sessions
-- **Intelligent Task Recommendations** - Claude Code understands your project dependencies and suggests next steps
-- **Structured Workflow Management** - Track issues, milestones, and decisions systematically
-- **Automatic Context Recovery** - Resume conversations with full project awareness
-
-Example interactions:
-```
-"What tasks are ready to work on?" - Returns unblocked tasks based on dependency graph
-"Show me the project structure" - Displays current project hierarchy and relationships
-"Create a new epic for authentication" - Structures work with proper issue tracking
-```
-
-The plugin connects Claude Code to CycleTime over MCP; there is nothing to configure.
-
-## Dashboard REST API
-
-CycleTime provides a REST API for retrieving project hierarchies and dashboard data with intelligent caching.
-
-### Quick Start
-
-Start the server:
-```bash
-./gradlew run
-```
-
-Access the dashboard API:
-```bash
-# List all projects with statistics
-curl http://localhost:8080/api/v1/dashboard
-
-# Get complete project hierarchy (Epic → Story → Subtask)
-curl http://localhost:8080/api/v1/dashboard/projects/{projectId}
-
-# Lazy-load story subtasks
-curl http://localhost:8080/api/v1/dashboard/stories/{storyId}/subtasks
-```
-
-### Key Features
-
-- **Complete Hierarchy**: Epic → Story → Subtask relationships with nested structure
-- **Computed Statistics**: Issue counts, estimate totals, orphaned story detection
-- **Intelligent Caching**: Multi-tier LRU cache (5min/3min TTLs based on data volatility)
-- **Performance Optimized**: Batch loading eliminates N+1 query issues
-- **Comprehensive Testing**: 92% integration test coverage (23/25 tests passing)
-
-### Example Response
-
-```json
-{
-  "project": { "id": "...", "name": "CycleTime", "issueCount": 142 },
-  "epics": [
-    {
-      "issue": { "id": "...", "title": "Core Infrastructure", "type": "EPIC" },
-      "children": [
-        {
-          "issue": { "id": "...", "title": "Implement caching", "type": "STORY" },
-          "children": [
-            { "issue": { "id": "...", "title": "Create cache interface", "type": "SUBTASK", "estimate": 3 } }
-          ]
-        }
-      ]
-    }
-  ],
-  "statistics": {
-    "totalIssues": 142,
-    "epicCount": 12,
-    "storyCount": 48,
-    "subtaskCount": 82,
-    "totalEstimatePoints": 387
-  }
-}
-```
-
-### Documentation
-
-- **[API Reference](docs/reference/api/dashboard-api.md)** - Complete endpoint documentation with examples
-- **[Architecture Decision](docs/reference/adr/0007-dashboard-cache-implementation.md)** - Cache design and rationale
+To work on CycleTime, read [CONTRIBUTING.md](CONTRIBUTING.md) and the [development setup](docs/guides/development/development-setup.md). It is written in Kotlin with Ktor, Exposed and H2.
 
 ## Documentation
 
-### Getting Started
-- [Installation Guide](docs/getting-started/installation.md)
-- [Quick Start](docs/getting-started/quick-start.md)
-- [Configuration](docs/getting-started/configuration.md)
+- [Installation](docs/guides/getting-started/installation-guide.md), [first project](docs/guides/getting-started/quick-start-guide.md), [troubleshooting](docs/guides/getting-started/troubleshooting.md)
+- [Settings](docs/guides/getting-started/configuration-guide.md), [Docker](docs/operations/deployment-guide.md)
+- [MCP tools](docs/reference/mcp-tools.md), [plugin commands and permissions](plugin/README.md)
+- [How it is built](docs/architecture/decisions/ADR-010-launch-architecture.md)
+- [All documentation](docs/README.md)
 
-### Development
-- [Development Setup](docs/development/setup.md)
-- [Project Structure](docs/development/project-structure.md)
-- [Testing Strategy](docs/testing/strategy.md)
-- [API Reference](docs/api/rest-endpoints.md)
-
-### Architecture
-- [System Architecture](docs/architecture/overview.md)
-- [CI/CD Pipeline](docs/ci-cd/overview.md)
-- [Performance Optimization](docs/performance/caching-strategy.md)
-
-### Reference
-- [Product Requirements](docs/reference/PRD.md)
-- [Technical Design](docs/reference/technical-design/)
-- [Known Limitations](docs/reference/limitations.md)
-
-## Contributing
-
-We welcome contributions. Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
-
-### Development Setup
-
-Contributors need Java 21+ installed for local development:
-
-```bash
-# Fork and clone your fork
-git clone https://github.com/YOUR_USERNAME/cycletime.git
-cd cycletime
-
-# Create feature branch
-git checkout -b feat/your-feature
-
-# Run locally for testing
-./gradlew run
-
-# Run tests
-./gradlew test
-
-# Build project
-./gradlew build
-```
-
-## Technology Stack
-
-Built with modern JVM technologies for reliability and performance:
-
-- **Kotlin 2.2** - Primary implementation language with coroutines support
-- **Ktor 3.3** - Lightweight asynchronous web framework
-- **Exposed ORM** - Type-safe SQL DSL and database abstraction
-- **H2 Database** - Fast, embedded database with full SQL support
-- **Gradle 9.1** - Build automation and dependency management
-- **Docker** - Container deployment options
-- **GitHub Actions** - Automated testing and deployment
+Questions and bugs: [GitHub Issues](https://github.com/spiralhouse/cycletime/issues).
 
 ## License
 
-This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
-
-## Resources
-
-- [Documentation](https://github.com/spiralhouse/cycletime/tree/main/docs)
-- [Issues](https://github.com/spiralhouse/cycletime/issues)
-- [Discussions](https://github.com/spiralhouse/cycletime/discussions)
-- [Releases](https://github.com/spiralhouse/cycletime/releases)
+[MIT](LICENSE)

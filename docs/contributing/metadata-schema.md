@@ -1,3 +1,14 @@
+---
+title: "Document metadata"
+type: reference
+domain: [documentation, contributing]
+description: "The YAML frontmatter every document needs"
+dependencies: []
+related: [document-standards.md]
+keywords: [documentation, metadata, frontmatter, yaml]
+last_updated: 2025-11-21
+---
+
 # Documentation Metadata Schema
 
 ## Required Fields
