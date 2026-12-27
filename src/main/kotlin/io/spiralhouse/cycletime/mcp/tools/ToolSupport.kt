@@ -132,9 +132,8 @@ internal fun tool(
             params.filter { it.required }.forEach { require(args.has(it.name)) { "${it.name} is required" } }
             workspaces.touch()
             Result.success(run(args))
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Result.failure(e)
         }
     }

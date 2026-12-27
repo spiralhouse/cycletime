@@ -309,7 +309,7 @@ class RepositoryConcurrencyTest : StringSpec({
                             // Add random dependencies to other issues (potential deadlock source)
                             val existingIssues = createdIssues.values.take(Random.nextInt(3))
                             existingIssues.forEach { dependencyId ->
-                                issue.addDependency(dependencyId)
+                                issue.addBlockedBy(dependencyId)
                             }
 
                             issueRepository.save(issue)
@@ -332,7 +332,7 @@ class RepositoryConcurrencyTest : StringSpec({
             // Verify dependency integrity (no corruption)
             allIssues.forEach { issue ->
                 // All dependencies should exist
-                issue.dependencies.forEach { depId ->
+                issue.blockedBy.forEach { depId ->
                     val dependency = issueRepository.findById(depId)
                     dependency shouldNotBe null
                 }
