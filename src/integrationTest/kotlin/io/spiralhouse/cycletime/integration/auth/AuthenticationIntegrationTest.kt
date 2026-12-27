@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.integration.auth
 
+import io.spiralhouse.cycletime.test.utils.testModule
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -29,7 +30,7 @@ import kotlinx.serialization.json.Json
  *
  * Test Strategy:
  * - Uses isolated test application with simplified auth configuration
- * - Avoids production module() to prevent OAuth credential requirements
+ * - Avoids production testModule() to prevent OAuth credential requirements
  * - Tests actual HTTP responses for authentication enforcement
  * - Verifies security boundaries are properly enforced
  */

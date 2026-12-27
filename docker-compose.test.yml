@@ -8,12 +8,12 @@ services:
       dockerfile: Dockerfile
     container_name: cycletime-smoke-test
     ports:
-      - "8080:8080"
+      - "127.0.0.1:47821:47821"
     environment:
       # Test environment configuration
-      # Note: DB_CLOSE_DELAY=-1 removed - not needed for file-based H2 databases
-      - DATABASE_URL=jdbc:h2:file:/app/data/cycletime;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE
-      - PORT=8080
+      - CYCLETIME_PORT=47821
+      # The other containers reach the server by this name
+      - CYCLETIME_ALLOWED_HOSTS=cycletime-smoke
       - HOST=0.0.0.0
       - KTOR_DEVELOPMENT=false
       - JAVA_OPTS=-Xmx512m -XX:+UseG1GC -XX:MaxRAMPercentage=75.0
@@ -35,7 +35,7 @@ services:
     
     # Health check configuration
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/health"]
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:47821/health"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -59,7 +59,7 @@ services:
       sh -c "
         echo 'Starting smoke tests...' &&
         chmod +x /smoke-test.sh &&
-        /smoke-test.sh cycletime-smoke 8080
+        /smoke-test.sh cycletime-smoke 47821
       "
     restart: "no"
 
@@ -78,7 +78,7 @@ services:
     command: >
       sh -c "
         npm install -g ws &&
-        node /websocket-test.js ws://cycletime-smoke:8080/ws
+        node /websocket-test.js ws://cycletime-smoke:47821/ws
       "
     restart: "no"
 

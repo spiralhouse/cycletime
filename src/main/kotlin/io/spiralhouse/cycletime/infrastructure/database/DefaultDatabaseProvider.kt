@@ -221,6 +221,6 @@ fun databaseFile(jdbcUrl: String): Path? {
     val location = jdbcUrl.removePrefix("jdbc:h2:").substringBefore(';')
     val path = location.removePrefix("file:")
     if (path.startsWith("mem:") || path.startsWith("tcp:") || path.startsWith("ssl:") || path.isEmpty()) return null
-    val expanded = if (path.startsWith("~")) System.getProperty("user.home") + path.drop(1) else path
+    val expanded = if (path.startsWith("~")) (System.getenv("HOME")?.takeIf { it.isNotBlank() } ?: System.getProperty("user.home")) + path.drop(1) else path
     return Paths.get("$expanded.mv.db").toAbsolutePath()
 }

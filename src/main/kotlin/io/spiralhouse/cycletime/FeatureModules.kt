@@ -1,7 +1,10 @@
 package io.spiralhouse.cycletime
 
 import io.ktor.server.application.Application
+import io.ktor.server.plugins.di.dependencies
 import io.ktor.util.AttributeKey
+import io.spiralhouse.cycletime.application.services.NextTaskService
+import io.spiralhouse.cycletime.application.services.WorkspaceSummaryService
 import io.spiralhouse.cycletime.settings.installSettings
 import io.spiralhouse.cycletime.web.installWebAssets
 
@@ -13,8 +16,18 @@ import io.spiralhouse.cycletime.web.installWebAssets
  * `launch` (cancelled when the server stops) or `monitor.subscribe(ApplicationStopping)`.
  */
 fun Application.installFeatures() {
+    agentSessionHooks = taskSessionHooks()
     installWebAssets()
     installSettings()
+}
+
+private fun Application.taskSessionHooks(): AgentSessionHooks {
+    val summaries: WorkspaceSummaryService by dependencies
+    val nextTasks: NextTaskService by dependencies
+    return object : AgentSessionHooks {
+        override suspend fun workspaceSummary(): String? = summaries.summary()
+        override suspend fun release(clientSession: String) = nextTasks.release(clientSession)
+    }
 }
 
 /** What the server does for the agent bridge that only the task features know how to do. */

@@ -12,7 +12,7 @@ import io.ktor.server.routing.*
 import io.ktor.server.response.*
 import io.ktor.server.application.*
 import io.ktor.server.plugins.di.*
-import io.spiralhouse.cycletime.module
+import io.spiralhouse.cycletime.test.utils.testModule
 import io.spiralhouse.cycletime.infrastructure.di.modules.test.configureForTesting
 import io.spiralhouse.cycletime.infrastructure.database.TestDatabaseFactory
 import kotlinx.serialization.json.Json
@@ -42,7 +42,7 @@ class HealthEndpointTest : StringSpec({
         try {
             testApplication {
                 application {
-                    module()
+                    testModule()
                 }
 
                 val response = client.get("/health")
@@ -115,7 +115,7 @@ class HealthEndpointTest : StringSpec({
         try {
             testApplication {
                 application {
-                    module()
+                    testModule()
                 }
 
                 val response = client.get("/health")
@@ -250,7 +250,7 @@ class HealthEndpointTest : StringSpec({
         try {
             testApplication {
                 application {
-                    module()
+                    testModule()
                 }
 
                 val response = client.get("/health")
@@ -274,7 +274,7 @@ class HealthEndpointTest : StringSpec({
         try {
             testApplication {
                 application {
-                    module()
+                    testModule()
                 }
 
                 // Make multiple parallel requests to verify database isolation works
