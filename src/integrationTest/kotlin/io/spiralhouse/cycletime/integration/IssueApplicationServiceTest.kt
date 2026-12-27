@@ -70,8 +70,8 @@ import kotlin.time.Duration.Companion.minutes
  *     suspend fun listChildren(parentId: IssueId): List<IssueDto>
  *
  *     // Dependency Management
- *     suspend fun addDependency(command: AddDependencyCommand): IssueDto
- *     suspend fun removeDependency(command: RemoveDependencyCommand): IssueDto
+ *     suspend fun addBlocker(command: AddBlockerCommand): IssueDto
+ *     suspend fun removeBlocker(command: RemoveBlockerCommand): IssueDto
  *     suspend fun addBlocker(command: AddBlockerCommand): IssueDto
  *     suspend fun removeBlocker(command: RemoveBlockerCommand): IssueDto
  *
@@ -168,7 +168,7 @@ class IssueApplicationServiceTest : StringSpec({
             result.projectId shouldBe null
             result.estimate shouldBe Estimate.none()
             result.assigneeId shouldBe null
-            result.dependencies.shouldBeEmpty()
+            result.blockedBy.shouldBeEmpty()
             result.blockedBy.shouldBeEmpty()
             result.createdAt shouldBe Instant.parse("2025-01-15T10:00:00Z")
             result.updatedAt shouldBe Instant.parse("2025-01-15T10:00:00Z")
@@ -498,13 +498,13 @@ class IssueApplicationServiceTest : StringSpec({
             )
 
             // issue1 depends on issue2
-            val command = AddDependencyCommand(
+            val command = AddBlockerCommand(
                 issueId = issue1.id,
-                dependencyId = issue2.id
+                blockerId = issue2.id
             )
-            val result = issueApplicationService.addDependency(command)
+            val result = issueApplicationService.addBlocker(command)
 
-            result.dependencies shouldContain issue2.id
+            result.blockedBy shouldContain issue2.id
         }
     }
 
@@ -518,18 +518,18 @@ class IssueApplicationServiceTest : StringSpec({
             )
 
             // Add dependency
-            issueApplicationService.addDependency(
-                AddDependencyCommand(issue1.id, issue2.id)
+            issueApplicationService.addBlocker(
+                AddBlockerCommand(issue1.id, issue2.id)
             )
 
             // Remove dependency
-            val removeCommand = RemoveDependencyCommand(
+            val removeCommand = RemoveBlockerCommand(
                 issueId = issue1.id,
-                dependencyId = issue2.id
+                blockerId = issue2.id
             )
-            val result = issueApplicationService.removeDependency(removeCommand)
+            val result = issueApplicationService.removeBlocker(removeCommand)
 
-            result.dependencies shouldNotContain issue2.id
+            result.blockedBy shouldNotContain issue2.id
         }
     }
 
@@ -544,16 +544,16 @@ class IssueApplicationServiceTest : StringSpec({
             )
 
             // issue1 depends on issue2
-            issueApplicationService.addDependency(
-                AddDependencyCommand(issue1.id, issue2.id)
+            issueApplicationService.addBlocker(
+                AddBlockerCommand(issue1.id, issue2.id)
             )
 
             // Try to make issue2 depend on issue1 (circular)
             // Workaround for Kotest issue with suspend functions in shouldThrow
             var exceptionThrown = false
             try {
-                issueApplicationService.addDependency(
-                    AddDependencyCommand(issue2.id, issue1.id)
+                issueApplicationService.addBlocker(
+                    AddBlockerCommand(issue2.id, issue1.id)
                 )
             } catch (e: CircularDependencyException) {
                 exceptionThrown = true
@@ -572,8 +572,8 @@ class IssueApplicationServiceTest : StringSpec({
             // Workaround for Kotest issue with suspend functions in shouldThrow
             var exceptionThrown = false
             try {
-                issueApplicationService.addDependency(
-                    AddDependencyCommand(issue.id, issue.id)
+                issueApplicationService.addBlocker(
+                    AddBlockerCommand(issue.id, issue.id)
                 )
             } catch (e: DomainException) {
                 exceptionThrown = true
@@ -638,8 +638,8 @@ class IssueApplicationServiceTest : StringSpec({
             // Workaround for Kotest issue with suspend functions in shouldThrow
             var exceptionThrown = false
             try {
-                issueApplicationService.addDependency(
-                    AddDependencyCommand(issue1.id, nonExistentId)
+                issueApplicationService.addBlocker(
+                    AddBlockerCommand(issue1.id, nonExistentId)
                 )
             } catch (e: IssueNotFoundException) {
                 exceptionThrown = true
@@ -1092,8 +1092,8 @@ class IssueApplicationServiceTest : StringSpec({
             )
 
             // Add dependency: validation depends on form
-            issueApplicationService.addDependency(
-                AddDependencyCommand(validationSubtask.id, formSubtask.id)
+            issueApplicationService.addBlocker(
+                AddBlockerCommand(validationSubtask.id, formSubtask.id)
             )
 
             // Progress through workflow - follow proper transitions from BACKLOG
@@ -1125,7 +1125,7 @@ class IssueApplicationServiceTest : StringSpec({
 
             finalForm.status shouldBe IssueStatus.DONE
             finalValidation.status shouldBe IssueStatus.IN_PROGRESS
-            finalValidation.dependencies shouldContain formSubtask.id
+            finalValidation.blockedBy shouldContain formSubtask.id
         }
     }
 })

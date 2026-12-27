@@ -182,7 +182,7 @@ class ExposedIssueRepositoryTest : DescribeSpec({
                     retrievedIssue.parentId shouldBe issue.parentId
                     retrievedIssue.projectId shouldBe testProject.id
                     retrievedIssue.estimate shouldBe Estimate.of(3)
-                    retrievedIssue.dependencies.shouldBeEmpty()
+                    retrievedIssue.blockedBy.shouldBeEmpty()
                     retrievedIssue.blockedBy.shouldBeEmpty()
                     retrievedIssue.createdAt shouldBe issue.createdAt
                     retrievedIssue.updatedAt shouldBe issue.updatedAt
@@ -284,17 +284,17 @@ class ExposedIssueRepositoryTest : DescribeSpec({
                     issueRepository.save(dependency2)
 
                     // Add dependencies and blockers
-                    mainIssue.addDependency(dependency1.id)
-                    mainIssue.addDependency(dependency2.id)
+                    mainIssue.addBlockedBy(dependency1.id)
+                    mainIssue.addBlockedBy(dependency2.id)
                     mainIssue.addBlockedBy(dependency1.id)
 
                     issueRepository.save(mainIssue)
 
                     val retrieved = issueRepository.findById(mainIssue.id)
                     retrieved shouldNotBe null
-                    retrieved!!.dependencies shouldHaveSize 2
-                    retrieved.dependencies shouldContain dependency1.id
-                    retrieved.dependencies shouldContain dependency2.id
+                    retrieved!!.blockedBy shouldHaveSize 2
+                    retrieved.blockedBy shouldContain dependency1.id
+                    retrieved.blockedBy shouldContain dependency2.id
                     retrieved.blockedBy shouldHaveSize 1
                     retrieved.blockedBy shouldContain dependency1.id
                 }
@@ -590,7 +590,7 @@ class ExposedIssueRepositoryTest : DescribeSpec({
                     dependency.setEstimate(Estimate.of(2))
                     issueRepository.save(dependency)
 
-                    issue.addDependency(dependency.id)
+                    issue.addBlockedBy(dependency.id)
                     issue.addBlockedBy(dependency.id)
 
                     mockTimeProvider.advance(2.hours)
@@ -612,7 +612,7 @@ class ExposedIssueRepositoryTest : DescribeSpec({
                     retrieved.parentId shouldBe issue.parentId
                     retrieved.projectId shouldBe issue.projectId
                     retrieved.estimate shouldBe issue.estimate
-                    retrieved.dependencies shouldBe issue.dependencies
+                    retrieved.blockedBy shouldBe issue.blockedBy
                     retrieved.blockedBy shouldBe issue.blockedBy
                     retrieved.createdAt shouldBe issue.createdAt
                     retrieved.updatedAt shouldBe issue.updatedAt
@@ -890,9 +890,9 @@ class ExposedIssueRepositoryTest : DescribeSpec({
                     listOf(issueA, issueB, issueC, issueD).forEach { issueRepository.save(it) }
 
                     // Create dependency network: D depends on C, C depends on B, B depends on A
-                    issueB.addDependency(issueA.id)
-                    issueC.addDependency(issueB.id)
-                    issueD.addDependency(issueC.id)
+                    issueB.addBlockedBy(issueA.id)
+                    issueC.addBlockedBy(issueB.id)
+                    issueD.addBlockedBy(issueC.id)
                     issueD.addBlockedBy(issueB.id) // Also blocked by B
 
                     // Update with dependencies
@@ -905,9 +905,9 @@ class ExposedIssueRepositoryTest : DescribeSpec({
                     val retrievedC = issueRepository.findById(issueC.id)!!
                     val retrievedD = issueRepository.findById(issueD.id)!!
 
-                    retrievedB.dependencies shouldContain issueA.id
-                    retrievedC.dependencies shouldContain issueB.id
-                    retrievedD.dependencies shouldContain issueC.id
+                    retrievedB.blockedBy shouldContain issueA.id
+                    retrievedC.blockedBy shouldContain issueB.id
+                    retrievedD.blockedBy shouldContain issueC.id
                     retrievedD.blockedBy shouldContainAll listOf(issueB.id)
                 }
             }
