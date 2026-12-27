@@ -256,6 +256,10 @@ tasks.withType<KotlinCompile> {
 tasks.withType<Test> {
     useJUnitPlatform()
 
+    // Tests that run the real program in its own processes use exactly what ships
+    val program = sourceSets.main.get().runtimeClasspath
+    doFirst { systemProperty("cycletime.program.classpath", program.asPath) }
+
     // Tests must never read or write the developer's own ~/.cycletime
     val testHome = layout.buildDirectory.dir("test-home").get().asFile.absolutePath
     systemProperty("cycletime.home", testHome)
