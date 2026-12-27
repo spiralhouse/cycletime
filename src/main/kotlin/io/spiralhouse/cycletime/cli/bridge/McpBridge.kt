@@ -4,6 +4,9 @@ import io.spiralhouse.cycletime.cli.ServerInfo
 import io.spiralhouse.cycletime.cli.legacyDatabaseNotice
 import io.spiralhouse.cycletime.infrastructure.auth.LocalSecrets
 import io.spiralhouse.cycletime.infrastructure.config.DataHome
+import io.spiralhouse.cycletime.infrastructure.presence.CLIENT_PROCESS_HEADER
+import io.spiralhouse.cycletime.infrastructure.presence.CLIENT_SESSION_HEADER
+import io.spiralhouse.cycletime.infrastructure.presence.ClientProcess
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -58,6 +61,7 @@ class McpBridge(
     private val log: (String) -> Unit
 ) {
     private val clientSession = UUID.randomUUID().toString()
+    private val process = ClientProcess.current().toString()
     private val writeLock = Any()
     private val sessionLock = Any()
 
@@ -260,7 +264,8 @@ class McpBridge(
             put("Accept", "application/json, text/event-stream")
             put("MCP-Protocol-Version", PROTOCOL_VERSION)
             put("X-CycleTime-Workspace", encodeHeader(workspace))
-            put("X-CycleTime-Client-Session", clientSession)
+            put(CLIENT_SESSION_HEADER, clientSession)
+            put(CLIENT_PROCESS_HEADER, process)
             session?.let { put("Mcp-Session-Id", it) }
         }
     }

@@ -3,6 +3,8 @@ package io.spiralhouse.cycletime.application.services
 import io.spiralhouse.cycletime.domain.entities.Issue
 import io.spiralhouse.cycletime.domain.repositories.AgentStateRepository
 import io.spiralhouse.cycletime.domain.services.TimeProvider
+import io.spiralhouse.cycletime.domain.valueobjects.IssueId
+import io.spiralhouse.cycletime.domain.valueobjects.IssueStatus
 import kotlinx.coroutines.sync.Mutex
 import kotlin.time.Duration.Companion.minutes
 
@@ -16,19 +18,28 @@ internal val graphLock = Mutex()
 /** A claim lapses when the claiming session has been silent this long. */
 val CLAIM_TIMEOUT = 30.minutes
 
-/** Whether each issue is claimed by a session that is still around and is not [caller]. */
+/**
+ * The issues claimed by a live session other than [caller], each with what to tell the caller.
+ */
 internal suspend fun heldByOthers(
     issues: Collection<Issue>,
     caller: String,
     agentState: AgentStateRepository?,
     timeProvider: TimeProvider
-): (Issue) -> Boolean {
-    val claimers = issues.mapNotNull { it.claimedBy }.filter { it != caller }.toSet()
-    val lastSeen = agentState?.lastActivity(claimers).orEmpty()
+): Map<IssueId, String> {
+    val claimed = issues.filter { it.claimedBy != null && it.claimedBy != caller && !it.isFinished && !it.isInterrupted }
+    if (claimed.isEmpty()) return emptyMap()
+    val lastSeen = agentState?.lastActivity(claimed.mapNotNull { it.claimedBy }.toSet()).orEmpty()
     val now = timeProvider.now()
-    return { issue ->
-        val holder = issue.claimedBy
-        holder != null && holder != caller &&
-            listOfNotNull(issue.claimedAt, lastSeen[holder]).maxOrNull()?.let { now - it < CLAIM_TIMEOUT } == true
-    }
+    return claimed.mapNotNull { issue ->
+        val heard = listOfNotNull(issue.claimedAt, lastSeen[issue.claimedBy]).maxOrNull()
+        if (heard == null || now - heard >= CLAIM_TIMEOUT) return@mapNotNull null
+        val minutes = issue.claimedAt?.let { (now - it).inWholeMinutes } ?: 0
+        val note = if (issue.status == IssueStatus.IN_PROGRESS) {
+            "another session is working on it (since $minutes min ago)"
+        } else {
+            "offered to another session $minutes min ago"
+        }
+        issue.id to note
+    }.toMap()
 }

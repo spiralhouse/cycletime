@@ -1,381 +1,137 @@
-# Deployment Guide
-
-## Overview
-
-This guide covers deploying CycleTime to production environments using Docker and Kubernetes.
-
-## Prerequisites
-
-- Docker 20.10+
-- Kubernetes 1.25+ (for K8s deployment)
-- kubectl configured
-- Access to container registry
-
-## Container Deployment
-
-### Using Pre-built Images
-
-```bash
-# Pull latest stable version
-docker pull ghcr.io/spiralhouse/cycletime:latest
-
-# Pull specific version
-docker pull ghcr.io/spiralhouse/cycletime:0.3.0
-
-# Run container
-docker run -d \
-  --name cycletime \
-  -p 8080:8080 \
-  -v /data/cycletime:/data \
-  -e DATABASE_URL=jdbc:h2:file:/data/cycletime \
-  -e LOG_LEVEL=INFO \
-  ghcr.io/spiralhouse/cycletime:latest
-```
-
-### Building Custom Images
-
-```bash
-# Clone repository
-git clone https://github.com/spiralhouse/cycletime.git
-cd cycletime
-
-# Build image
-docker build -t cycletime:custom .
-
-# Run custom image
-docker run -d --name cycletime -p 8080:8080 cycletime:custom
-```
-
-## Kubernetes Deployment
-
-### Architecture Overview
-
-```mermaid
-graph TB
-    subgraph "Kubernetes Cluster"
-        subgraph "Ingress Layer"
-            Ingress[Ingress Controller] --> Service
-        end
-
-        subgraph "Service Layer"
-            Service[ClusterIP Service<br/>Port 80] --> Pod1
-            Service --> Pod2
-            Service --> Pod3
-        end
-
-        subgraph "Pod Layer"
-            Pod1[Pod: cycletime-1<br/>Container Port 8080]
-            Pod2[Pod: cycletime-2<br/>Container Port 8080]
-            Pod3[Pod: cycletime-3<br/>Container Port 8080]
-        end
-
-        subgraph "Storage Layer"
-            Pod1 -.-> PVC1[PVC: cycletime-data-1]
-            Pod2 -.-> PVC2[PVC: cycletime-data-2]
-            Pod3 -.-> PVC3[PVC: cycletime-data-3]
-
-            PVC1 --> PV[(Persistent Volume)]
-            PVC2 --> PV
-            PVC3 --> PV
-        end
-
-        subgraph "Configuration"
-            Pod1 -.-> ConfigMap[ConfigMap: cycletime-config]
-            Pod2 -.-> ConfigMap
-            Pod3 -.-> ConfigMap
-
-            Pod1 -.-> Secret[Secret: cycletime-secrets]
-            Pod2 -.-> Secret
-            Pod3 -.-> Secret
-        end
-    end
-
-    Internet[Internet Traffic] --> Ingress
-```
-
-### Basic Deployment
-
-```yaml
-# cycletime-deployment.yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: cycletime
-  labels:
-    app: cycletime
-spec:
-  replicas: 3
-  selector:
-    matchLabels:
-      app: cycletime
-  template:
-    metadata:
-      labels:
-        app: cycletime
-    spec:
-      containers:
-      - name: cycletime
-        image: ghcr.io/spiralhouse/cycletime:latest
-        ports:
-        - containerPort: 8080
-        env:
-        - name: DATABASE_URL
-          valueFrom:
-            secretKeyRef:
-              name: cycletime-secrets
-              key: database-url
-        - name: LOG_LEVEL
-          value: "INFO"
-        livenessProbe:
-          httpGet:
-            path: /health
-            port: 8080
-          initialDelaySeconds: 30
-          periodSeconds: 10
-        readinessProbe:
-          httpGet:
-            path: /health
-            port: 8080
-          initialDelaySeconds: 5
-          periodSeconds: 5
-        resources:
-          requests:
-            memory: "256Mi"
-            cpu: "250m"
-          limits:
-            memory: "512Mi"
-            cpu: "500m"
 ---
-apiVersion: v1
-kind: Service
-metadata:
-  name: cycletime-service
-spec:
-  selector:
-    app: cycletime
-  ports:
-    - protocol: TCP
-      port: 80
-      targetPort: 8080
-  type: LoadBalancer
-```
+title: "Run in Docker"
+type: guide
+domain: [operations, docker]
+description: "Run CycleTime in a container for one person: volume, port, access token, connecting Claude Code, backup and update"
+dependencies: []
+related: [../guides/team-server.md, ../guides/getting-started/configuration-guide.md, ../guides/getting-started/mcp-client-setup-guide.md, ../guides/operations/release-process-guide.md]
+keywords: [docker, container, volume, port, token, backup, compose]
+estimated_time: 10 minutes
+difficulty: intermediate
+last_updated: 2026-12-27
+---
 
-### Deploy to Kubernetes
+# Run in Docker
+
+For daily work with Claude Code, [install the plugin](../guides/getting-started/installation-guide.md) instead. It needs no Docker, finds your project by its folder, and starts and stops by itself. Use a container if you want CycleTime to run all the time.
+
+This page is about one person on one machine. For several people, see the [team server guide](../guides/team-server.md).
+
+## Build the image
+
+There is no published image of this version yet. Build one from the repository. You need Java 21 for the first command.
 
 ```bash
-# Create namespace
-kubectl create namespace cycletime-prod
-
-# Create secrets
-kubectl create secret generic cycletime-secrets \
-  --from-literal=database-url=jdbc:h2:file:/data/cycletime \
-  -n cycletime-prod
-
-# Apply deployment
-kubectl apply -f cycletime-deployment.yaml -n cycletime-prod
-
-# Check deployment status
-kubectl get pods -n cycletime-prod
-
-# Get service endpoint
-kubectl get service cycletime-service -n cycletime-prod
+./gradlew buildFatJar
+docker build -t cycletime .
 ```
 
-## Docker Compose
+## Start
 
-### Production Stack
+```bash
+docker run -d --name cycletime --restart unless-stopped \
+  -p 127.0.0.1:47821:47821 \
+  -v cycletime-data:/app/data \
+  cycletime
+```
+
+- **Keep `127.0.0.1:` in front of the port.** With `-p 47821:47821`, Docker opens the port to your whole network, on many systems past the firewall. The token is then all that protects your data, and it travels unencrypted.
+- **Keep the volume.** Database, token and backups are in `/app/data`. Without a named volume, they are lost with the container.
+
+If the plugin is in use on the same machine, port 47821 may be taken. Then use another one in both places:
+
+```bash
+docker run -d --name cycletime -e CYCLETIME_PORT=47900 \
+  -p 127.0.0.1:47900:47900 -v cycletime-data:/app/data cycletime
+```
+
+The container and the plugin have separate data.
+
+Or with Compose:
 
 ```yaml
-# docker-compose.prod.yml
-version: '3.8'
-
 services:
   cycletime:
-    image: ghcr.io/spiralhouse/cycletime:latest
-    container_name: cycletime-prod
-    restart: always
+    image: cycletime
+    restart: unless-stopped
     ports:
-      - "80:8080"
-    environment:
-      - DATABASE_URL=jdbc:h2:file:/data/cycletime
-      - LOG_LEVEL=INFO
+      - "127.0.0.1:47821:47821"
     volumes:
-      - cycletime-data:/data
-      - ./logs:/app/logs
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
-    networks:
-      - cycletime-network
-
-  nginx:
-    image: nginx:alpine
-    container_name: cycletime-nginx
-    restart: always
-    ports:
-      - "443:443"
-      - "80:80"
-    volumes:
-      - ./nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./ssl:/etc/nginx/ssl:ro
-    depends_on:
-      - cycletime
-    networks:
-      - cycletime-network
+      - cycletime-data:/app/data
 
 volumes:
   cycletime-data:
-    driver: local
-
-networks:
-  cycletime-network:
-    driver: bridge
 ```
 
-### Deploy with Docker Compose
+## Check
 
 ```bash
-# Start production stack
-docker-compose -f docker-compose.prod.yml up -d
-
-# View logs
-docker-compose -f docker-compose.prod.yml logs -f
-
-# Stop services
-docker-compose -f docker-compose.prod.yml down
+curl http://127.0.0.1:47821/health
+docker inspect --format '{{.State.Health.Status}}' cycletime
 ```
 
-## Environment Configuration
+The server needs a few seconds. `/health` is the only page that answers without a sign-in.
 
-The application is configured through environment variables that control server behavior, database connections, and operational features. Required variables must be set for the application to start, while optional variables provide additional control over performance and debugging.
+## Connect Claude Code
 
-### Required Environment Variables
-
-These variables must be configured in all deployment environments:
-
-| Variable | Description | Example |
-|----------|-------------|---------|
-| `DATABASE_URL` | Database connection string | `jdbc:h2:file:/data/cycletime` |
-| `PORT` | Server port | `8080` |
-| `HOST` | Server host | `0.0.0.0` |
-| `LOG_LEVEL` | Logging level | `INFO` |
-
-### Optional Configuration
-
-These variables provide additional control over application behavior with sensible defaults:
-
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `DATABASE_LOGGING` | Enable SQL logging | `false` |
-| `MAX_POOL_SIZE` | Database connection pool | `10` |
-| `CORS_ENABLED` | Enable CORS | `true` |
-
-## Health Monitoring
-
-### Health Check Endpoint
+The server makes a random token when it first starts. It stays the same as long as the volume does.
 
 ```bash
-curl http://your-server/health
+claude mcp add --transport http cycletime http://127.0.0.1:47821/mcp --scope user \
+  --header "Authorization: Bearer $(docker exec cycletime cat /app/data/token)"
 ```
 
-Expected response:
-```json
-{
-  "status": "healthy",
-  "service": "cycletime",
-  "version": "0.3.0",
-  "dependencies": {
-    "database": "connected"
-  }
-}
-```
+More about this: [connect without the plugin](../guides/getting-started/mcp-client-setup-guide.md#over-http).
 
-### Monitoring Setup
-
-1. **Health Check Endpoint** - Built-in health monitoring at `/health`
-2. **Application Logs** - Available in `/app/logs`
-3. **Container Logs** - Via Docker/Kubernetes
-
-## Backup and Recovery
-
-### Database Backup
+## Open the dashboard
 
 ```bash
-# Backup H2 database files
-docker exec cycletime-prod cp /data/cycletime.mv.db /data/backup.mv.db
-docker exec cycletime-prod cp /data/cycletime.trace.db /data/backup.trace.db 2>/dev/null || true
-
-# Copy backup to host
-docker cp cycletime-prod:/data/backup.mv.db ./backups/cycletime-$(date +%Y%m%d).mv.db
+docker exec cycletime java -jar /app/cycletime-server.jar dashboard
 ```
 
-### Restore from Backup
+This prints a link that works once, for five minutes. It works in your browser if the port is the same inside and outside the container.
+
+## Back up and restore
 
 ```bash
-# Copy backup to container
-docker cp ./backups/cycletime-20250823.mv.db cycletime-prod:/data/restore.mv.db
-
-# Restore database
-docker exec cycletime-prod sh -c "mv /data/cycletime.mv.db /data/cycletime.mv.db.old && mv /data/restore.mv.db /data/cycletime.mv.db"
-
-# Restart container
-docker restart cycletime-prod
+docker exec cycletime java -jar /app/cycletime-server.jar backup /app/data/backups/today.zip
+docker cp cycletime:/app/data/backups/today.zip .
 ```
 
-## Security Considerations
+The container can keep running. Do not copy the database file itself while it does.
 
-1. **Use Secrets Management** - Never hardcode credentials
-2. **Enable TLS** - Always use HTTPS in production
-3. **Network Isolation** - Use private networks
-4. **Regular Updates** - Keep images updated
-5. **Resource Limits** - Set memory and CPU limits
-6. **Log Rotation** - Configure log rotation policies
-
-## Troubleshooting
-
-### Container Won't Start
+To put a backup back, stop the container, restore into the volume and start it again:
 
 ```bash
-# Check logs
-docker logs cycletime-prod
-
-# Verify environment variables
-docker exec cycletime-prod env
-
-# Test database connection (requires H2 console or JDBC client)
-docker exec cycletime-prod java -cp /app/lib/h2*.jar org.h2.tools.Shell -url "jdbc:h2:file:/data/cycletime" -sql "SELECT 1"
+docker stop cycletime
+docker run --rm -i -v cycletime-data:/app/data --entrypoint sh cycletime \
+  -c 'cat > /tmp/backup.zip && java -jar /app/cycletime-server.jar restore /tmp/backup.zip' < today.zip
+docker start cycletime
 ```
 
-### Performance Issues
+The data that was there is saved to `/app/data/backups` first.
+
+## Update
+
+Build the new image, then replace the container. The data stays in the volume. If the database needs a change, CycleTime makes a backup first.
 
 ```bash
-# Check resource usage
-docker stats cycletime-prod
-
-# Increase resources in docker-compose.yml
-deploy:
-  resources:
-    limits:
-      memory: 1G
-      cpus: '1.0'
+docker rm -f cycletime
 ```
 
-### Database Issues
+Then run the start command again.
 
-```bash
-# Check database integrity (requires H2 console)
-docker exec cycletime-prod java -cp /app/lib/h2*.jar org.h2.tools.Shell -url "jdbc:h2:file:/data/cycletime" -sql "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES"
+## Settings
 
-# Compact database (H2 performs automatic compaction)
-docker exec cycletime-prod java -cp /app/lib/h2*.jar org.h2.tools.Shell -url "jdbc:h2:file:/data/cycletime" -sql "SHUTDOWN COMPACT"
-```
+The image sets `CYCLETIME_HOME=/app/data`, `CYCLETIME_PORT=47821` and `HOST=0.0.0.0`. `HOST` has to be like this, because Docker cannot reach an address that is private to the container. [All settings](../guides/getting-started/configuration-guide.md).
 
-## Related Documentation
+If you reach the server by a name other than `localhost`, it answers `Host not allowed`. Add the name: `-e CYCLETIME_ALLOWED_HOSTS=cycletime.home`.
 
-- [Configuration Guide](../getting-started/configuration.md)
-- [Environment Management](../ci-cd/environments.md)
-- [Installation Guide](../getting-started/installation.md)
-- [Troubleshooting Reference](../reference/troubleshooting.md)
+## Problems
+
+| What you see | What to do |
+|---|---|
+| `address already in use` | The plugin or another container has the port. Use another one, as above. |
+| Everything answers `401` | The token is missing or belongs to another volume. Read it again with `docker exec`. |
+| The projects are gone | The container runs with another volume. `docker volume ls` lists them. |
+| It does not start | `docker logs cycletime` |

@@ -3,10 +3,15 @@ package io.spiralhouse.cycletime
 import io.ktor.server.application.Application
 import io.ktor.server.plugins.di.dependencies
 import io.ktor.util.AttributeKey
+import io.spiralhouse.cycletime.application.context.Principal
+import io.spiralhouse.cycletime.application.context.RequestContext
 import io.spiralhouse.cycletime.application.services.NextTaskService
+import io.spiralhouse.cycletime.application.services.WorkspaceService
 import io.spiralhouse.cycletime.application.services.WorkspaceSummaryService
+import io.spiralhouse.cycletime.infrastructure.persistence.ExposedIssueRepository
 import io.spiralhouse.cycletime.settings.installSettings
 import io.spiralhouse.cycletime.web.installWebAssets
+import kotlinx.coroutines.withContext
 
 /**
  * Where a feature package plugs into the running server: one line each.
@@ -24,9 +29,14 @@ fun Application.installFeatures() {
 private fun Application.taskSessionHooks(): AgentSessionHooks {
     val summaries: WorkspaceSummaryService by dependencies
     val nextTasks: NextTaskService by dependencies
+    val workspaces: WorkspaceService by dependencies
+    val issues: ExposedIssueRepository by dependencies
     return object : AgentSessionHooks {
         override suspend fun workspaceSummary(): String? = summaries.summary()
         override suspend fun release(clientSession: String) = nextTasks.release(clientSession)
+        override suspend fun stillHere(clientSession: String) =
+            withContext(RequestContext(Principal.local, clientSession = clientSession)) { workspaces.touch() }
+        override suspend fun claimants(): Set<String> = issues.findAll().mapNotNullTo(mutableSetOf()) { it.claimedBy }
     }
 }
 
@@ -37,6 +47,12 @@ interface AgentSessionHooks {
 
     /** A session has ended: give up whatever it had claimed. */
     suspend fun release(clientSession: String)
+
+    /** The session's process is still running, however long since it last asked for anything. */
+    suspend fun stillHere(clientSession: String)
+
+    /** The sessions that hold a claim on some task. */
+    suspend fun claimants(): Set<String>
 }
 
 private val HooksKey = AttributeKey<AgentSessionHooks>("cycletime.agent-session-hooks")

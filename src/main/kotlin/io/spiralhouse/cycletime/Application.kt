@@ -34,6 +34,8 @@ import io.spiralhouse.cycletime.infrastructure.config.RunMode
 import io.spiralhouse.cycletime.infrastructure.config.RuntimeSettings
 import io.spiralhouse.cycletime.infrastructure.database.DatabaseBackups
 import io.spiralhouse.cycletime.infrastructure.database.databaseFile
+import io.spiralhouse.cycletime.infrastructure.presence.ClientPresence
+import io.spiralhouse.cycletime.infrastructure.presence.installClientPresence
 import io.spiralhouse.cycletime.api.routes.configureRuntimeRoutes
 import io.spiralhouse.cycletime.mcp.sdk.StreamableHttpConfig
 import io.spiralhouse.cycletime.settings.LocalData
@@ -354,6 +356,10 @@ fun Application.module(context: ServerContext) {
     context.dashboardSignIn?.let { installDashboardSignIn(it) }
     if (context.settings.mode == RunMode.TEAM) installTeamMode(context.security)
     installFeatures()
+    if (context.settings.mode == RunMode.LOCAL) {
+        val file = context.settings.home.root.resolve("clients.json")
+        installClientPresence(ClientPresence(file, timeProvider))
+    }
 
     // Setup graceful shutdown
     configureShutdownHooks(mcpIntegrationService, logger)

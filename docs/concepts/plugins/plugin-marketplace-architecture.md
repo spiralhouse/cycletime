@@ -112,7 +112,7 @@ spiralhouse/claude-plugins-marketplace/
       "cycletime": {
         "command": "${CLAUDE_PLUGIN_ROOT}/bin/start-server.sh",
         "transport": "streamable-http",
-        "url": "http://localhost:8080/mcp"
+        "url": "http://127.0.0.1:47821/mcp"
       }
     },
     "commands": ["commands/next-task.md", "commands/status.md"],

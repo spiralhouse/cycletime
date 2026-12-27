@@ -14,6 +14,8 @@ last_updated: 2025-10-21
 
 # CycleTime: Comprehensive Project Orchestration Framework
 
+> **A plan from 2025.** [ADR-010](../architecture/decisions/ADR-010-launch-architecture.md) and [Limits](limitations.md) say what CycleTime is now.
+
 ## Product Requirements Document
 
 ## Executive Summary
@@ -535,7 +537,7 @@ integration strategies:
 - **Large Projects (200+ issues)**: Conservative pilot approach with gradual
   expansion
 
-For detailed onboarding workflows, integration strategies, and realistic scope limitations, see [Onboarding Guide](../getting-started/onboarding.md).
+See [Your first project](../guides/getting-started/quick-start-guide.md) for how to start and [Limits](limitations.md) for what CycleTime does not do.
 
 ## Success Metrics
 

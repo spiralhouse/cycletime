@@ -1,63 +1,63 @@
-# CycleTime Documentation
-
-> Optimized for RAG retrieval and Context Engineering with topic-based DAG structure
-
-## Quick Navigation
-
-### By Role
-- 🆕 **New Contributors**: Start with [Getting Started Guide](guides/getting-started/)
-- 👨‍💻 **Developers**: See [Development Guides](guides/development/) and [Testing Guides](guides/testing/)
-- 🎨 **UI Engineers**: Check [UI Mockup Catalog](reference/ui/mockup-catalog.md) and [Viewing Mockups Guide](guides/ui/viewing-mockups-guide.md)
-- 🏗️ **Architects**: Review [Architecture Concepts](concepts/architecture/) and [Design Patterns](patterns/)
-- 🚀 **DevOps**: Check [Operations Guides](guides/operations/) and [CI/CD Reference](reference/cicd/)
-
-### By Topic Type
-- 📚 **[Concepts](concepts/)** - Foundational knowledge (what & why)
-- 🔧 **[Patterns](patterns/)** - Implementation approaches (how)
-- 💡 **[Examples](examples/)** - Working code (concrete)
-- 📖 **[Reference](reference/)** - Quick lookups (specs, commands)
-- 📝 **[Guides](guides/)** - Step-by-step procedures
-
-## Topic Domains
-
-- [Testing](concepts/testing/) - Testing strategies and architecture
-- [MCP](concepts/mcp/) - Model Context Protocol integration
-- [Persistence](concepts/domain-model/) - Data access and repositories
-- [Architecture](concepts/architecture/) - System design and DDD
-- [Configuration](concepts/configuration/) - Config management
-- [CI/CD](reference/cicd/) - Continuous integration and deployment
-- [UI/Frontend](patterns/ui/) - HTMX, Tailwind CSS, and server-driven UI patterns
-- [UI Mockups](reference/ui/mockup-catalog.md) - Interactive HTML mockups and design system showcase
-
-## Documentation Standards
-
-- See [Metadata Schema](contributing/metadata-schema.md) for frontmatter requirements
-- See [Document Standards](contributing/document-standards.md) for quality guidelines
-- Use [Templates](.templates/) when creating new documentation
-
-## Contributing
-
-Read our documentation contribution guidelines to learn:
-- How to choose document type
-- How to write YAML frontmatter
-- How to declare dependencies
-- Quality standards and validation
-
-See [Metadata Schema](contributing/metadata-schema.md) and [Document Standards](contributing/document-standards.md) for details.
-
-## Legacy Documentation
-
-Current documentation is being restructured (SPI-739). Legacy content is available in:
-- [Architecture](architecture/) - System architecture and design decisions
-- [API](api/) - API documentation and references
-- [Development](development/) - Development workflows and setup
-- [Testing](testing/) - Testing strategies and guides
-- [Getting Started](getting-started/) - Installation and setup guides
-- [Reference](reference/) - Reference documentation
-- [CI/CD](ci-cd/) - CI/CD documentation
-
-This content will be migrated to the new DAG structure in Phase 2.
-
+---
+title: "CycleTime documentation"
+type: reference
+domain: [documentation]
+description: "Start page of the documentation, sorted by what you want to do"
+dependencies: []
+related: [../README.md, contributing/document-standards.md]
+keywords: [documentation, index, overview]
+last_updated: 2026-12-27
 ---
 
-📊 **Documentation Project**: Phase 1 Infrastructure Complete | Target: 150+ documents | 5 topic types | 10 domains | DAG-structured
+# CycleTime documentation
+
+New here? Read the [README](../README.md) first.
+
+## Use it
+
+- [Install](guides/getting-started/installation-guide.md)
+- [Your first project](guides/getting-started/quick-start-guide.md)
+- [Troubleshooting](guides/getting-started/troubleshooting.md)
+- [How the next task is chosen](reference/next-task.md)
+- [Sync with Linear and GitHub Issues](guides/sync.md)
+- [Restore deleted projects and tasks](guides/operations/soft-deletion-recovery.md)
+- [Limits](reference/limitations.md)
+
+## Run it your way
+
+- [Settings](guides/getting-started/configuration-guide.md)
+- [Connect without the plugin](guides/getting-started/mcp-client-setup-guide.md)
+- [Run in Docker](operations/deployment-guide.md)
+- [Team server](guides/team-server.md)
+- [Logs, health and metrics](guides/operations/observability-guide.md)
+- [Recovery checklist](guides/troubleshooting/mcp/recovery-checklist.md), [error messages](guides/troubleshooting/mcp/error-codes.md)
+
+## Look something up
+
+- [MCP tools](reference/mcp-tools.md), [MCP resources](reference/api/mcp-resources-reference.md)
+- [REST API quick start](guides/getting-started/api-quick-start.md), [REST API reference](reference/api/rest-api-reference.md)
+- [Plugin: commands, permissions, removal](../plugin/README.md)
+
+## Work on it
+
+- [Contributing](../CONTRIBUTING.md), [development setup](guides/development/development-setup.md)
+- [Launch architecture](architecture/decisions/ADR-010-launch-architecture.md): the current design. Where another document says something else, this one is right.
+- [Architecture overview](architecture/overview.md), [decisions](architecture/decisions/) and [older decisions](reference/adr/)
+- [Testing strategy](concepts/testing/testing-strategy.md), [tests in parallel](guides/testing/parallel-testing-guide.md)
+- [CI/CD pipeline](concepts/cicd/cicd-pipeline-concept.md), [release guide](guides/operations/release-process-guide.md)
+- [Definition of done](reference/definition-of-done.md)
+
+## Folders
+
+| Folder | Holds |
+|---|---|
+| `concepts/` | What something is and why |
+| `patterns/` | How we solve a kind of problem in the code |
+| `examples/` | Code to look at |
+| `guides/` | Steps to do something |
+| `reference/` | Things to look up |
+| `architecture/` | Design and decisions |
+| `launch/` | Drafts of texts for the release |
+| `archive/` | Old documents. Do not follow them. |
+
+Before you add a page, read [document standards](contributing/document-standards.md) and [metadata](contributing/metadata-schema.md). There are [templates](.templates/).

@@ -871,7 +871,7 @@ suspend fun updateIssue(issueId: String, updates: IssueUpdateDTO) {
 
 **Live Reference**:
 
-See complete working example in [issues-page.html mockup](../../reference/ui/mockup-catalog.md#issues-page) demonstrating:
+See complete working example in [issues-page.html mockup](../../reference/ui/mockup-catalog.md#4-issues-page) demonstrating:
 - Three-level hierarchy (Epic → Story → Subtask)
 - Real SPI-834 hierarchy with mixed statuses
 - Filter coordination with expansion state
@@ -897,8 +897,8 @@ See complete working example in [issues-page.html mockup](../../reference/ui/moc
 ## Examples
 
 - [CycleTime Dashboard Implementation](../../design/spi-690-dashboard-design.md) - Complete HTMX dashboard
-- [Lazy Loading Pattern](../../examples/ui/ktor-html-dsl-examples.md#lazy-loading) - Working code
-- [Hierarchical Expansion](../../reference/ui/mockup-catalog.md#issues-page) - issues-page.html mockup
+- [Lazy Loading Pattern](../../examples/ui/ktor-html-dsl-examples.md#example-7-lazy-loading-with-htmx) - Working code
+- [Hierarchical Expansion](../../reference/ui/mockup-catalog.md#4-issues-page) - issues-page.html mockup
 
 ## References
 

@@ -1,313 +1,66 @@
 ---
-title: "CycleTime Scope Limitations and Boundaries"
+title: "Limits"
 type: reference
 domain: [architecture, product]
-description: "Clear boundaries and scope limitations for CycleTime, establishing what the system does and does not do to maintain focus on core value proposition"
-dependencies: [PRD.md]
-related: [../architecture/overview.md, PRD.md, user-experience.md]
-keywords: [scope, boundaries, limitations, design-decisions, architecture]
-version: 1.0
-date: 2025-08-01
-authors: ["Software Architect Agent", "Claude Code"]
-last_updated: 2025-10-21
+description: "What CycleTime does not do, on purpose or not yet, and the limits of what it does"
+dependencies: []
+related: [../architecture/decisions/ADR-010-launch-architecture.md, next-task.md, ../guides/sync.md, ../guides/team-server.md, PRD.md]
+keywords: [limits, limitations, scope, boundaries, platforms]
+last_updated: 2026-12-27
 ---
 
-# CycleTime Scope Limitations and Boundaries
+# Limits
 
-## Purpose
+CycleTime keeps a plan and tells Claude Code what comes next. This page says where that ends. [ADR-010](../architecture/decisions/ADR-010-launch-architecture.md) has the design behind it.
 
-This document establishes clear boundaries for CycleTime's scope to prevent
-over-engineering and maintain focus on the core value proposition. CycleTime is a
-**data and context provider** for Claude Code, not a comprehensive project
-management platform.
+## On purpose
 
-## Core Principle
+These are left out so that CycleTime stays small. We do not plan to add them.
 
-**CycleTime enhances Claude Code's existing capabilities rather than replacing
-them.**
+- **It does not run agents.** It starts no sessions, gives no orders to agents and does nothing while no session asks it. It keeps two sessions off the same task, and that is all the coordination there is.
+- **It does not think.** The next task comes from a fixed [rule](next-task.md), not from a model. Splitting a goal into tasks is done by Claude, and you accept the result.
+- **It does not check the work.** A task is done when Claude or you say so. CycleTime only refuses if its blockers are still open, and that refusal can be overridden with a reason.
+- **It does not manage time or people.** There are no sprints, deadlines, time tracking, workload, forecasts or reports. An estimate is a number that you can store.
+- **It does not touch your code.** It creates no branches, pull requests or releases, and writes nothing into your project folder.
 
-## What CycleTime Does
+## Not released
 
-### ✅ **Core Functionality (In Scope)**
+- There is no published plugin release yet. The install command works once there is one. Until then, [build it](../guides/getting-started/installation-guide.md#install-before-the-release).
+- Tools, commands and the REST API can still change before version 1.0. Your data is carried over: the database is updated in place, after a backup.
 
-**Data Storage and Persistence**
+## Platforms
 
-- H2 embedded database for project data
-- Epic → Story → Subtask hierarchy storage
-- Basic dependency tracking (blocks/blocked relationships)
-- Cross-session project state persistence
+| | |
+|---|---|
+| macOS arm64, x64 | Supported |
+| Linux x64, arm64 with glibc 2.31 or newer | Supported |
+| Other Linux systems, for example Alpine | Needs Java 21 |
+| Windows | Only inside WSL. There is no Windows program. |
+| MCP clients other than Claude Code | May work. Not tested. |
 
-**Context Provision**
+## Data
 
-- MCP Resources exposing project data to Claude Code
-- Simple dependency graph traversal
-- Unblocked task identification through basic queries
-- Structured project context for Claude Code analysis
+- **One database per user on one machine.** Two machines do not see the same local plan. To share one, use a [team server](../guides/team-server.md), or keep both in step with the same Linear team or GitHub repository through [sync](../guides/sync.md).
+- **Not encrypted.** The database is a normal file that only your user can read. Anyone who can read your files can read your tasks.
+- **Do not put `~/.cycletime` on a network drive or in a synced folder.** The database needs a real local disk.
+- **Automatic backups are on the same disk.** Copy one elsewhere if you need it to survive the disk.
+- **Backups are for everything.** You cannot restore a single project from one.
+- **Restoring a deleted project does not restore its tasks.** They are [restored one at a time](../guides/operations/soft-deletion-recovery.md).
+- **Deleted things are not erased yet.** They are hidden and kept, also after the 30 days for which restoring is promised. If something must be gone, delete the database and its backups.
 
-**Basic Project Operations**
+## Tasks
 
-- CRUD operations for issues, projects, and dependencies
-- Manual status updates with basic validation
-- Simple data export/import for provider switching
-- Template-based project bootstrap
+- There are three levels: epic, story and subtask. A subtask has no children.
+- A task can wait only for tasks in CycleTime, not for a date or for something outside.
+- A session that is silent for 30 minutes loses its claim. Work that takes longer without a call to CycleTime may be offered to another session. It is then shown as something to resume.
+- Two sessions can still change the same file. CycleTime knows tasks, not files.
 
-**Claude Code Integration**
+## Claude
 
-- MCP server implementation with Resources and Tools
-- Project context exposure for agent enhancement
-- Cross-session continuity through data persistence
+- Claude decides when to call CycleTime. The plugin tells it to ask at the start of work and to report at the end. It can forget. If the plan and the code differ, tell it to bring the plan up to date.
+- What Claude reads from the plan uses part of its context, and is sent to the model like everything else in your session.
+- Claude Code asks for permission for the tools. [How to allow them](../../plugin/README.md#permission-questions).
 
-### ✅ **Acceptable Enhancements (Future Scope)**
+## Sync
 
-**Provider Expansion**
-
-- Additional storage providers (Linear, GitHub Issues) with proven need
-- Simple data migration between providers
-- Provider-specific feature adaptation (not abstraction)
-
-**Basic Automation**
-
-- Simple dependency checking and unblocking
-- Basic validation of issue hierarchy constraints
-- Template expansion for common project types
-
-## What CycleTime Does NOT Do
-
-### ❌ **Complex Analysis and Intelligence (Out of Scope)**
-
-**LLM-Powered Analysis**
-
-- No complex task prioritization algorithms
-- No LLM-powered dependency analysis
-- No predictive project analytics
-- No automated requirement inference
-- No intelligent task estimation or recommendation engines
-
-**Advanced Project Management**
-
-- No resource allocation optimization
-- No timeline prediction and management
-- No risk analysis and mitigation
-- No performance metrics and reporting
-- No team coordination and communication tools
-
-### ❌ **Agent Coordination and Management (Out of Scope)**
-
-**Agent Framework Replacement**
-
-- No custom agent implementations
-- No agent discovery and configuration management
-- No agent-to-agent communication protocols
-- No external agent coordination systems
-- No workflow orchestration between agents
-
-**Multi-Agent System Management**
-
-- No parallel agent execution management
-- No agent state synchronization
-- No conflict resolution between agents
-- No agent performance monitoring
-- No agent delegation and routing systems
-
-### ❌ **Advanced Automation (Out of Scope)**
-
-**Workflow Automation**
-
-- No automatic issue progression based on complex criteria
-- No automated quality gate enforcement
-- No automatic documentation synchronization
-- No complex business rule execution
-- No automated project health monitoring
-
-**Integration Orchestration**
-
-- No complex CI/CD pipeline management
-- No automatic deployment and release coordination
-- No external service integration management
-- No complex data synchronization across multiple systems
-
-### ❌ **Advanced User Interface (Out of Scope)**
-
-**Graphical Interfaces**
-
-- No web-based project dashboards
-- No rich graphical dependency visualization
-- No interactive project management UI
-- No real-time collaboration interfaces
-- No advanced reporting and analytics dashboards
-
-**Advanced Interaction Patterns**
-
-- No complex wizard-based workflows
-- No advanced search and filtering capabilities
-- No customizable project views and layouts
-- No advanced notification and alerting systems
-
-## Decision Criteria
-
-When evaluating new features or enhancements, use these criteria:
-
-### ✅ **Add the Feature If:**
-
-1. **Enhances Claude Code**: Does this make Claude Code more effective at
-   project work?
-2. **Simple Data Operation**: Is this fundamentally a CRUD operation or basic
-   data query?
-3. **Context Provision**: Does this expose useful structured data to Claude
-   Code?
-4. **Solo Developer Focus**: Does this specifically help solo developers manage
-   project context?
-5. **MCP Integration**: Can this be implemented as MCP Resources or Tools?
-
-### ❌ **Reject the Feature If:**
-
-1. **Replaces Claude Code**: Does this attempt to do what Claude Code already
-   does well?
-2. **Complex Analysis**: Does this require LLM analysis or complex algorithms?
-3. **Automation Override**: Does this automate decisions that humans should
-   make?
-4. **Agent Coordination**: Does this try to coordinate or manage Claude Code
-   agents?
-5. **Over-Engineering**: Does this add complexity without clear solo developer
-   benefit?
-
-## Complexity Warning Signs
-
-Reject features that exhibit these warning signs:
-
-**Technical Complexity**
-
-- Requires multiple LLM API calls
-- Needs complex state synchronization
-- Involves multi-step automated workflows
-- Requires advanced algorithms or ML models
-- Needs real-time data processing
-
-**Architectural Complexity**
-
-- Requires new abstraction layers
-- Needs complex configuration management
-- Involves multi-service coordination
-- Requires advanced caching or optimization
-- Needs complex error handling and recovery
-
-**User Experience Complexity**
-
-- Requires extensive user training or documentation
-- Needs complex setup or configuration
-- Involves multiple interaction modes
-- Requires advanced user interface elements
-- Needs complex workflow management
-
-## Scope Enforcement
-
-### Regular Reviews
-
-- Monthly architecture reviews against these limitations
-- Feature request evaluation using decision criteria
-- Periodic simplification audits to remove complexity creep
-
-### Documentation Updates
-
-- Update limitations when new scope boundaries are discovered
-- Document rejected features and rationale for future reference
-- Maintain examples of acceptable vs. rejected feature requests
-
-### Implementation Guards
-
-- Code review checklist includes scope boundary verification
-- Automated tests for core functionality (no advanced features)
-- Performance benchmarks that enforce simplicity
-
-## Examples of Rejected Features
-
-### ❌ **Rejected: Advanced Task Prioritization Engine**
-
-**Request**: "Add AI-powered task prioritization that analyzes code complexity,
-developer skill level, and project deadlines to automatically rank tasks."
-
-**Rejection Reason**:
-
-- Complex LLM analysis (violates simplicity principle)
-- Automated decision-making (replaces human judgment)
-- Over-engineering (Claude Code can analyze context we provide)
-
-**Alternative**: Provide basic priority field and dependency data; let Claude
-Code analyze and recommend.
-
-### ❌ **Rejected: Automated Documentation Synchronization**
-
-**Request**: "Automatically update architecture docs when code changes, using
-AST analysis to detect architectural changes."
-
-**Rejection Reason**:
-
-- Complex automation (beyond basic CRUD operations)
-- Advanced analysis (AST parsing and architectural inference)
-- Workflow automation (replaces manual human review)
-
-**Alternative**: Provide documentation templates and basic project context; let
-Claude Code suggest updates.
-
-### ❌ **Rejected: Multi-Agent Workflow Orchestration**
-
-**Request**: "Coordinate multiple Claude Code agents working on different parts
-of the project, with automatic handoffs and conflict resolution."
-
-**Rejection Reason**:
-
-- Agent coordination (violates Claude Code integration principle)
-- Complex orchestration (beyond context provision)
-- External management (replaces Claude Code's native capabilities)
-
-**Alternative**: Provide project context through MCP Resources; let Claude Code
-handle agent delegation.
-
-## Examples of Acceptable Features
-
-### ✅ **Accepted: Basic Dependency Validation**
-
-**Request**: "Validate that subtasks can't be marked complete if their parent
-story is still in backlog."
-
-**Acceptance Reason**:
-
-- Simple data validation (basic CRUD constraint)
-- Enhances data quality for Claude Code analysis
-- No complex automation or analysis required
-
-### ✅ **Accepted: Issue Template Expansion**
-
-**Request**: "Add project type detection and provide appropriate issue templates
-(web app vs. API vs. mobile app)."
-
-**Acceptance Reason**:
-
-- Template-based project bootstrap (within scope)
-- Improves solo developer experience
-- Simple conditional logic, no complex analysis
-
-### ✅ **Accepted: Provider Data Export**
-
-**Request**: "Add ability to export project data for migration to Linear or
-other providers."
-
-**Acceptance Reason**:
-
-- Basic data operation (export/import within scope)
-- Supports provider flexibility principle
-- Simple data transformation, no complex orchestration
-
-## Maintaining Focus
-
-CycleTime's value comes from **doing a few things extremely well** rather than
-attempting to be a comprehensive solution:
-
-1. **Structured Data Storage**: Reliable, fast H2-based storage
-2. **Context Provision**: Rich, structured project context for Claude Code
-3. **Cross-Session Continuity**: Seamless project state recovery
-4. **Simple Operations**: Basic CRUD with validation and dependency tracking
-
-By maintaining these boundaries, CycleTime remains a focused, reliable tool that
-enhances Claude Code's capabilities without competing with them or introducing
-unnecessary complexity.
+Sync covers Linear and GitHub Issues, and no other tracker. It runs while the CycleTime server runs. What is carried over and what is not is in the [sync guide](../guides/sync.md).

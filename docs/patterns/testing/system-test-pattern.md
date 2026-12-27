@@ -138,8 +138,7 @@ class WorkflowSystemTest : DescribeSpec({
 
 - [Unit Test Pattern](unit-test-pattern.md) - Fast business logic validation
 - [Integration Test Pattern](integration-test-pattern.md) - Component integration testing
-- [Performance Testing](../../testing/performance-testing.md) - Detailed performance analysis
 
 ## Examples
 
-- [End-to-End Workflow Test](../../examples/tests/e2e-workflow.md) - Complete issue workflow example
+- [System test example](../../examples/definition-of-done/system-test-example.md)

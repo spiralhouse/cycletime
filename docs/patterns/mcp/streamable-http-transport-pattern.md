@@ -562,8 +562,10 @@ suspend fun handlePost(call: ApplicationCall) {
 ### Manual Testing with curl
 
 ```bash
+TOKEN=$(cat ~/.cycletime/token)
+
 # Test POST endpoint with JSON response
-curl -X POST http://localhost:8080/mcp \
+curl -X POST -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/mcp \
   -H "Content-Type: application/json" \
   -H "Accept: application/json" \
   -H "MCP-Protocol-Version: 2025-06-18" \
@@ -666,11 +668,11 @@ catch (e: InvalidOriginException) {
 **Symptoms**: Client can't connect to `/mcp`
 
 **Solutions**:
-1. Verify server is running: `curl http://localhost:8080/mcp`
+1. Verify server is running: `curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/mcp`
 2. Check routing configuration
 3. Verify port is not blocked by firewall
 
-See [Connection Troubleshooting](../../guides/troubleshooting/mcp/connection-issues.md) for details.
+See [Troubleshooting](../../guides/getting-started/troubleshooting.md) for details.
 
 ### Issue: Protocol Version Errors
 
@@ -703,7 +705,7 @@ If upgrading from SSE transport (removed in SPI-763):
   "mcpServers": {
     "cycletime": {
       "type": "sse",
-      "url": "http://localhost:8080/"
+      "url": "http://127.0.0.1:47821/"
     }
   }
 }
@@ -714,12 +716,15 @@ If upgrading from SSE transport (removed in SPI-763):
 {
   "mcpServers": {
     "cycletime": {
-      "type": "streamable-http",
-      "url": "http://localhost:8080/mcp"
+      "type": "http",
+      "url": "http://127.0.0.1:47821/mcp",
+      "headers": {"Authorization": "Bearer <token>"}
     }
   }
 }
 ```
+
+The plugin does not need this; it connects over stdio. See [Connect without the plugin](../../guides/getting-started/mcp-client-setup-guide.md).
 
 ### Code Changes
 
@@ -751,4 +756,4 @@ route("/mcp") {
 - [Streamable HTTP Transport](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports/) - Transport specification
 - [Ktor Documentation](https://ktor.io/docs/) - Ktor framework
 - [SPI-759: Streamable HTTP Implementation](../../architecture/mcp-streamable-http-decision.md) - Architecture decision
-- [SPI-763: SSE Transport Removal](../../architecture/mcp-streamable-http-decision.md#spi-763-sse-removal-completed) - SSE removal completion
+- [SPI-763: SSE Transport Removal](../../architecture/mcp-streamable-http-decision.md) - SSE removal completion

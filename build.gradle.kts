@@ -256,6 +256,10 @@ tasks.withType<KotlinCompile> {
 tasks.withType<Test> {
     useJUnitPlatform()
 
+    // Tests that run the real program in its own processes use exactly what ships
+    val program = sourceSets.main.get().runtimeClasspath
+    doFirst { systemProperty("cycletime.program.classpath", program.asPath) }
+
     // Tests must never read or write the developer's own ~/.cycletime
     val testHome = layout.buildDirectory.dir("test-home").get().asFile.absolutePath
     systemProperty("cycletime.home", testHome)
@@ -767,6 +771,8 @@ graalvmNative {
             buildArgs.add("--no-fallback")
             buildArgs.add("-march=compatibility")
             buildArgs.add("-H:+ReportExceptionStackTraces")
+            // Shut down in order on SIGTERM and SIGINT, as the JVM does
+            buildArgs.add("--install-exit-handlers")
             if (org.gradle.internal.os.OperatingSystem.current().isLinux) {
                 // Link everything but glibc in, so the binary needs no libz on the user's machine
                 buildArgs.add("-H:+UnlockExperimentalVMOptions")

@@ -4,7 +4,7 @@ type: example
 domain: [cicd, release]
 description: "Complete cliff.toml configuration example with commit categorization, icon-based grouping, and postprocessor link generation"
 dependencies: []
-related: [../../guides/operations/git-cliff-testing-guide.md, ../../guides/operations/release-process-guide.md]
+related: [../../guides/operations/release-process-guide.md]
 keywords: [git-cliff, changelog, release-notes, conventional-commits, cliff.toml]
 last_updated: 2025-10-31
 ---
@@ -453,7 +453,6 @@ git-cliff --config cliff.toml v0.1.0..v0.2.0
 
 ## Related Documentation
 
-- [git-cliff Testing Guide](../../guides/operations/git-cliff-testing-guide.md) - Comprehensive validation procedures
 - [Release Process Guide](../../guides/operations/release-process-guide.md) - CI/CD integration overview
 - [git-cliff Documentation](https://git-cliff.org/docs/) - Official git-cliff docs
 - [Conventional Commits](https://www.conventionalcommits.org/) - Commit message specification

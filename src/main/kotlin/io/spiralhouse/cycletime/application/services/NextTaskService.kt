@@ -8,6 +8,7 @@ import io.spiralhouse.cycletime.domain.repositories.UnitOfWork
 import io.spiralhouse.cycletime.domain.services.NextTaskRule
 import io.spiralhouse.cycletime.domain.services.TaskGraph
 import io.spiralhouse.cycletime.domain.services.TimeProvider
+import io.spiralhouse.cycletime.domain.valueobjects.IssueId
 import io.spiralhouse.cycletime.domain.valueobjects.IssueStatus
 import io.spiralhouse.cycletime.domain.valueobjects.Priority
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
@@ -23,13 +24,16 @@ data class NextTaskResult(
     val waiting: List<Waiting> = emptyList(),
     /** Leaf tasks of the project that are not finished, and all of them. */
     val unfinished: Int = 0,
-    val total: Int = 0
+    val total: Int = 0,
+    /** Tasks of the project that other live sessions are working on. */
+    val othersInProgress: List<Issue> = emptyList()
 ) {
     /** Why [choice] is the next task, in words. */
     fun why(board: Board): String? = choice?.let {
         when (it.why) {
             NextTaskRule.Why.RESUME_OWN -> "resume: you already have it in progress"
-            NextTaskRule.Why.RESUME_ABANDONED -> "resume: started earlier by a session that ended or went quiet"
+            NextTaskRule.Why.RESUME_INTERRUPTED ->
+                "resume: interrupted, the session that had it ended or went quiet before finishing"
             NextTaskRule.Why.NEW -> {
                 val urgency = graph.urgency(it.issue)
                 val priority = urgency.priority.name.lowercase()
@@ -61,7 +65,7 @@ class NextTaskService(
             unitOfWork.execute {
                 val graph = TaskGraph(issueRepository.findAll())
                 val held = heldByOthers(graph.byId.values, caller, agentState, timeProvider)
-                val choice = NextTaskRule.choose(graph, projectId, caller, held)
+                val choice = NextTaskRule.choose(graph, projectId, caller) { it.id in held }
                 if (claim) reserve(graph, choice?.issue, caller)
                 val leaves = graph.byId.values.filter { it.projectId == projectId && graph.isLeaf(it) }
                 val open = leaves.filter { !it.isFinished }
@@ -70,18 +74,33 @@ class NextTaskService(
                     graph = graph,
                     waiting = if (choice == null) explain(graph, open, held) else emptyList(),
                     unfinished = open.size,
-                    total = leaves.size
+                    total = leaves.size,
+                    othersInProgress = open
+                        .filter { it.status == IssueStatus.IN_PROGRESS && it.id in held && it.id != choice?.issue?.id }
+                        .sortedWith(TaskGraph.projectOrder)
                 )
             }
         }
     }
 
-    /** Frees everything a session holds, for when it ends. Started work is then offered for resuming. */
-    suspend fun release(session: String) {
+    /**
+     * Ends a session's hold on its tasks, for when it finishes. Work it had started is offered
+     * first to the next session, to be resumed.
+     */
+    suspend fun release(clientSession: String) =
+        letGo(clientSession) { it.status != IssueStatus.IN_PROGRESS }
+
+    /**
+     * Like [release], for a session that died: everything it held, started or only offered,
+     * comes first for the next session.
+     */
+    suspend fun interrupted(clientSession: String) = letGo(clientSession) { false }
+
+    private suspend fun letGo(clientSession: String, forget: (Issue) -> Boolean) {
         graphLock.withLock {
             unitOfWork.execute {
-                issueRepository.findAll().filter { it.claimedBy == session }.forEach {
-                    it.releaseClaim()
+                issueRepository.findAll().filter { it.claimedBy == clientSession }.forEach {
+                    if (it.isFinished || forget(it)) it.releaseClaim() else it.interruptClaim()
                     issueRepository.save(it)
                 }
             }
@@ -102,7 +121,7 @@ class NextTaskService(
         }
     }
 
-    private fun explain(graph: TaskGraph, open: List<Issue>, held: (Issue) -> Boolean): List<Waiting> =
+    private fun explain(graph: TaskGraph, open: List<Issue>, held: Map<IssueId, String>): List<Waiting> =
         open.sortedWith(compareByDescending<Issue> { graph.urgency(it).priority.level }.then(TaskGraph.projectOrder))
             .map { issue ->
                 val parent = graph.heldByAncestor(issue)
@@ -112,8 +131,7 @@ class NextTaskService(
                     parent != null -> parent.blockedReason?.let { "parent is blocked: $it" } ?: "parent is canceled"
                     blockers.isNotEmpty() -> null
                     issue.status == IssueStatus.IN_REVIEW -> "in review"
-                    held(issue) -> "another session is working on it"
-                    else -> "not ready"
+                    else -> held[issue.id] ?: "not ready"
                 }
                 Waiting(issue, blockers, note)
             }

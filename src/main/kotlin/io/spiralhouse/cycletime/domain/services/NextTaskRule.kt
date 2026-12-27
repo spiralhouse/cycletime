@@ -9,7 +9,7 @@ import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
  */
 object NextTaskRule {
 
-    enum class Why { RESUME_OWN, RESUME_ABANDONED, NEW }
+    enum class Why { RESUME_OWN, RESUME_INTERRUPTED, NEW }
 
     data class Choice(val issue: Issue, val why: Why, val readyCount: Int)
 
@@ -29,11 +29,16 @@ object NextTaskRule {
                 (issue.claimedBy == null || issue.claimedBy == caller || !claimIsLive(issue))
         }
         val own = available.filter { it.claimedBy == caller && it.status == IssueStatus.IN_PROGRESS }
+        // Work a session left behind comes before anything new.
+        val interrupted = available.filter {
+            it.isInterrupted ||
+                (it.claimedBy != null && it.claimedBy != caller && it.status == IssueStatus.IN_PROGRESS)
+        }
         val order = compareByDescending<Issue> { graph.urgency(it).priority.level }.then(TaskGraph.projectOrder)
-        val chosen = own.ifEmpty { available }.minWithOrNull(order) ?: return null
+        val chosen = own.ifEmpty { interrupted.ifEmpty { available } }.minWithOrNull(order) ?: return null
         val why = when {
             own.isNotEmpty() -> Why.RESUME_OWN
-            chosen.status == IssueStatus.IN_PROGRESS -> Why.RESUME_ABANDONED
+            interrupted.isNotEmpty() -> Why.RESUME_INTERRUPTED
             else -> Why.NEW
         }
         return Choice(chosen, why, available.size)

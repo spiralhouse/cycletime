@@ -9,7 +9,7 @@ supersedes: [./0004-lifecycle-managed-cleanup.md]
 superseded_by: []
 keywords: [adr, architecture-decision, mcp, kotlin-sdk, transport, sse, json-rpc, websocket]
 dependencies: []
-related: [../project-fundamentals.md, ../../architecture/overview.md, ../../architecture/mcp-sdk-migration-plan.md, ../../patterns/mcp/streamable-http-transport-pattern.md]
+related: [../project-fundamentals.md, ../../architecture/overview.md, ../../archive/pre-dag-migration/mcp-sdk-migration-plan.md, ../../patterns/mcp/streamable-http-transport-pattern.md]
 last_updated: 2025-10-17
 ---
 
@@ -591,7 +591,7 @@ Success will be measured by:
 ### Related Documents
 - **Migration Plan**: `docs/architecture/mcp-sdk-v0.7.2-migration-plan.md`
 - **Current Architecture**: `docs/architecture/overview.md`
-- **Session Management**: `docs/architecture/session-management.md`
+- **Session Management**: `docs/archive/pre-launch/reference/session-management.md`
 
 ### MCP Specification
 - **Current Spec**: https://modelcontextprotocol.io/specification/2025-03-26

@@ -205,11 +205,11 @@ class DashboardApplicationService(
 
     private suspend fun workers(tasks: List<Issue>): (Issue) -> Worker {
         val self = self()
-        val heldByOthers = unitOfWork.execute { heldByOthers(tasks, self, agentState, timeProvider) }
+        val held = unitOfWork.execute { heldByOthers(tasks, self, agentState, timeProvider) }
         return {
             when {
-                it.claimedBy == self -> Worker.SELF
-                heldByOthers(it) -> Worker.OTHER
+                it.claimedBy == self && !it.isInterrupted -> Worker.SELF
+                it.id in held -> Worker.OTHER
                 else -> Worker.NOBODY
             }
         }

@@ -1,432 +1,59 @@
 ---
-title: "MCP Client Setup Guide"
+title: "Connect without the plugin"
 type: guide
 domain: [getting-started, mcp]
-description: "Connect Claude Code to CycleTime's MCP server for project orchestration"
+description: "Register CycleTime as an MCP server by hand, for a program you built yourself or a client other than Claude Code"
 dependencies: [installation-guide.md]
-related: [configuration-guide.md, ../../reference/troubleshooting.md]
-keywords: [mcp, client, setup, claude-code, streamable-http, connection]
-estimated_time: 15 minutes
+related: [configuration-guide.md, ../team-server.md, ../../reference/mcp-tools.md]
+keywords: [mcp, client, setup, stdio, http, token]
+estimated_time: 5 minutes
 difficulty: intermediate
-last_updated: 2025-11-20
+last_updated: 2026-12-27
 ---
 
-# MCP Client Setup
+# Connect without the plugin
 
-This guide walks through connecting Claude Code to CycleTime's MCP (Model Context Protocol) server to enable project orchestration capabilities directly within Claude Code.
+Most people should [install the plugin](installation-guide.md). It does all of this and adds the commands. Use this page if you built the program yourself or use another MCP client.
 
-## Prerequisites
+## Over stdio
 
-Before configuring the MCP client connection, ensure you have:
-
-- CycleTime server running (see [Installation Guide](installation-guide.md))
-- Claude Code installed and configured
-- Network access to localhost:8080 (default MCP server port)
-
-## Connection Overview
-
-CycleTime uses the official MCP Kotlin SDK v0.7.6 with a custom Streamable HTTP transport handler. Claude Code connects to the `/mcp` endpoint for real-time project data access and tool execution.
-
-```mermaid
-sequenceDiagram
-    participant CC as Claude Code
-    participant SDK as MCP SDK (v0.7.6)
-    participant Server as CycleTime Server
-    participant DB as Project Database
-
-    CC->>SDK: Connect http://localhost:8080/mcp (Streamable HTTP)
-    SDK->>Server: Initialize Session
-    Server->>DB: Load Project Context
-    DB-->>Server: Project Data
-    Server-->>SDK: Connection Ready
-    SDK-->>CC: Connection Active
-
-    CC->>SDK: JSON-RPC Request
-    SDK->>Server: Process Tool/Resource Request
-    Server->>DB: Query Data
-    DB-->>Server: Results
-    Server-->>SDK: Response
-    SDK-->>CC: JSON-RPC Response
-```
-
-## MCP Server Configuration
-
-CycleTime's MCP server uses the official SDK with Streamable HTTP transport and JSON-RPC 2.0 protocol.
-
-### Default Configuration
-
-| Setting | Default Value | Description |
-|---------|--------------|-------------|
-| **Protocol Version** | `2025-06-18` | MCP protocol version |
-| **Transport** | Streamable HTTP | Communication protocol (HTTP with streaming) |
-| **Host** | `0.0.0.0` | Server bind address |
-| **Port** | `8080` | Server port |
-| **Endpoint** | `/mcp` | Streamable HTTP endpoint |
-| **Connection URL** | `http://localhost:8080/mcp` | Full connection URL |
-
-### Server Capabilities
-
-CycleTime MCP server provides:
-
-- **Resources**: Access to project structure, issues, and session state
-- **Tools**: Project management operations (create issues, update status, etc.)
-- **Prompts**: Not currently supported
-
-### Custom Server Configuration
-
-Override default settings using environment variables:
+This is what the plugin does. `cycletime mcp` starts the background server when needed and passes messages on.
 
 ```bash
-# Custom port
-MCP_PORT=3006 ./gradlew run
-
-# Localhost-only binding
-MCP_HOST=127.0.0.1 ./gradlew run
-
-# Enable detailed logging
-MCP_DETAILED_LOGGING=true ./gradlew run
-
-# Combined custom configuration
-MCP_PORT=3006 MCP_HOST=127.0.0.1 MCP_DETAILED_LOGGING=true ./gradlew run
+claude mcp add cycletime --scope user -- /path/to/cycletime mcp
+claude mcp list
 ```
 
-### Available Environment Variables
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `MCP_HOST` | `0.0.0.0` | Server bind address |
-| `MCP_PORT` | `8080` | Server port |
-| `MCP_ENABLED` | `true` | Enable/disable MCP server |
-| `MCP_TIMEOUT` | `15000` | Connection timeout (ms) |
-| `MCP_MAX_CONNECTIONS` | `100` | Maximum concurrent connections |
-| `MCP_DETAILED_LOGGING` | `false` | Enable debug-level logging |
-| `MCP_METRICS_ENABLED` | `true` | Enable metrics collection |
-
-**Note**: SDK v0.7.6 uses Streamable HTTP transport at `/mcp` endpoint. Legacy SSE transport at root endpoint (`/`) has been removed (SPI-763).
-
-## Claude Code Configuration
-
-Configure Claude Code to connect to CycleTime's MCP server by adding the server configuration to your Claude Code settings.
-
-### Configuration File Location
-
-Claude Code stores MCP server configurations in:
-
-**User-Level Configuration (Recommended)**:
-- **All Platforms**: `~/.claude.json` (in your home directory)
-
-**Project-Level Configuration** (for team sharing):
-- Create `.mcp.json` in your project root directory
-
-**Note**: The user-level `~/.claude.json` provides the most consistent behavior across Claude Code versions and is recommended for personal MCP server configurations.
-
-### Basic Configuration
-
-Add the following configuration to connect to CycleTime:
+Most other clients take the same thing as JSON:
 
 ```json
 {
   "mcpServers": {
     "cycletime": {
-      "type": "streamable-http",
-      "url": "http://localhost:8080/mcp"
+      "command": "/path/to/cycletime",
+      "args": ["mcp"]
     }
   }
 }
 ```
 
-**Note**: The Streamable HTTP transport uses the `/mcp` endpoint. This differs from the legacy SSE configuration that used the root endpoint (`/`).
+We test with Claude Code only.
 
-### Multiple Server Configuration
+CycleTime finds the project by the folder it is started in: the root of the git repository, or else the folder itself. A client that starts it somewhere else has to name the project in its calls.
 
-If you have other MCP servers configured:
+## Over HTTP
 
-```json
-{
-  "mcpServers": {
-    "cycletime": {
-      "type": "streamable-http",
-      "url": "http://localhost:8080/mcp"
-    },
-    "other-server": {
-      "command": "node",
-      "args": ["/path/to/server.js"]
-    }
-  }
-}
-```
-
-### Custom Port Configuration
-
-If you changed the MCP server port, update the URL accordingly:
-
-```json
-{
-  "mcpServers": {
-    "cycletime": {
-      "type": "streamable-http",
-      "url": "http://localhost:3006/mcp"
-    }
-  }
-}
-```
-
-## Connection Verification
-
-After configuring Claude Code, verify the connection is working correctly.
-
-### Step 1: Start CycleTime Server
+A server that runs all the time, for example [in a container](../../operations/deployment-guide.md), can be reached over HTTP. Every request needs the token from the file `token` in the data folder:
 
 ```bash
-# From CycleTime project directory
-./gradlew run
-
-# Wait for startup message
-# [main] INFO  Application - Responding at http://0.0.0.0:8080
-# [main] INFO  MCPRouting - MCP routing configured in XXXms
+claude mcp add --transport http cycletime http://127.0.0.1:47821/mcp --scope user \
+  --header "Authorization: Bearer $(cat ~/.cycletime/token)"
 ```
 
-### Step 2: Verify Server Health
+The command writes the token into Claude Code's own settings, in plain text. Do not put it into a `.mcp.json` file that you commit.
 
-Check the MCP server is responding:
+Over HTTP, CycleTime does not know which folder you are in, so name the project if you have more than one. Sessions also cannot be told apart unless the client sends the header `X-CycleTime-Client-Session` with its own value for each session. For daily work, stdio is better.
 
-```bash
-# Test HTTP health endpoint
-curl http://localhost:8080/mcp
+## Team server
 
-# Expected response:
-{
-  "name": "cycletime",
-  "version": "0.1.0",
-  "description": "CycleTime Project Orchestration MCP Server (Kotlin)",
-  "capabilities": {
-    "resources": true,
-    "tools": true,
-    "prompts": false
-  },
-  "activeConnections": 0,
-  "totalRequests": 0
-}
-```
-
-### Step 3: Restart Claude Code
-
-After adding the configuration:
-
-1. Completely quit Claude Code
-2. Restart Claude Code
-3. Open a new conversation
-
-### Step 4: Verify Connection in Claude Code
-
-In a Claude Code conversation, the MCP server connection status appears in the interface:
-
-- **Connected**: Green indicator showing "cycletime" server connected
-- **Disconnected**: Red indicator or missing server entry
-
-You can also verify by asking Claude Code to list available resources:
-
-```
-Can you show me the available CycleTime project resources?
-```
-
-Claude Code should be able to access CycleTime resources and tools.
-
-### Step 5: Check Server Statistics
-
-Monitor active connections and requests:
-
-```bash
-# View detailed statistics
-curl http://localhost:8080/mcp/stats
-
-# Expected response includes:
-{
-  "connections": {
-    "active": "1",
-    "totalRequests": "10",
-    "totalErrors": "0",
-    "averageLatency": "25ms",
-    "errorRate": "0.00%"
-  },
-  "config": {
-    "maxConnections": "100",
-    "asyncProcessing": "true",
-    "caching": "true",
-    "optimized": "true"
-  }
-}
-```
-
-## Configuration Troubleshooting
-
-Common issues and solutions when connecting Claude Code to CycleTime.
-
-### Connection Refused
-
-**Symptom**: Claude Code shows "Connection refused" or red disconnected indicator
-
-**Cause**: CycleTime server is not running or not accessible
-
-**Solution**:
-```bash
-# Verify server is running
-./gradlew run
-
-# Check server is listening on port 8080
-lsof -i :8080
-# or on Windows
-netstat -ano | findstr :8080
-
-# If port is in use by another application, change MCP port
-MCP_PORT=3006 ./gradlew run
-
-# Update Claude Code configuration to match
-# url: "http://localhost:3006/"
-```
-
-### Connection Failed
-
-**Symptom**: Connection attempts fail or timeout
-
-**Cause**: Incorrect endpoint path or URL format
-
-**Solution**:
-```json
-// Verify configuration uses correct Streamable HTTP URL format
-{
-  "mcpServers": {
-    "cycletime": {
-      "type": "streamable-http",
-      "url": "http://localhost:8080/mcp"  // Must be HTTP(S) with /mcp endpoint
-    }
-  }
-}
-```
-
-### Connection Times Out
-
-**Symptom**: Connection attempts hang or timeout
-
-**Cause**: Firewall blocking localhost connections or server not responding
-
-**Solution**:
-```bash
-# Test direct HTTP connection first
-curl http://localhost:8080/mcp
-
-# If this fails, check firewall settings
-# On macOS
-sudo /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate
-
-# Enable detailed logging to diagnose
-MCP_DETAILED_LOGGING=true ./gradlew run
-```
-
-### Server Not Listed in Claude Code
-
-**Symptom**: "cycletime" server doesn't appear in Claude Code MCP servers list
-
-**Cause**: Configuration file syntax error or incorrect file location
-
-**Solution**:
-```bash
-# Verify configuration file exists and has correct syntax
-cat ~/.claude.json | jq .
-
-# If jq fails, there's a JSON syntax error
-# Common issues:
-# - Missing comma between server entries
-# - Trailing comma in last entry
-# - Unclosed quotes or brackets
-
-# Valid configuration example:
-{
-  "mcpServers": {
-    "cycletime": {
-      "type": "streamable-http",
-      "url": "http://localhost:8080/mcp"
-    }
-  }
-}
-```
-
-### Resources/Tools Not Available
-
-**Symptom**: Claude Code connects but can't access CycleTime resources or tools
-
-**Cause**: Server capabilities not properly initialized or database not accessible
-
-**Solution**:
-```bash
-# Check server health and capabilities
-curl http://localhost:8080/mcp | jq .
-
-# Verify capabilities show:
-# "capabilities": { "resources": true, "tools": true, "prompts": false }
-
-# Check server logs for errors
-./gradlew run
-# Look for initialization errors or database connection issues
-
-# Verify database files exist and are accessible
-# H2 creates multiple files: .mv.db (main), .trace.db (logs)
-ls -lh cycletime*.db
-
-# Check database permissions
-chmod 644 cycletime*.db
-```
-
-## Advanced Configuration
-
-### Development Mode with Auto-Reload
-
-For development workflows, run the server with continuous build:
-
-```bash
-# Terminal 1: Run server with auto-reload
-./gradlew devRun --continuous
-
-# Terminal 2: Make code changes
-# Server automatically restarts on changes
-```
-
-Claude Code will automatically reconnect when the server restarts.
-
-### Multiple Environment Configuration
-
-Run different CycleTime instances for different projects:
-
-```bash
-# Project A - Port 8080
-MCP_PORT=8080 DATABASE_URL=jdbc:h2:file:./projectA ./gradlew run
-
-# Project B - Port 8081
-MCP_PORT=8081 DATABASE_URL=jdbc:h2:file:./projectB ./gradlew run
-```
-
-Configure multiple servers in Claude Code:
-
-```json
-{
-  "mcpServers": {
-    "cycletime-projectA": {
-      "type": "streamable-http",
-      "url": "http://localhost:8080/mcp"
-    },
-    "cycletime-projectB": {
-      "type": "streamable-http",
-      "url": "http://localhost:8081/mcp"
-    }
-  }
-}
-```
-
-## Next Steps
-
-With Claude Code connected to CycleTime:
-
-- [Quick Start Guide](quick-start-guide.md) - Begin using CycleTime features
-- [Configuration Guide](configuration-guide.md) - Advanced server configuration
-- [API Reference](../../api/rest-api-reference.md) - Available MCP tools and resources
-- [Troubleshooting Guide](../../reference/troubleshooting.md) - Common issues and solutions
+A team server uses personal tokens or a browser sign-in instead of the token file. See the [team server guide](../team-server.md).

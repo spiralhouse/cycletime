@@ -20,15 +20,10 @@ Thank you for your interest in contributing to CycleTime! This document provides
 
 2. **Set up your development environment**:
    ```bash
-   # Install JDK 21
-   # Install Node.js 20+ for commitlint
-
-   # Install commit message template
-   git config commit.template .gitmessage
-
-   # Install commitlint dependencies
-   npm install
+   # You need JDK 21
+   java -version
    ```
+   The [development setup](docs/guides/development/development-setup.md) shows how to run your own build next to an installed CycleTime.
 
 3. **Run tests to ensure everything works**:
    ```bash
@@ -37,7 +32,7 @@ Thank you for your interest in contributing to CycleTime! This document provides
 
 ## Commit Message Guidelines
 
-CycleTime uses [Conventional Commits](https://conventionalcommits.org/) specification to enable automatic semantic versioning through Git.SemVersioning plugin.
+CycleTime uses [Conventional Commits](https://conventionalcommits.org/) specification. The build calculates its version from them, and the release notes are written from them.
 
 ### Format
 
@@ -96,7 +91,7 @@ The scope provides additional context about the affected area:
 
 ### Examples
 
-#### Simple feature (triggers MINOR release)
+#### Simple feature (minor version)
 ```
 feat(auth): add OAuth2 integration
 
@@ -105,9 +100,9 @@ This replaces the previous basic auth system.
 
 Closes #123
 ```
-*This will trigger a minor version release (0.1.0 → 0.2.0)*
+*Raises the minor version (0.1.0 → 0.2.0)*
 
-#### Bug fix (triggers PATCH release)
+#### Bug fix (patch version)
 ```
 fix(api): handle null response in user endpoint
 
@@ -117,9 +112,9 @@ Now returns 404 with proper error message.
 
 Fixes #456
 ```
-*This will trigger a patch version release (0.1.0 → 0.1.1)*
+*Raises the patch version (0.1.0 → 0.1.1)*
 
-#### Breaking change (triggers MAJOR release)
+#### Breaking change (major version)
 ```
 feat!: drop support for Node.js 16
 
@@ -128,7 +123,7 @@ from Node.js 18+ for improved performance.
 
 BREAKING CHANGE: Node.js 18 or higher is now required
 ```
-*This will trigger a major version release (0.1.0 → 1.0.0)*
+*Raises the major version (0.1.0 → 1.0.0)*
 
 #### Alternative breaking change syntax
 ```
@@ -142,27 +137,27 @@ sessions will be invalidated and users must re-authenticate.
 
 Closes #789
 ```
-*This also triggers a major version release*
+*Raises the major version too*
 
-#### Documentation (no release)
+#### Documentation (no version change)
 ```
 docs: update installation instructions
 
 Add missing step for database migration and clarify
 JDK version requirements.
 ```
-*This will not trigger a release*
+*Leaves the version as it is*
 
-#### Build system (no release)
+#### Build system (no version change)
 ```
 build: upgrade gradle to version 8.5
 
 Improves build performance and adds support for
 new Kotlin compiler features.
 ```
-*This will not trigger a release*
+*Leaves the version as it is*
 
-#### Security fix (triggers PATCH release)
+#### Security fix (patch version)
 ```
 fix(security): patch authentication bypass vulnerability
 
@@ -172,9 +167,9 @@ could bypass authentication checks.
 SECURITY: Fixes CVE-2024-XXXX authentication bypass
 Closes #SECURITY-123
 ```
-*This will trigger an immediate patch release for security*
+*Raises the patch version*
 
-#### Performance improvement (triggers MINOR release)
+#### Performance improvement (minor version)
 ```
 perf(db): optimize query performance for large datasets
 
@@ -183,60 +178,18 @@ to improve response times by 60% for data-heavy operations.
 
 Closes #456
 ```
-*This will trigger a minor version release*
+*Raises the minor version*
 
 ### Version Impact
 
-Understanding how your commits affect releases:
+| Commit Type | Changes | Example |
+|-------------|---------|---------|
+| `fix:` | the last number | `fix(api): handle null user data` |
+| `feat:` | the middle number | `feat(auth): add OAuth2 support` |
+| `BREAKING CHANGE:` or `!` | the first number | `feat!: redesign API endpoints` |
+| `docs:`, `style:`, `test:` | nothing | |
 
-| Commit Type | Version Bump | Release Impact | Example |
-|-------------|--------------|----------------|---------|
-| `fix:` | PATCH (0.0.X) | Bug fix release | `fix(api): handle null user data` |
-| `feat:` | MINOR (0.X.0) | Feature release | `feat(auth): add OAuth2 support` |
-| `BREAKING CHANGE:` | MAJOR (X.0.0) | Breaking change | `feat!: redesign API endpoints` |
-| `docs:`, `style:`, `test:` | None | No release | Documentation/test updates |
-
-### How Versioning Works
-
-**Automatic Versioning Process:**
-1. **Commit Analysis**: Git.SemVersioning scans all commits since the last version
-2. **Version Calculation**: Automatically determines next version based on commit types above
-3. **Continuous Delivery**: Every merge to main is production-ready and deployable
-4. **Container Publishing**: Automatic container publishing with appropriate tags
-5. **No Manual Releases**: Versions are calculated at build time, no release PRs needed
-
-**What Gets Released:**
-- 📦 JAR archive with all dependencies
-- 🐳 Container image (ghcr.io/spiralhouse/cycletime:version)
-- 🚀 Native image (experimental)
-- 📝 Generated changelog with all changes
-- 🔒 SHA256 checksums for security verification
-
-### Validation
-
-All commit messages are automatically validated in CI using [commitlint](https://commitlint.js.org). The validation:
-
-- Runs on all pull requests
-- Checks every commit in the PR
-- Must pass before merging
-- Provides helpful error messages
-- Prevents releases from broken commit messages
-
-### Local Setup
-
-Enable the commit message template:
-```bash
-git config commit.template .gitmessage
-```
-
-Test your commit messages locally:
-```bash
-# Validate last commit
-npm run commitlint-ci
-
-# Validate all commits in current branch
-npm run commitlint-pr
-```
+This is the version of builds. The version of a release is chosen by the person who makes it.
 
 ## Development Workflow
 
@@ -339,73 +292,11 @@ docker build -t cycletime:dev .
 
 ## Release Process
 
-CycleTime uses a continuous delivery approach with Git.SemVersioning plugin for automatic version calculation and comprehensive quality gates.
+Merging a pull request into `main` publishes nothing. CI tests and builds it.
 
-### Complete Build Pipeline
+A maintainer starts a release by hand, and a reviewer has to approve it before anything is public. How this works is in the [release guide](docs/guides/operations/release-process-guide.md). What CI checks is in [CI/CD pipeline](docs/concepts/cicd/cicd-pipeline-concept.md).
 
-1. **Development**: Feature branches with conventional commits
-2. **Pull Request**: Automated validation (tests, linting, security scans)
-3. **Merge to Main**: Triggers automatic build and versioning
-4. **Version Calculation**: Git.SemVersioning determines version from commits
-5. **Automatic Deployment**: Container published to registry, deployed to dev environment
-6. **No Release PRs**: Continuous delivery without manual release approval steps
-
-### What Happens During a Build
-
-**Automated Pipeline Execution:**
-- 🔨 **Artifact Building**: JAR, native image, container image
-- 🧪 **Quality Validation**: Full test suite, security scans, performance checks
-- 🐳 **Container Publishing**: Multi-tag strategy to GitHub Container Registry
-- 📦 **GitHub Release**: Automatic creation with downloadable assets
-- 🔐 **Security**: SHA256 checksums and artifact attestation
-- ⚡ **Performance**: Optimized builds with comprehensive caching
-
-**Build Artifacts Generated:**
-- `cycletime-X.Y.Z.jar` - Executable JAR with all dependencies (~50-80MB)
-- `cycletime-X.Y.Z-native` - GraalVM native binary (~30-50MB, experimental)
-- `ghcr.io/spiralhouse/cycletime:X.Y.Z` - Production container image (~200MB)
-- `checksums-X.Y.Z.txt` - SHA256 checksums for verification
-
-### Version Bumping Rules
-
-| Commit Type | Version Bump | When to Use | Example Scenario |
-|-------------|--------------|-------------|------------------|
-| `fix:` | **PATCH** (0.0.X) | Bug fixes, security patches | API returns 500 instead of 404 |
-| `feat:` | **MINOR** (0.X.0) | New features, enhancements | Add new API endpoint |
-| `perf:` | **MINOR** (0.X.0) | Performance improvements | Database query optimization |
-| `BREAKING CHANGE:` | **MAJOR** (X.0.0) | API changes, removed features | Change API response format |
-
-### Container Image Tags
-
-Each release creates multiple container tags for different use cases:
-
-```bash
-# Immutable version-specific tag (recommended for production)
-ghcr.io/spiralhouse/cycletime:1.2.3
-
-# Minor version tag (gets patch updates automatically)
-ghcr.io/spiralhouse/cycletime:1.2
-
-# Major version tag (gets minor/patch updates)
-ghcr.io/spiralhouse/cycletime:1
-
-# Latest stable release (updated with each release)
-ghcr.io/spiralhouse/cycletime:latest
-```
-
-### Pre-release and Hotfix Support
-
-**Pre-releases:**
-- Release candidates: `v1.2.0-rc.1`
-- Beta versions: `v1.2.0-beta.1`
-- Alpha versions: `v1.2.0-alpha.1`
-
-**Emergency Hotfixes:**
-- Critical security patches follow expedited process
-- Can bypass normal review cycle for severity 1 issues
-- Immediate container publication for urgent fixes
-
-For detailed CI/CD procedures, deployment strategies, and versioning information, see [docs/ci-cd/release-process.md](docs/ci-cd/release-process.md) and [docs/ci-cd/versioning.md](docs/ci-cd/versioning.md).
+Your commit messages matter for this: the release notes are written from them.
 
 ## Getting Help
 
