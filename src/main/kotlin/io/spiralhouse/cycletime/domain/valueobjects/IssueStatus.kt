@@ -60,7 +60,7 @@ enum class IssueStatus(
         TODO -> listOf(IN_PROGRESS, CANCELED)
         IN_PROGRESS -> listOf(IN_REVIEW, TODO, CANCELED)
         IN_REVIEW -> listOf(DONE, IN_PROGRESS, CANCELED)
-        DONE -> emptyList()
+        DONE -> listOf(TODO, IN_PROGRESS) // reopening finished work
         CANCELED -> listOf(BACKLOG)
     }
 
@@ -126,7 +126,7 @@ enum class IssueStatus(
     fun isCompleted(): Boolean = this == DONE
 
     /**
-     * Checks if this status is terminal (no more transitions allowed).
+     * Checks if this status is terminal (the work is over unless it is reopened).
      */
     fun isTerminal(): Boolean = this == DONE
 

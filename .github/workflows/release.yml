@@ -1,0 +1,161 @@
+# The only workflow that publishes. It is started by hand, and nothing leaves this repository until a reviewer
+# of the "release" environment approves the publish job. It refuses to start while that environment has no reviewer.
+#
+# It publishes the GitHub release, then pushes a branch that points the plugin at it. Merging that branch into main is
+# what gives the new version to people who install or update the plugin.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, e.g. 0.8.0'
+        required: true
+        type: string
+      container:
+        description: 'Also push the container image to ghcr.io'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the request
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check branch, version and approval rule
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || fail "Releases are made from main"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "The version must look like 1.2.3"
+          ! git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null || fail "v$VERSION exists already"
+          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/release" \
+            --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length' || echo 0)
+          [ "$reviewers" = 1 ] ||
+            fail "Add a required reviewer to the 'release' environment first (Settings, Environments)"
+
+      - name: Write the release notes
+        uses: orhun/git-cliff-action@v4
+        with:
+          config: cliff.toml
+          args: --strip header --tag ${{ inputs.version }} --unreleased
+        env:
+          OUTPUT: notes.md
+          GITHUB_REPO: ${{ github.repository }}
+
+      - name: Show the release notes to the reviewer
+        run: cat notes.md >>"$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: notes.md
+          if-no-files-found: error
+
+  build:
+    needs: check
+    uses: ./.github/workflows/native-build.yml
+    with:
+      version: ${{ inputs.version }}
+
+  publish:
+    name: Publish (needs approval)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Check the files against the plugin's checksums
+        run: |
+          mkdir assets
+          mv artifacts/asset-*/* assets/
+          tar -xzf artifacts/marketplace/marketplace.tar.gz
+          cp marketplace/plugin/release/checksums.txt assets/checksums.txt
+          (cd assets && sha256sum --strict -c checksums.txt)
+          [ "$(wc -l <assets/checksums.txt)" = 5 ]
+
+      - name: Publish the release
+        run: |
+          gh release create "v$VERSION" assets/* --title "CycleTime $VERSION" \
+            --notes-file artifacts/release-notes/notes.md --target "$GITHUB_SHA"
+
+      - name: Push the branch that moves the plugin to this release
+        run: |
+          branch=release/v$VERSION
+          cp -R marketplace/plugin/release marketplace/plugin/mcp plugin/
+          cp marketplace/plugin/.claude-plugin/plugin.json plugin/.claude-plugin/plugin.json
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git add plugin
+          git commit -m "chore(release): point the plugin at $VERSION"
+          git push origin "$branch"
+          {
+            echo "CycleTime $VERSION is published. To give it to plugin users, merge"
+            echo "[$branch](https://github.com/$GITHUB_REPOSITORY/compare/main...$branch?expand=1) into main."
+          } >>"$GITHUB_STEP_SUMMARY"
+
+  container:
+    name: Push the container
+    needs: publish
+    if: inputs.container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: asset-jar
+          path: jar
+
+      - name: Put the jar where the Dockerfile expects it
+        run: |
+          mkdir -p build/libs
+          mv jar/*.jar build/libs/cycletime-server.jar
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/spiralhouse/cycletime:${{ inputs.version }}
+            ghcr.io/spiralhouse/cycletime:dev
+          build-args: VERSION=${{ inputs.version }}

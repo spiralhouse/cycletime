@@ -137,7 +137,7 @@ dependencies {
     implementation("io.ktor:ktor-client-cio:${libs.versions.ktor.get()}")
     implementation("io.ktor:ktor-client-content-negotiation:${libs.versions.ktor.get()}")
 
-    // OpenAPI and Swagger UI - API documentation generation
+    // Swagger UI - API documentation
     implementation("io.ktor:ktor-server-swagger:${libs.versions.ktor.get()}")
 
     // Exposed ORM - Used for H2 database access
@@ -729,77 +729,55 @@ ktor {
     }
 }
 
+/**
+ * Lists every application class for native-image reflection. Serializers, DI and Exposed look classes up
+ * at run time, so a class that no traced run touched would otherwise fail only in the released binary.
+ */
+val generateNativeReflectConfig by tasks.registering {
+    val classDirs = sourceSets.main.get().output.classesDirs
+    val outDir = layout.buildDirectory.dir("generated/native-config")
+    inputs.files(classDirs).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(outDir)
+    doLast {
+        val names = classDirs.files.filter { it.isDirectory }.flatMap { root ->
+            root.walkTopDown().filter { it.extension == "class" }
+                .map { it.relativeTo(root).invariantSeparatorsPath.removeSuffix(".class").replace('/', '.') }
+        }.sorted()
+        val entries = names.joinToString(",\n") {
+            """{"name":"$it","allDeclaredConstructors":true,"allDeclaredMethods":true,"allDeclaredFields":true}"""
+        }
+        outDir.get().asFile.apply { mkdirs() }.resolve("reflect-config.json").writeText("[\n$entries\n]\n")
+    }
+}
+
 graalvmNative {
+    // GRAALVM_HOME says which GraalVM to use (21, community edition)
+    toolchainDetection.set(false)
+
+    // Shared, tested reflection data for H2, HikariCP, Logback and others
+    metadataRepository { enabled.set(true) }
+
     binaries {
         named("main") {
-            // Simple binary name - CI workflow handles versioning and platform naming
-            // Gradle produces: cycletime-server
-            // CI renames to: cycletime-server-{version}-{platform}
-            imageName.set("cycletime-server")
-            mainClass.set("io.spiralhouse.cycletime.cli.MainKt")
+            imageName.set("cycletime")
+            mainClass.set(application.mainClass)
+            configurationFileDirectories.from(generateNativeReflectConfig)
 
-            // Production-ready GraalVM native-image configuration
-            // Validated with SPI-921 (GraalVM Compatibility Research)
-
-            // Core settings
-            buildArgs.add("--no-fallback") // Pure native, no JVM fallback
-            buildArgs.add("--enable-http") // Required for Ktor server
-            buildArgs.add("--enable-https") // Required for secure connections
-            buildArgs.add("-H:+ReportExceptionStackTraces") // Better error reporting
-            buildArgs.add("--enable-url-protocols=http,https") // Explicit protocol support
-
-            // Runtime initialization (validated in SPI-921)
-            buildArgs.add("--initialize-at-run-time=kotlin.uuid.SecureRandomHolder") // Fix Kotlin UUID SecureRandom
-            buildArgs.add("--initialize-at-run-time=ch.qos.logback") // Logback threading fix
-            buildArgs.add("--initialize-at-run-time=org.slf4j.LoggerFactory") // SLF4J runtime init
-
-            // Performance optimizations
-            buildArgs.add("-Ob") // Balanced optimization (size vs speed)
-            buildArgs.add("-march=compatibility") // Cross-platform compatibility
-            // Serial GC is the default for GraalVM Community Edition
-            // G1 GC requires Oracle GraalVM (Enterprise) and is not available in CE
-
-            // Memory configuration (Serial GC tuning)
-            buildArgs.add("-H:+UnlockExperimentalVMOptions")
-            buildArgs.add("-H:InitialCollectionPolicy=com.oracle.svm.core.genscavenge.CollectionPolicy\$BySpaceAndTime")
-
-            // Resource handling
-            buildArgs.add("-H:IncludeResources=application.conf") // Include Ktor config
-            buildArgs.add("-H:IncludeResources=logback.xml") // Include logging config
-            buildArgs.add("-H:IncludeResourceBundles=com.sun.org.apache.xerces.internal.impl.msg.XMLMessages")
-
-            // Reflection config auto-discovered from META-INF/native-image/ (SPI-921)
-            // GraalVM automatically loads reflect-config.json from standard location
-
-            // Debug and diagnostics (can be disabled for production)
-            buildArgs.add("-H:+PrintClassInitialization") // Debug class initialization
-            buildArgs.add("--verbose") // Detailed build output
-
-            // Note: GraalVM installation location is specified via GRAALVM_HOME environment variable
-            // The plugin will look for native-image in $GRAALVM_HOME/bin/native-image
-            // Minimum GraalVM version: 21.0.8 (validated in SPI-921)
-        }
-    }
-
-    agent {
-        defaultMode.set("standard")
-        modes {
-            standard {
-                // Standard mode collects metadata during test execution
-                // Generates reflection-config.json, jni-config.json, etc.
+            // Options that belong to the code live in META-INF/native-image; these belong to the build
+            buildArgs.add("--no-fallback")
+            buildArgs.add("-march=compatibility")
+            buildArgs.add("-H:+ReportExceptionStackTraces")
+            if (org.gradle.internal.os.OperatingSystem.current().isLinux) {
+                // Link everything but glibc in, so the binary needs no libz on the user's machine
+                buildArgs.add("-H:+UnlockExperimentalVMOptions")
+                buildArgs.add("-H:+StaticExecutableWithDynamicLibC")
             }
-        }
-        metadataCopy {
-            mergeWithExisting.set(true)
-            inputTaskNames.add("test") // Collect metadata from unit tests
-            inputTaskNames.add("integrationTest") // Collect metadata from integration tests
-            outputDirectories.add("src/main/resources/META-INF/native-image")
+            // -PnativeQuick: about half the build time, for testing only
+            if (project.hasProperty("nativeQuick")) buildArgs.add("-Ob")
+            providers.environmentVariable("NATIVE_IMAGE_XMX").orNull?.let { buildArgs.add("-J-Xmx$it") }
+            providers.environmentVariable("NATIVE_IMAGE_THREADS").orNull?.let { buildArgs.add("--parallelism=$it") }
         }
     }
-
-    // Toolchain configuration for native-image
-    // Note: This requires JAVA_HOME to point to GraalVM distribution
-    toolchainDetection.set(false) // Use explicit GRAALVM_HOME instead
 }
 
 // Detekt configuration

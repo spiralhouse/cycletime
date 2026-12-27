@@ -188,4 +188,11 @@ interface IssueRepository {
      * @return Number of issues permanently deleted
      */
     suspend fun purgeDeletedBefore(cutoffDate: Instant): Int
+
+    /** Every live issue with its blockers and labels, in a fixed number of queries. */
+    suspend fun findAll(): List<Issue> = IssueType.entries.flatMap { findByType(it) }
+
+    /** The issue with this number in the project, soft-deleted or not. */
+    suspend fun findByNumber(projectId: ProjectId, number: Int): Issue? =
+        (findByProject(projectId) + findDeleted()).firstOrNull { it.projectId == projectId && it.number == number }
 }

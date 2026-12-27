@@ -1,0 +1,15 @@
+{
+  "name": "spiralhouse",
+  "description": "CycleTime for Claude Code",
+  "owner": {
+    "name": "Spiral House",
+    "url": "https://github.com/spiralhouse"
+  },
+  "plugins": [
+    {
+      "name": "cycletime",
+      "source": "./plugin",
+      "description": "Keeps a project's tasks, order and dependencies between sessions, and tells Claude what to do next"
+    }
+  ]
+}

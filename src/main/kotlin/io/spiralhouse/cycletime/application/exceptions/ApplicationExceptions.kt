@@ -58,9 +58,11 @@ class HierarchyViolationException(message: String) : ApplicationException(messag
 /**
  * Exception thrown when a circular dependency is detected.
  */
-class CircularDependencyException(issueId: IssueId, dependencyId: IssueId) : ApplicationException(
-    "Adding dependency from ${issueId.value} to ${dependencyId.value} would create a circular dependency"
-)
+class CircularDependencyException(message: String) : ApplicationException(message) {
+    constructor(issueId: IssueId, blockerId: IssueId) : this(
+        "Adding dependency from ${issueId.value} to ${blockerId.value} would create a circular dependency"
+    )
+}
 
 /**
  * Exception thrown when an invalid status transition is attempted.

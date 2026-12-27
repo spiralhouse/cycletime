@@ -1,56 +1,60 @@
 package io.spiralhouse.cycletime.application.services
 
 import io.spiralhouse.cycletime.application.commands.*
+import io.spiralhouse.cycletime.application.context.currentCaller
 import io.spiralhouse.cycletime.application.dto.*
 import io.spiralhouse.cycletime.application.exceptions.*
 import io.spiralhouse.cycletime.domain.entities.Issue
 import io.spiralhouse.cycletime.domain.exceptions.DomainException
+import io.spiralhouse.cycletime.domain.repositories.AgentStateRepository
 import io.spiralhouse.cycletime.domain.repositories.IssueRepository
 import io.spiralhouse.cycletime.domain.repositories.ProjectRepository
 import io.spiralhouse.cycletime.domain.repositories.UnitOfWork
+import io.spiralhouse.cycletime.domain.services.TaskGraph
 import io.spiralhouse.cycletime.domain.services.TimeProvider
 import io.spiralhouse.cycletime.domain.valueobjects.*
 import io.spiralhouse.cycletime.infrastructure.persistence.queries.HierarchyQueries
+import kotlinx.coroutines.sync.withLock
+import java.util.UUID
+
+/** What finishing an issue changed. */
+data class Completion(
+    val board: Board,
+    val issue: Issue,
+    val parentsDone: List<Issue> = emptyList(),
+    /** Tasks that became ready because of this. */
+    val unblocked: List<Issue> = emptyList(),
+    val canceled: List<Issue> = emptyList()
+)
+
+/** Which issues to list; null or empty means "any". */
+data class IssueFilter(
+    val projectId: ProjectId? = null,
+    val statuses: Set<IssueStatus> = emptySet(),
+    val type: IssueType? = null,
+    val priority: Priority? = null,
+    val assigneeId: String? = null,
+    val parentId: IssueId? = null,
+    val label: String? = null,
+    val text: String? = null,
+    val readyOnly: Boolean = false,
+    val includeDeleted: Boolean = false
+)
+
+data class IssuePage(val board: Board, val issues: List<Issue>, val more: Boolean)
 
 /**
- * Application service for managing Issue operations.
+ * Creating, changing and querying issues.
  *
- * This service acts as the orchestration layer between the domain and infrastructure,
- * coordinating complex business operations while maintaining transactional integrity
- * through the Unit of Work pattern. It enforces business rules, handles cross-aggregate
- * operations, and translates between domain entities and DTOs.
- *
- * ## Responsibilities:
- * - **Use Case Orchestration**: Each public method represents a complete use case
- * - **Transaction Management**: Ensures all operations within a use case are atomic
- * - **Domain Coordination**: Orchestrates operations across Issue and Project aggregates
- * - **DTO Translation**: Converts between domain entities and application DTOs
- * - **Business Rule Enforcement**: Validates commands and enforces application-level rules
- * - **Hierarchy Management**: Validates and maintains issue hierarchy rules
- * - **Dependency Management**: Handles issue dependencies and prevents circular references
- *
- * ## Design Patterns:
- * - **Unit of Work**: All operations wrapped in transactional boundaries
- * - **Command Pattern**: Uses command objects for complex operations
- * - **Repository Pattern**: Delegates persistence to repository interfaces
- * - **DTO Pattern**: Never exposes domain entities directly
- *
- * ## Thread Safety:
- * All methods are suspend functions designed for concurrent access.
- * The Unit of Work ensures transactional isolation between operations.
- *
- * @property issueRepository Repository for Issue aggregate persistence
- * @property projectRepository Repository for Project aggregate persistence
- * @property unitOfWork Transaction coordinator ensuring atomic operations
- * @property timeProvider Time provider for consistent temporal operations
- *
- * @constructor Creates a new IssueApplicationService with required dependencies
+ * Every change runs under one lock and in one transaction: it checks the whole task graph
+ * (no cycles, no finishing blocked work), then keeps parents in step with their children.
  */
 class IssueApplicationService(
     private val issueRepository: IssueRepository,
     private val projectRepository: ProjectRepository,
     private val unitOfWork: UnitOfWork,
-    private val timeProvider: TimeProvider
+    private val timeProvider: TimeProvider,
+    private val agentState: AgentStateRepository? = null
 ) : ApplicationServiceBase() {
 
     // ================================================================================
@@ -58,80 +62,101 @@ class IssueApplicationService(
     // ================================================================================
 
     /**
-     * Creates a new issue with the specified attributes.
+     * Creates an issue. It inherits its parent's project, and reopens a finished parent.
      *
-     * ## Business Rules:
-     * - Issue title must be non-empty and <= 255 characters
-     * - Description is optional but limited to 2000 characters if provided
-     * - Hierarchy rules must be followed (Epic -> Story -> Subtask)
-     * - Estimates required for Subtasks, forbidden for Epics
-     * - Project inheritance from parent when parent has project
-     *
-     * @param command Command containing issue creation details
-     * @return IssueDto representing the created issue with generated ID
-     * @throws io.spiralhouse.cycletime.application.exceptions.HierarchyViolationException if hierarchy rules are violated
-     * @throws io.spiralhouse.cycletime.application.exceptions.ProjectNotFoundException if project doesn't exist
-     * @throws io.spiralhouse.cycletime.domain.exceptions.DomainException if domain rules are violated
+     * @throws HierarchyViolationException if the type does not fit under the parent
+     * @throws CircularDependencyException if its blockers would make it wait for itself
      */
-    suspend fun createIssue(command: CreateIssueCommand): IssueDto {
-        return unitOfWork.execute {
-            // Validate project exists if specified
-            command.projectId?.let { projectId ->
-                if (projectRepository.findById(projectId) == null) {
-                    throw ProjectNotFoundException(projectId)
+    suspend fun createIssue(command: CreateIssueCommand): IssueDto = write { work ->
+        requireProject(command.projectId)
+        val parent = command.parentId?.let { work.get(it) }
+        validateHierarchy(command.type, parent?.type)
+
+        val issue = Issue.create(
+            title = command.title,
+            description = command.description,
+            type = command.type,
+            parentId = command.parentId,
+            projectId = command.projectId ?: parent?.projectId,
+            timeProvider = timeProvider
+        )
+        command.estimate?.let { issue.setEstimate(it) }
+        command.assigneeId?.let { issue.updateAssignee(it) }
+        command.priority?.let { issue.updatePriority(it) }
+        command.position?.let { issue.updatePosition(it) }
+        if (command.labels.isNotEmpty()) issue.updateLabels(command.labels)
+        command.blockedBy.forEach { issue.addBlockedBy(work.get(it).id) }
+
+        work.put(issue)
+        if (command.blockedBy.isNotEmpty() || command.parentId != null) work.requireNoCycle(issue)
+        work.rollUp(issue.parentId)
+        IssueDto.fromIssue(issue)
+    }
+
+    /**
+     * Creates several issues at once, all or nothing. Items refer to each other by [NewIssue.ref];
+     * references to existing issues may be keys or ids.
+     *
+     * @return the new issues in the order given
+     */
+    suspend fun createIssues(projectId: ProjectId, items: List<NewIssue>): Pair<Board, List<Issue>> {
+        if (items.isEmpty()) throw ValidationException("items is empty")
+        val refs = items.mapNotNull { it.ref }
+        if (refs.size != refs.toSet().size) throw ValidationException("Each ref must be used once")
+        val indexOfRef = items.withIndex().filter { it.value.ref != null }.associate { it.value.ref!! to it.index }
+
+        val created = write { work ->
+            requireProject(projectId)
+            val made = arrayOfNulls<Issue>(items.size)
+
+            // Parents first (and so numbered first), otherwise in the order given.
+            suspend fun make(index: Int, path: Set<Int>): Issue {
+                made[index]?.let { return it }
+                if (index in path) throw CircularDependencyException("Items are each other's parents")
+                val item = items[index]
+                val parent = item.parent?.let { ref ->
+                    indexOfRef[ref]?.let { make(it, path + index) } ?: work.get(resolveId(ref))
+                }
+                val type = item.type ?: childType(parent?.type)
+                validateHierarchy(type, parent?.type)
+                val issue = Issue.create(item.title, item.description, type, parent?.id, projectId, timeProvider)
+                item.estimate?.let { issue.setEstimate(it) }
+                item.assigneeId?.let { issue.updateAssignee(it) }
+                item.priority?.let { issue.updatePriority(it) }
+                if (item.labels.isNotEmpty()) issue.updateLabels(item.labels)
+                work.put(issue)
+                // Stored now so that it has a number; blockers follow once every item exists.
+                issueRepository.save(issue)
+                made[index] = issue
+                return issue
+            }
+            val issues = items.indices.map { make(it, emptySet()) }
+
+            items.zip(issues).forEach { (item, issue) ->
+                item.blockedBy.forEach { ref ->
+                    val blocker = indexOfRef[ref]?.let { issues[it] } ?: work.get(resolveId(ref))
+                    issue.addBlockedBy(blocker.id)
+                    work.put(issue)
                 }
             }
-
-            // Validate parent and determine project inheritance
-            val finalProjectId = when {
-                command.parentId != null -> {
-                    val parent = issueRepository.findById(command.parentId)
-                        ?: throw IssueNotFoundException(command.parentId)
-
-                    // Validate hierarchy rules
-                    validateHierarchy(command.type, parent.type)
-
-                    // Inherit project from parent if not explicitly specified
-                    command.projectId ?: parent.projectId
-                }
-                else -> {
-                    // No parent - validate types that require parent
-                    validateHierarchy(command.type, null)
-                    command.projectId
-                }
-            }
-
-            // Create the issue
-            val issue = Issue.create(
-                title = command.title,
-                description = command.description,
-                type = command.type,
-                parentId = command.parentId,
-                projectId = finalProjectId,
-                timeProvider = timeProvider
-            )
-
-            // Set estimate if provided
-            command.estimate?.let { estimate ->
-                // Delegate to domain entity for validation
-                // Domain exceptions will propagate to caller
-                issue.setEstimate(estimate)
-            }
-
-            // Set assignee if provided
-            command.assigneeId?.let { assigneeId ->
-                issue.updateAssignee(assigneeId)
-            }
-
-            issueRepository.save(issue)
-            IssueDto.fromIssue(issue)
+            issues.filter { it.blockedBy.isNotEmpty() || it.parentId != null }.forEach { work.requireNoCycle(it) }
+            issues.map { it.parentId }.distinct().forEach { work.rollUp(it) }
+            issues
         }
+        return board() to created
+    }
+
+    /** The type of an issue whose caller did not say: one level below its parent. */
+    fun childType(parent: IssueType?): IssueType = when (parent) {
+        null -> IssueType.STORY
+        IssueType.EPIC -> IssueType.STORY
+        IssueType.STORY -> IssueType.SUBTASK
+        IssueType.SUBTASK -> throw ValidationException("A subtask cannot have children")
     }
 
     /**
      * Retrieves an issue by its unique identifier.
      *
-     * @param issueId The unique identifier of the issue to retrieve
      * @return IssueDto if found, null otherwise
      */
     suspend fun getIssue(issueId: IssueId): IssueDto? {
@@ -143,119 +168,200 @@ class IssueApplicationService(
     }
 
     /**
-     * Updates an existing issue's attributes.
+     * Applies every field of the command, or none.
      *
-     * @param command Command containing issue ID and optional updates
-     * @return IssueDto representing the updated issue state
-     * @throws io.spiralhouse.cycletime.application.exceptions.IssueNotFoundException if the issue doesn't exist
-     * @throws io.spiralhouse.cycletime.domain.exceptions.DomainException if updates violate domain rules
+     * @throws IssueNotFoundException if the issue or a blocker does not exist
+     * @throws CircularDependencyException if the new blockers or parent would form a cycle
+     * @throws BusinessRuleViolationException if the status change is not allowed now
      */
-    suspend fun updateIssue(command: UpdateIssueCommand): IssueDto {
-        return unitOfWork.execute {
-            val issue = findIssueOrThrow(command.id)
+    suspend fun updateIssue(command: UpdateIssueCommand): IssueDto = write { work ->
+        var issue = work.get(command.id)
+        val caller = currentCaller()
 
-            // Apply updates
-            command.title?.let { title ->
-                issue.updateTitle(title)
+        val clearParent = IssueField.PARENT in command.clear
+        val moved = (command.parentId != null && command.parentId != issue.parentId) ||
+            (clearParent && issue.parentId != null)
+        val oldParent = issue.parentId
+        if (moved) issue = work.reparent(issue, command.parentId)
+
+        command.title?.let { issue.updateTitle(it) }
+        command.description?.let { issue.updateDescription(it) }
+        command.estimate?.let { issue.setEstimate(it) }
+        command.assigneeId?.let { issue.updateAssignee(it) }
+        command.priority?.let { issue.updatePriority(it) }
+        command.position?.let { issue.updatePosition(it) }
+        command.labels?.let { issue.updateLabels(it) }
+        if (IssueField.DESCRIPTION in command.clear) issue.updateDescription(null)
+        if (IssueField.ESTIMATE in command.clear) issue.setEstimate(Estimate.none())
+        if (IssueField.ASSIGNEE in command.clear) issue.updateAssignee(null)
+        if (IssueField.POSITION in command.clear) issue.updatePosition(null)
+
+        command.removeBlockedBy.forEach { issue.removeBlockedBy(it) }
+        val added = command.addBlockedBy.filter { it !in issue.blockedBy }
+        added.forEach { issue.addBlockedBy(work.get(it).id) }
+        work.put(issue)
+        if (added.isNotEmpty() || moved) work.requireNoCycle(issue)
+
+        command.status?.takeIf { it != issue.status }?.let {
+            work.changeStatus(issue, it, command.force, command.reason, caller)
+        }
+        work.rollUp(oldParent.takeIf { moved })
+        work.rollUp(issue.parentId)
+        IssueDto.fromIssue(issue)
+    }
+
+    // ================================================================================
+    // Working on issues
+    // ================================================================================
+
+    /**
+     * Marks a task in progress and claims it for the calling session.
+     *
+     * @param force start although blockers are open or another session holds it; needs [reason]
+     */
+    suspend fun startIssue(id: IssueId, force: Boolean = false, reason: String? = null): Pair<Board, Issue> {
+        val issue = write { work ->
+            val issue = work.get(id)
+            val graph = work.graph()
+            if (!graph.isLeaf(issue)) {
+                val open = graph.children(issue).filter { !it.isFinished }.sortedWith(TaskGraph.projectOrder)
+                throw BusinessRuleViolationException(
+                    "${work.name(issue)} has subtasks; start one of them: ${work.names(open)}"
+                )
             }
-
-            command.description?.let { description ->
-                issue.updateDescription(description)
+            if (issue.isFinished) {
+                throw BusinessRuleViolationException(
+                    "${work.name(issue)} is ${issue.status.name.lowercase()}. " +
+                        "To reopen it, set status todo with issue_update_issue"
+                )
             }
+            work.changeStatus(issue, IssueStatus.IN_PROGRESS, force, reason, currentCaller())
+            work.rollUp(issue.parentId)
+            issue
+        }
+        return board() to issue
+    }
 
-            command.estimate?.let { estimate ->
-                // Delegate to domain entity for validation
-                // Domain exceptions will propagate to caller
-                issue.setEstimate(estimate)
+    /**
+     * Marks an issue done. Refused while a blocker is open or children are unfinished, unless
+     * forced with a reason; forcing a parent cancels its unfinished children.
+     */
+    suspend fun completeIssue(id: IssueId, force: Boolean = false, reason: String? = null): Completion =
+        write { work ->
+            val issue = work.get(id)
+            val before = work.graph()
+            val readyBefore = before.byId.values.filter { before.isReady(it) }.map { it.id }.toSet()
+            val openBefore = before.byId.values.filter { !it.isFinished }.map { it.id }.toSet()
+            when (issue.status) {
+                IssueStatus.DONE -> Completion(work.board(), issue)
+                IssueStatus.CANCELED -> throw BusinessRuleViolationException(
+                    "${work.name(issue)} was canceled. Reopen it first (issue_update_issue status todo)"
+                )
+                else -> {
+                    work.changeStatus(issue, IssueStatus.DONE, force, reason, currentCaller())
+                    val parents = work.rollUp(issue.parentId)
+                    val after = work.graph()
+                    Completion(
+                        board = work.board(),
+                        issue = issue,
+                        parentsDone = parents.filter { it.status == IssueStatus.DONE && it.id in openBefore },
+                        unblocked = after.byId.values
+                            .filter { it.id !in readyBefore && it.id != issue.id && after.isReady(it) }
+                            .sortedWith(TaskGraph.projectOrder),
+                        canceled = after.byId.values
+                            .filter { it.status == IssueStatus.CANCELED && it.id in openBefore }
+                            .sortedWith(TaskGraph.projectOrder)
+                    )
+                }
             }
+        }
 
-            command.assigneeId?.let { assigneeId ->
-                issue.updateAssignee(assigneeId)
+    /** Marks an issue blocked: by other issues ([blockers]), for a [reason], or both. */
+    suspend fun blockIssue(id: IssueId, reason: String?, blockers: List<IssueId> = emptyList()): Pair<Board, Issue> {
+        if (reason.isNullOrBlank() && blockers.isEmpty()) {
+            throw ValidationException("Say why: give a reason, or the blocking issues in by")
+        }
+        val issue = write { work ->
+            val issue = work.get(id)
+            blockers.forEach { issue.addBlockedBy(work.get(it).id) }
+            reason?.takeIf { it.isNotBlank() }?.let { issue.block(it) }
+            issue.releaseClaim()
+            work.put(issue)
+            if (blockers.isNotEmpty()) work.requireNoCycle(issue)
+            issue
+        }
+        return board() to issue
+    }
+
+    /** Lifts the blocked mark, or with [blockers] removes those blocking issues. */
+    suspend fun unblockIssue(id: IssueId, blockers: List<IssueId> = emptyList()): Pair<Board, Issue> {
+        val issue = write { work ->
+            val issue = work.get(id)
+            if (blockers.isEmpty()) issue.unblock() else blockers.forEach { issue.removeBlockedBy(it) }
+            work.put(issue)
+            issue
+        }
+        return board() to issue
+    }
+
+    /**
+     * Soft-deletes an issue and its descendants; with [keepChildren] the children are detached
+     * first and survive. Deleting a deleted issue succeeds.
+     *
+     * @throws IssueNotFoundException if the issue never existed
+     */
+    suspend fun deleteIssue(issueId: IssueId, keepChildren: Boolean = false) {
+        graphLock.withLock {
+            unitOfWork.execute {
+                val existing = issueRepository.findIncludingDeleted(issueId)
+                    ?: throw IssueNotFoundException(issueId)
+                if (existing.deletedAt == null) {
+                    if (keepChildren) {
+                        issueRepository.findByParent(issueId).forEach {
+                            val detached = it.toSnapshot().copy(parentId = null, updatedAt = timeProvider.now())
+                            issueRepository.save(Issue.fromSnapshot(detached, timeProvider))
+                        }
+                    }
+                    issueRepository.softDelete(issueId)
+                    existing.parentId?.let { parent ->
+                        val work = load()
+                        work.rollUp(parent)
+                        work.save()
+                    }
+                }
             }
-
-            issueRepository.save(issue)
-            IssueDto.fromIssue(issue)
         }
     }
 
     /**
-     * Soft-deletes an issue by setting its deletedAt timestamp.
+     * Restores a soft-deleted issue (not its children). Restoring a live issue succeeds.
      *
-     * This operation is idempotent - deleting an already-deleted issue
-     * succeeds without error.
-     *
-     * ## Business Rules:
-     * - Issue must exist (including deleted) or IssueNotFoundException is thrown
-     * - Operation is idempotent - deleting an already-deleted issue succeeds
-     * - Child issues are cascade soft-deleted (handled by repository)
-     * - Deleted issue can be recovered via restoreIssue()
-     *
-     * ## Return Type Rationale:
-     * Returns `Unit` instead of `Boolean` to support idempotent operations.
-     * Success is indicated by the absence of an exception, eliminating the
-     * ambiguity of "false" meaning either "not found" or "already deleted".
-     * This design makes the intent clearer: if the method returns normally,
-     * the issue is in the deleted state, regardless of whether it was
-     * previously deleted.
-     *
-     * @param issueId The ID of the issue to delete
-     * @throws io.spiralhouse.cycletime.application.exceptions.IssueNotFoundException if the issue doesn't exist at all
+     * @throws IssueNotFoundException if the issue never existed
+     * @throws IllegalStateException if the parent is still deleted
      */
-    suspend fun deleteIssue(issueId: IssueId) {
-        return unitOfWork.execute {
-            // Check if issue exists (including deleted) for idempotent behavior
-            val existingIssue = issueRepository.findIncludingDeleted(issueId)
-                ?: throw IssueNotFoundException(issueId)
-
-            // Only soft-delete if not already deleted (idempotent)
-            if (existingIssue.deletedAt == null) {
-                issueRepository.softDelete(issueId)
-            }
-        }
-    }
-
-    /**
-     * Restores a soft-deleted issue by clearing its deletedAt timestamp.
-     *
-     * This operation is idempotent - restoring an already-active issue
-     * succeeds without error.
-     *
-     * ## Business Rules:
-     * - Issue must exist (including deleted issues) or IssueNotFoundException is thrown
-     * - Operation is idempotent - restoring an already-active issue succeeds
-     * - Child issues remain deleted (explicit restoration required)
-     * - CRITICAL: Cannot restore child issue if parent is still deleted (must restore parent first)
-     *
-     * ## State Transitions:
-     * - DELETED → ACTIVE (clears deleted_at)
-     * - ACTIVE → ACTIVE (idempotent, no-op)
-     *
-     * @param id The ID of the issue to restore
-     * @return IssueDto representing the restored issue
-     * @throws IssueNotFoundException if the issue doesn't exist at all
-     * @throws IllegalStateException if attempting to restore child when parent is deleted
-     */
-    suspend fun restoreIssue(id: IssueId): IssueDto {
-        return unitOfWork.execute {
+    suspend fun restoreIssue(id: IssueId): IssueDto = graphLock.withLock {
+        unitOfWork.execute {
             val issue = issueRepository.findIncludingDeleted(id)
                 ?: throw IssueNotFoundException(id)
 
-            // Validate parent is not deleted
             if (issue.parentId != null && isParentDeleted(issue.parentId)) {
-                val parent = issueRepository.findIncludingDeleted(issue.parentId)!!
                 throw IllegalStateException(
-                    "Cannot restore issue ${issue.id.value} - parent ${parent.id.value} is still deleted. " +
-                    "Restore parent issue first before restoring this child issue."
+                    "Cannot restore issue ${issue.id.value} - parent ${issue.parentId.value} is still deleted. " +
+                        "Restore parent issue first before restoring this child issue."
                 )
             }
 
-            // Restore issue (does NOT auto-restore children)
             issueRepository.restore(id)
+            val restored = issueRepository.findById(id) ?: throw IssueNotFoundException(id)
 
-            val restoredIssue = issueRepository.findById(id)
-                ?: throw IssueNotFoundException(id)
-
-            IssueDto.fromIssue(restoredIssue)
+            if (issue.deletedAt != null) {
+                val work = load()
+                work.put(restored)
+                work.requireNoCycle(restored)
+                work.rollUp(restored.parentId)
+                work.save()
+            }
+            IssueDto.fromIssue(restored)
         }
     }
 
@@ -264,86 +370,17 @@ class IssueApplicationService(
     // ================================================================================
 
     /**
-     * Moves an issue to a different parent.
+     * Moves an issue under another parent, taking that parent's project.
      *
-     * This operation validates hierarchy rules before moving and preserves
-     * all issue attributes except the parent relationship. Project inheritance
-     * is recalculated based on the new parent.
-     *
-     * ## Business Rules:
-     * - Move must respect hierarchy rules (Epic->Story->Subtask)
-     * - Cannot create circular parent relationships
-     * - Project is inherited from new parent if parent has project
-     * - All other attributes (status, dependencies, etc.) are preserved
-     *
-     * @param command Command containing issue and new parent IDs
-     * @return IssueDto representing the moved issue with new parent
-     * @throws HierarchyViolationException if move violates hierarchy rules
-     * @throws IssueNotFoundException if issue or parent doesn't exist
+     * @throws HierarchyViolationException if the move violates the hierarchy rules
      */
-    suspend fun moveIssue(command: MoveIssueCommand): IssueDto {
-        return unitOfWork.execute {
-            val issue = findIssueOrThrow(command.issueId)
-
-            // Determine new parent type and project
-            val (newParentType, newProjectId) = when (command.newParentId) {
-                null -> Pair(null, issue.projectId) // No parent - keep existing project
-                else -> {
-                    val parent = issueRepository.findById(command.newParentId)
-                        ?: throw IssueNotFoundException(command.newParentId)
-
-                    // Check for circular dependency (cannot move to own descendant)
-                    if (isDescendantOf(parent.id, issue.id)) {
-                        throw HierarchyViolationException(
-                            issue.type,
-                            parent.type,
-                            "Cannot move issue to its own descendant"
-                        )
-                    }
-
-                    Pair(parent.type, parent.projectId ?: issue.projectId)
-                }
-            }
-
-            // Validate hierarchy rules for the move
-            validateHierarchy(issue.type, newParentType)
-
-            // Create issue with new parent while preserving all other attributes
-            val movedIssue = Issue.fromSnapshot(
-                issue.toSnapshot().copy(
-                    parentId = command.newParentId,
-                    projectId = newProjectId,
-                    updatedAt = timeProvider.now()
-                ),
-                timeProvider
-            )
-
-            issueRepository.save(movedIssue)
-            IssueDto.fromIssue(movedIssue)
-        }
-    }
-
-    /**
-     * Checks if an issue is a descendant of another issue.
-     * Used to prevent circular parent relationships.
-     *
-     * @param potentialDescendantId The ID of the potential descendant
-     * @param ancestorId The ID of the potential ancestor
-     * @return true if potentialDescendantId is a descendant of ancestorId
-     */
-    private suspend fun isDescendantOf(potentialDescendantId: IssueId, ancestorId: IssueId): Boolean {
-        var currentId: IssueId? = potentialDescendantId
-        val visited = mutableSetOf<IssueId>()
-
-        while (currentId != null) {
-            if (currentId == ancestorId) return true
-            if (!visited.add(currentId)) break // Prevent infinite loop
-
-            val issue = issueRepository.findById(currentId) ?: break
-            currentId = issue.parentId
-        }
-
-        return false
+    suspend fun moveIssue(command: MoveIssueCommand): IssueDto = write { work ->
+        val issue = work.get(command.issueId)
+        val moved = work.reparent(issue, command.newParentId)
+        work.requireNoCycle(moved)
+        work.rollUp(issue.parentId)
+        work.rollUp(moved.parentId)
+        IssueDto.fromIssue(moved)
     }
 
     /**
@@ -415,90 +452,31 @@ class IssueApplicationService(
     }
 
     // ================================================================================
-    // Dependency Management
+    // Blockers
     // ================================================================================
 
     /**
-     * Adds a dependency (this issue depends on another).
+     * Records that another issue blocks this one.
      *
-     * @param command Command containing issue and dependency IDs
-     * @return IssueDto representing the updated issue
-     * @throws io.spiralhouse.cycletime.application.exceptions.CircularDependencyException if circular dependency detected
-     * @throws io.spiralhouse.cycletime.application.exceptions.IssueNotFoundException if either issue doesn't exist
+     * @throws CircularDependencyException if the two would end up waiting for each other
      */
-    suspend fun addDependency(command: AddDependencyCommand): IssueDto {
-        return unitOfWork.execute {
-            val issue = findIssueOrThrow(command.issueId)
-
-            // Validate dependency exists
-            val dependency = findIssueOrThrow(command.dependencyId)
-
-            // Check for circular dependency BEFORE adding
-            // Note: Domain entity will handle self-dependency validation
-            if (command.issueId != command.dependencyId && hasCircularDependency(command.issueId, command.dependencyId)) {
-                throw CircularDependencyException(command.issueId, command.dependencyId)
-            }
-
-            // Add dependency - domain entity validates (including self-dependency)
-            issue.addDependency(command.dependencyId)
-
-            issueRepository.save(issue)
-            IssueDto.fromIssue(issue)
+    suspend fun addBlocker(command: AddBlockerCommand): IssueDto = write { work ->
+        val issue = work.get(command.issueId)
+        val blocker = work.get(command.blockerId)
+        val isNew = blocker.id !in issue.blockedBy
+        issue.addBlockedBy(blocker.id)
+        work.put(issue)
+        if (isNew && work.graph().isOnCycle(issue.id)) {
+            throw CircularDependencyException(command.issueId, command.blockerId)
         }
+        IssueDto.fromIssue(issue)
     }
 
-    /**
-     * Removes a dependency.
-     *
-     * @param command Command containing issue and dependency IDs
-     * @return IssueDto representing the updated issue
-     * @throws io.spiralhouse.cycletime.application.exceptions.IssueNotFoundException if the issue doesn't exist
-     */
-    suspend fun removeDependency(command: RemoveDependencyCommand): IssueDto {
-        return unitOfWork.execute {
-            val issue = findIssueOrThrow(command.issueId)
-
-            issue.removeDependency(command.dependencyId)
-            issueRepository.save(issue)
-            IssueDto.fromIssue(issue)
-        }
-    }
-
-    /**
-     * Adds a blocker (another issue blocks this one).
-     *
-     * @param command Command containing issue and blocker IDs
-     * @return IssueDto representing the updated issue
-     * @throws io.spiralhouse.cycletime.application.exceptions.IssueNotFoundException if either issue doesn't exist
-     */
-    suspend fun addBlocker(command: AddBlockerCommand): IssueDto {
-        return unitOfWork.execute {
-            val issue = findIssueOrThrow(command.issueId)
-
-            // Validate blocker exists
-            val blocker = findIssueOrThrow(command.blockerId)
-
-            issue.addBlockedBy(command.blockerId)
-            issueRepository.save(issue)
-            IssueDto.fromIssue(issue)
-        }
-    }
-
-    /**
-     * Removes a blocker.
-     *
-     * @param command Command containing issue and blocker IDs
-     * @return IssueDto representing the updated issue
-     * @throws io.spiralhouse.cycletime.application.exceptions.IssueNotFoundException if the issue doesn't exist
-     */
-    suspend fun removeBlocker(command: RemoveBlockerCommand): IssueDto {
-        return unitOfWork.execute {
-            val issue = findIssueOrThrow(command.issueId)
-
-            issue.removeBlockedBy(command.blockerId)
-            issueRepository.save(issue)
-            IssueDto.fromIssue(issue)
-        }
+    suspend fun removeBlocker(command: RemoveBlockerCommand): IssueDto = write { work ->
+        val issue = work.get(command.issueId)
+        issue.removeBlockedBy(command.blockerId)
+        work.put(issue)
+        IssueDto.fromIssue(issue)
     }
 
     // ================================================================================
@@ -506,26 +484,20 @@ class IssueApplicationService(
     // ================================================================================
 
     /**
-     * Updates issue status with validation.
+     * Updates issue status along the allowed transitions.
      *
-     * @param command Command containing issue ID and new status
-     * @return IssueDto representing the updated issue
-     * @throws io.spiralhouse.cycletime.application.exceptions.InvalidStatusTransitionException if transition is invalid
-     * @throws io.spiralhouse.cycletime.application.exceptions.IssueNotFoundException if the issue doesn't exist
+     * @throws InvalidStatusTransitionException if the transition is not allowed
+     * @throws BusinessRuleViolationException if blockers are still open
      */
-    suspend fun updateStatus(command: UpdateIssueStatusCommand): IssueDto {
-        return unitOfWork.execute {
-            val issue = findIssueOrThrow(command.issueId)
-
-            try {
-                issue.updateStatus(command.newStatus)
-            } catch (e: DomainException) {
-                throw InvalidStatusTransitionException(issue.status, command.newStatus, e)
-            }
-
-            issueRepository.save(issue)
-            IssueDto.fromIssue(issue)
+    suspend fun updateStatus(command: UpdateIssueStatusCommand): IssueDto = write { work ->
+        val issue = work.get(command.issueId)
+        if (!issue.status.canTransitionTo(command.newStatus)) {
+            val cause = DomainException("Cannot transition from ${issue.status.name} to ${command.newStatus.name}")
+            throw InvalidStatusTransitionException(issue.status, command.newStatus, cause)
         }
+        work.changeStatus(issue, command.newStatus, force = false, reason = null, caller = null)
+        work.rollUp(issue.parentId)
+        IssueDto.fromIssue(issue)
     }
 
     /**
@@ -683,44 +655,6 @@ class IssueApplicationService(
     }
 
     /**
-     * Checks if adding a dependency would create a circular dependency.
-     *
-     * Uses depth-first search to detect cycles in the dependency graph.
-     * Also handles self-dependencies as a special case.
-     *
-     * @param fromIssueId The issue that would depend on toIssueId
-     * @param toIssueId The issue that fromIssueId would depend on
-     * @return true if adding this dependency would create a cycle
-     */
-    private suspend fun hasCircularDependency(fromIssueId: IssueId, toIssueId: IssueId): Boolean {
-        // Self-dependency check
-        if (fromIssueId == toIssueId) return true
-
-        // DFS to detect circular dependency through the graph
-        val visited = mutableSetOf<IssueId>()
-        val recursionStack = mutableSetOf<IssueId>()
-
-        suspend fun dfs(currentId: IssueId): Boolean {
-            if (currentId == fromIssueId) return true // Found cycle back to start
-            if (recursionStack.contains(currentId)) return false // Already in current path
-            if (visited.contains(currentId)) return false // Already fully explored
-
-            visited.add(currentId)
-            recursionStack.add(currentId)
-
-            val issue = issueRepository.findById(currentId) ?: return false
-            for (dependencyId in issue.dependencies) {
-                if (dfs(dependencyId)) return true
-            }
-
-            recursionStack.remove(currentId)
-            return false
-        }
-
-        return dfs(toIssueId)
-    }
-
-    /**
      * Checks if a parent issue is soft-deleted.
      *
      * This method determines if a parent exists but is currently in a deleted state.
@@ -735,5 +669,261 @@ class IssueApplicationService(
         val parentIncludingDeleted = issueRepository.findIncludingDeleted(parentId)
             ?: return false // Parent doesn't exist at all (might have been hard-deleted previously)
         return issueRepository.findById(parentId) == null // Exists but deleted
+    }
+
+    // ================================================================================
+    // Lookup
+    // ================================================================================
+
+    /** The id behind a key such as ACME-12, or behind an id. Deleted issues resolve too. */
+    suspend fun resolveId(ref: String): IssueId = unitOfWork.execute {
+        val value = ref.trim()
+        if (runCatching { UUID.fromString(value) }.isSuccess) {
+            IssueId.fromString(value)
+        } else {
+            val number = value.substringAfterLast('-', "").toIntOrNull()
+            val issue = number?.let {
+                val project = projectRepository.findByKey(value.substringBeforeLast('-'))
+                project?.let { found -> issueRepository.findByNumber(found.id, number) }
+            }
+            issue?.id ?: throw ValidationException("No issue '$value'. Use a key like ACME-12, or an id")
+        }
+    }
+
+    /** The live issues with what is needed to name them. */
+    suspend fun board(): Board = unitOfWork.execute {
+        Board(TaskGraph(issueRepository.findAll()), prefixes())
+    }
+
+    suspend fun prefixes(): Map<ProjectId, String> = unitOfWork.execute {
+        (projectRepository.findAll() + projectRepository.findDeleted())
+            .mapNotNull { project -> project.key?.let { project.id to it } }
+            .toMap()
+    }
+
+    /** Matching issues in project order, at most [limit], starting after the issue [after]. */
+    suspend fun search(filter: IssueFilter, limit: Int, after: IssueId? = null): IssuePage = unitOfWork.execute {
+        val board = board()
+        val source = if (filter.includeDeleted) {
+            board.graph.byId.values + issueRepository.findDeleted()
+        } else {
+            board.graph.byId.values
+        }
+        val ordered = source
+            .filter { filter.projectId == null || it.projectId == filter.projectId }
+            .sortedWith(compareBy<Issue> { it.projectId?.value }.then(TaskGraph.projectOrder))
+        val start = after?.let { cursor ->
+            val index = ordered.indexOfFirst { it.id == cursor }
+            if (index < 0) throw ValidationException("Unknown cursor")
+            index + 1
+        } ?: 0
+        val matching = ordered.asSequence().drop(start)
+            .filter { matches(it, filter, board.graph) }
+            .take(limit + 1)
+            .toList()
+        IssuePage(board, matching.take(limit), matching.size > limit)
+    }
+
+    private fun matches(issue: Issue, filter: IssueFilter, graph: TaskGraph): Boolean =
+        (filter.statuses.isEmpty() || issue.status in filter.statuses) &&
+            (filter.type == null || issue.type == filter.type) &&
+            (filter.priority == null || issue.priority == filter.priority) &&
+            (filter.assigneeId == null || issue.assigneeId == filter.assigneeId) &&
+            (filter.parentId == null || issue.parentId == filter.parentId) &&
+            (filter.label == null || issue.labels.any { it.equals(filter.label, ignoreCase = true) }) &&
+            (filter.text == null || issue.title.contains(filter.text, ignoreCase = true) ||
+                issue.description?.contains(filter.text, ignoreCase = true) == true) &&
+            (!filter.readyOnly || graph.isReady(issue))
+
+    // ================================================================================
+    // Changing the graph
+    // ================================================================================
+
+    private suspend fun requireProject(projectId: ProjectId?) {
+        if (projectId != null && projectRepository.findById(projectId) == null) {
+            throw ProjectNotFoundException(projectId)
+        }
+    }
+
+    private suspend fun <T> write(change: suspend (Work) -> T): T = graphLock.withLock {
+        unitOfWork.execute {
+            val work = load()
+            val result = change(work)
+            work.save()
+            result
+        }
+    }
+
+    private suspend fun load(): Work =
+        Work(issueRepository.findAll().associateByTo(LinkedHashMap()) { it.id }, prefixes())
+
+    /** The live issues being changed; [save] writes back those that were touched. */
+    private inner class Work(
+        private val issues: LinkedHashMap<IssueId, Issue>,
+        private val prefixes: Map<ProjectId, String>
+    ) {
+        private val touched = LinkedHashSet<IssueId>()
+
+        fun graph(): TaskGraph = TaskGraph(issues.values)
+
+        fun board(): Board = Board(graph(), prefixes)
+
+        fun name(issue: Issue): String = board().key(issue)
+
+        fun names(list: List<Issue>): String = board().keys(list.take(MAX_NAMED)).joinToString(", ")
+
+        /** The issue, which the caller intends to change. */
+        suspend fun get(id: IssueId): Issue {
+            val issue = issues[id]
+                ?: issueRepository.findById(id)?.also { issues[id] = it }
+                ?: throw IssueNotFoundException(id)
+            touched.add(id)
+            return issue
+        }
+
+        fun put(issue: Issue) {
+            issues[issue.id] = issue
+            touched.add(issue.id)
+        }
+
+        suspend fun save() {
+            touched.forEach { id -> issueRepository.save(issues.getValue(id)) }
+        }
+
+        fun requireNoCycle(issue: Issue) {
+            if (graph().isOnCycle(issue.id)) {
+                throw CircularDependencyException(
+                    "That would make a circular dependency: \"${issue.title}\" would end up waiting " +
+                        "for itself through its blockers or its parent"
+                )
+            }
+        }
+
+        /** A copy of [issue] under [parentId]; changing project gives it a new number. */
+        suspend fun reparent(issue: Issue, parentId: IssueId?): Issue {
+            val parent = parentId?.let { get(it) }
+            if (parent != null && (parent.id == issue.id || graph().ancestors(parent).any { it.id == issue.id })) {
+                throw HierarchyViolationException(issue.type, parent.type, "Cannot move issue to its own descendant")
+            }
+            validateHierarchy(issue.type, parent?.type)
+            val projectId = parent?.projectId ?: issue.projectId
+            val moved = Issue.fromSnapshot(
+                issue.toSnapshot().copy(
+                    parentId = parentId,
+                    projectId = projectId,
+                    number = issue.number.takeIf { projectId == issue.projectId },
+                    updatedAt = timeProvider.now()
+                ),
+                timeProvider
+            )
+            put(moved)
+            return moved
+        }
+
+        /**
+         * Changes a status with its consequences for claims and children. [caller] is the agent
+         * session, or null for changes that do not come from one.
+         */
+        suspend fun changeStatus(
+            issue: Issue,
+            status: IssueStatus,
+            force: Boolean,
+            reason: String?,
+            caller: String?
+        ) {
+            if (force && reason.isNullOrBlank()) throw ValidationException("force needs a reason")
+            val graph = graph()
+            val starting = status == IssueStatus.IN_PROGRESS
+            val finishing = status == IssueStatus.DONE
+            val refusals = mutableListOf<String>()
+
+            if (starting || finishing) {
+                val open = graph.openBlockers(issue)
+                if (open.isNotEmpty()) refusals.add("blockers are open: ${names(open)}")
+                issue.blockedReason?.let { refusals.add("it is marked blocked: $it") }
+                graph.heldByAncestor(issue)?.blockedReason?.let { refusals.add("its parent is marked blocked: $it") }
+            }
+            if (starting && caller != null && heldByOthers(listOf(issue), caller, agentState, timeProvider)(issue)) {
+                refusals.add("another session is working on it")
+            }
+            val openChildren = graph.children(issue).filter { !it.isFinished }
+            if (finishing && openChildren.isNotEmpty()) {
+                refusals.add("subtasks are unfinished: ${names(openChildren)}")
+            }
+            val verb = if (finishing) "complete" else "start"
+            if (refusals.isNotEmpty()) {
+                if (!force) {
+                    throw BusinessRuleViolationException(
+                        "Cannot $verb ${name(issue)}: ${refusals.joinToString("; ")}. " +
+                            "Fix that, or pass force=true with a reason"
+                    )
+                }
+                val note = "Forced $verb (${refusals.joinToString("; ")}): $reason"
+                issue.updateDescription(listOfNotNull(issue.description, note).joinToString("\n\n"))
+            }
+
+            issue.setStatus(status)
+            if (finishing) issue.unblock()
+            when {
+                starting && caller != null && graph.isLeaf(issue) -> issue.claim(caller)
+                !starting -> issue.releaseClaim()
+            }
+            put(issue)
+
+            // Finishing or canceling a parent ends the work under it too.
+            if (finishing || status == IssueStatus.CANCELED) {
+                val pending = ArrayDeque(openChildren)
+                while (pending.isNotEmpty()) {
+                    val child = pending.removeFirst()
+                    pending.addAll(graph.children(child).filter { !it.isFinished })
+                    child.setStatus(IssueStatus.CANCELED)
+                    child.releaseClaim()
+                    put(child)
+                }
+            }
+        }
+
+        /**
+         * Brings [parentId] and everything above it in step with its children: in progress once
+         * one has started, done when the last one finishes, reopened when one is unfinished.
+         *
+         * @return the parents that changed
+         */
+        fun rollUp(parentId: IssueId?): List<Issue> {
+            val parent = parentId?.let { issues[it] } ?: return emptyList()
+            val graph = graph()
+            val changed = mutableListOf<Issue>()
+            for (issue in listOf(parent) + graph.ancestors(parent)) {
+                val status = rolledUpStatus(issue, graph.children(issue))
+                if (status != null && status != issue.status) {
+                    issue.setStatus(status)
+                    issue.releaseClaim()
+                    put(issue)
+                    changed.add(issue)
+                }
+            }
+            return changed
+        }
+
+        private fun rolledUpStatus(parent: Issue, children: List<Issue>): IssueStatus? {
+            if (children.isEmpty()) return null
+            val started = children.any { it.status in STARTED }
+            val waiting = parent.status == IssueStatus.BACKLOG || parent.status == IssueStatus.TODO
+            return when {
+                children.all { it.isFinished } -> when {
+                    parent.isFinished -> null
+                    children.all { it.status == IssueStatus.CANCELED } -> IssueStatus.CANCELED
+                    else -> IssueStatus.DONE
+                }
+                parent.isFinished -> if (started) IssueStatus.IN_PROGRESS else IssueStatus.TODO
+                waiting && started -> IssueStatus.IN_PROGRESS
+                else -> null
+            }
+        }
+    }
+
+    private companion object {
+        const val MAX_NAMED = 10
+        val STARTED = setOf(IssueStatus.IN_PROGRESS, IssueStatus.IN_REVIEW, IssueStatus.DONE)
     }
 }
