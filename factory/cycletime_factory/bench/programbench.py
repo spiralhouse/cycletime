@@ -18,6 +18,7 @@ from . import common
 
 CLEANROOM_TAG = "task_cleanroom_v6"  # inference, and the default compile image of `programbench eval`
 REFERENCE = "/workspace/executable"
+HARNESS_CPUS = 10  # default of `programbench eval --docker-cpus`
 HELPERS = ".factory"  # our tools inside the workdir; never submitted
 
 BRIEF = """\
@@ -178,7 +179,12 @@ def score_run(run_dir: Path, items: list[str], *, harness: str = "programbench",
     `infra_error`: it must be scored again, not counted.
     """
     env = {**os.environ, "COLUMNS": "400"}
-    subprocess.run([harness, "eval", str(run_dir), "-w", str(workers)], env=env, check=True)
+    submitted = [i for i in items if (run_dir / i / "submission.tar.gz").is_file()]
+    # Only pip: a wider setting could change how the program under test behaves.
+    common.trust_ca([image_name(i) for i in submitted], ("PIP_CERT",))
+    # The harness asks for 10 CPUs per container; docker refuses more than the host has.
+    cpus = min(HARNESS_CPUS, os.cpu_count() or 1)
+    subprocess.run([harness, "eval", str(run_dir), "-w", str(workers), "--docker-cpus", str(cpus)], env=env, check=True)
     info = subprocess.run([harness, "info", str(run_dir)], env=env, capture_output=True, text=True)
     rows = parse_info(info.stdout) if info.returncode == 0 else {}
     results = {}

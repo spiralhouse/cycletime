@@ -42,6 +42,7 @@ from .estimate import paired, wilson
 BENCHMARKS = ("programbench", "cooperbench")
 PROGRAMBENCH_VERSION = "1.2.5"
 COOPERBENCH_VERSION = "0.0.29"
+PROGRAMBENCH_FIXTURE = "testorg__"  # the harness's own test item, shipped next to the real ones
 REPO = Path(__file__).resolve().parents[3]
 
 # Programs seen by name in public docs or harness source. They can only be development items.
@@ -209,14 +210,17 @@ def read_items(benchmark: str, source: Path) -> tuple[dict[str, str], str]:
     """Item ids with the stratum of each, and what they were stratified by."""
     strata: dict[str, str] = {}
     if benchmark == "cooperbench":
-        for task in sorted(source.glob("*/task*")):
+        for task in sorted(source.glob("*_task/task*")):
+            # The dataset also holds partial copies of tasks; without a test runner nothing can be scored.
+            if not (task / "runner.sh").is_file():
+                continue
             features = sorted(int(p.name[7:]) for p in task.glob("feature*") if p.is_dir())
             for first, second in combinations(features, 2):
                 strata[f"{task.parent.name}/{task.name[4:]}/f{first}_f{second}"] = task.parent.name
         return strata, "repository"
     by = "nothing"
     for task in sorted(source.iterdir()):
-        if not (task / "task.yaml").is_file():
+        if not (task / "task.yaml").is_file() or task.name.startswith(PROGRAMBENCH_FIXTURE):
             continue
         text = (task / "task.yaml").read_text()
         match = re.search(r"(?m)^(language|lang)\s*:\s*[\"']?([\w+#-]+)", text)
@@ -249,7 +253,7 @@ def cmd_init(store: Store, args) -> dict:
                      forced_names=sorted(forced))
         commitment = store.save_split(bench, {"salt": secrets.token_hex(32), "seed": seed, "split": split})
     return {"benchmark": bench, "items": len(strata), "dev": len(split["dev"]), "heldout": len(split["heldout"]),
-            "stratified_by": by, "strata": len(set(strata.values())), "seed": seed, "commitment": commitment}
+            "stratified_by": by, "strata": len(set(strata.values())), "commitment": commitment}
 
 
 def cmd_status(store: Store, args) -> dict:
@@ -259,7 +263,8 @@ def cmd_status(store: Store, args) -> dict:
         if store.find("split", benchmark=bench):
             last = store.find("split", benchmark=bench)[-1]
             out["benchmarks"][bench] = {
-                **{k: last[k] for k in ("dev", "heldout", "seed", "commitment")},
+                # Not the seed: with the public item list it rebuilds the split. `report` reveals it.
+                **{k: last[k] for k in ("dev", "heldout", "commitment")},
                 "claims": [c["arm"] for c in store.find("claim", benchmark=bench)],
                 "results": {arm: len(store.find("result", benchmark=bench, arm=arm)) for arm in ARMS}}
     return out
@@ -492,7 +497,10 @@ def main(argv: list[str] | None = None) -> int:
     command("report", cmd_report)
     args = parser.parse_args(argv)
     try:
-        print(json.dumps(args.function(Store(args.root), args), indent=2))
+        store = Store(args.root)
+        # The harnesses download data and hidden tests into this cache; its default is outside the root.
+        os.environ["HF_HOME"] = str(store.root / "huggingface")
+        print(json.dumps(args.function(store, args), indent=2))
     except Refused as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2

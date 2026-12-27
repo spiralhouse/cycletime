@@ -32,6 +32,8 @@ class CustodianTest(unittest.TestCase):
         for index, item in enumerate(self.items):
             (data / item).mkdir(parents=True)
             (data / item / "task.yaml").write_text(f"language: {'rust' if index % 2 else 'c'}\n")
+        (data / "testorg__fixture.abc1234").mkdir()  # the harness's own test item: never counted
+        (data / "testorg__fixture.abc1234" / "task.yaml").write_text("language: bash\n")
         self.harness = self.tmp / "programbench"
         write_executable(self.harness, HARNESS)
         self.data = data
@@ -66,6 +68,7 @@ class CustodianTest(unittest.TestCase):
     def test_split_is_made_once_and_keeps_names_back(self):
         summary = self.init()
         self.assertEqual((summary["items"], summary["heldout"], summary["stratified_by"]), (22, 11, "language"))
+        self.assertNotIn("seed", json.dumps(summary) + json.dumps(self.run_custodian("status")))
         self.assertEqual(self.root.stat().st_mode & 0o777, 0o700)
         self.assertEqual((self.root / "log.jsonl").stat().st_mode & 0o777, 0o600)
         dev = set(self.run_custodian("dev", "programbench")["dev"])
@@ -136,6 +139,10 @@ class CustodianTest(unittest.TestCase):
                     folder.mkdir(parents=True)
                     (folder / "feature.md").write_text("spec")
                     (folder / "feature.patch").write_text("gold")
+                (data / repo / f"task{task}" / "runner.sh").write_text("")
+        for feature in (1, 2):  # partial copies, as in the real dataset: no items
+            (data / "a" / "task26" / f"feature{feature}").mkdir(parents=True)
+            (data / "b_task" / "task1" / f"feature{feature}").mkdir(parents=True)
         strata, by = custodian.read_items("cooperbench", data)
         split = custodian.make_split("cooperbench", strata, {"go_chi_task/26"}, 1, 0.5)
         tasks = lambda items: {i.rsplit("/", 1)[0] for i in items}

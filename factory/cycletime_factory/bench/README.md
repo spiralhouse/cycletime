@@ -26,7 +26,7 @@ Tests: `cd factory && python3 -m unittest discover -s tests/bench -t tests/bench
 
     C="python3 -m cycletime_factory.bench.custodian --root /var/lib/bench-custodian"
     $C init programbench            # pip-installs the harness inside the root, splits once
-    $C init cooperbench             # `cooperbench prepare`; needs huggingface.co
+    $C init cooperbench             # `cooperbench prepare`; needs huggingface.co and its CDN hosts
     $C dev programbench             # development items
     # development: programbench.run_item(...), then
     $C score programbench --run-dir RUN
@@ -110,14 +110,23 @@ some crates and Go modules cached; `-dev` packages for ncurses, ssl, sqlite, cur
 `run_item` with a stand-in agent produced a submission that passed the clean build, and the differential tester
 ran 500 cases there in seconds.
 
+Verified against the real packages (programbench 1.2.5, cooperbench 0.0.29):
+- Split sources: 200 ProgramBench items, all with `language`; 652 CooperBench pairs in 30 tasks of 12 repositories.
+  The harness's own `testorg__` fixture and a partial copy of one CooperBench task are left out.
+- CooperBench scoring: gold patches score solved, empty ones unsolved. 20 files of its dataset (images, caches, the
+  viewer's parquet) sit on a separate Hugging Face CDN host; scoring needs none of them.
+- `programbench eval`/`info` through the wrapper, on the harness's bundled fixture only: right, wrong and unbuildable
+  submissions give the results shipped with it.
+- The harnesses `pip install` inside the scoring containers. Behind a TLS-inspecting proxy those installs fail
+  quietly and correct work scores as wrong: set `BENCH_CA_BUNDLE=<bundle>` when scoring.
+- ProgramBench asks for 10 CPUs per container; the wrapper lowers that to what the host has.
+
 Not verified:
-- `custodian init` against the real packages. `task.yaml`'s language key is guessed (`language` or `lang`);
-  without it the split is unstratified, and `init` prints which happened.
-- `programbench eval`/`info` end to end (tests are on huggingface.co, blocked here). The `info` parser was
-  written from its source and tested with a stand-in.
-- Any CooperBench image or dataset: layout taken from source, tested with a stand-in image.
-- That other ProgramBench images look like cmatrix's and share its large layers.
+- Scoring a real ProgramBench item: every hidden test archive is on Hugging Face's CDN (`us.aws.cdn.hf.co`), which
+  was blocked. Until then such a run gives `infra_error`.
 - The clean-build check blocks all network; eval only blackholes DNS.
+
+`init` and `status` do not print the split seed: with the public item list it rebuilds the split.
 
 ## Sample sizes
 

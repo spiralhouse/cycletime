@@ -107,6 +107,8 @@ def score_run(run_name: str, logs_dir: Path, dataset_dir: Path, items: list[str]
 
     An item with no run counts as unsolved; a run the harness could not evaluate is `infra_error`.
     """
+    common.trust_ca([image_name(*parse_item(i)[:2]) for i in items],
+                    ("PIP_CERT", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS"))
     # The harness skips anything with a verdict, so drop the ones that are only an error.
     for verdict in (logs_dir / run_name / "solo").glob("*/*/*/eval.json"):
         if json.loads(verdict.read_text()).get("error"):

@@ -1,6 +1,8 @@
 """What ProgramBench and CooperBench runs share: docker, and the two arms under one budget."""
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -47,6 +49,28 @@ def docker(*args: str, timeout: int = 900, check: bool = True, **kwargs) -> subp
     if check and done.returncode != 0:
         raise RuntimeError(f"docker {args[0]} failed: {done.stderr.decode(errors='replace')[-2000:]}")
     return done
+
+
+def trust_ca(images: list[str], variables: tuple[str, ...]) -> None:
+    """Before scoring behind a TLS-inspecting proxy: retag the images so that they trust its CA.
+
+    Both harnesses `pip install` while scoring. Without this those installs fail quietly and correct
+    work is scored as wrong. Off unless BENCH_CA_BUNDLE names a bundle; adds one file and `variables`.
+    """
+    bundle = os.environ.get("BENCH_CA_BUNDLE")
+    if not bundle:
+        return
+    inside = "/opt/bench-ca.crt"
+    for image in sorted(set(images)):
+        label = docker("image", "inspect", "-f", '{{index .Config.Labels "bench-ca"}}', image, check=False)
+        if label.returncode == 0 and label.stdout.strip() == b"1":
+            continue
+        with tempfile.TemporaryDirectory() as context:
+            shutil.copy(bundle, Path(context) / "ca.crt")
+            env = " ".join(f"{name}={inside}" for name in variables)
+            (Path(context) / "Dockerfile").write_text(
+                f"FROM {image}\nCOPY --chmod=644 ca.crt {inside}\nENV {env}\nLABEL bench-ca=1\n")
+            docker("build", "-q", "-t", image, context, timeout=1800)
 
 
 def _safe_member(member: tarfile.TarInfo, path: str) -> tarfile.TarInfo | None:
