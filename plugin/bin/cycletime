@@ -1,0 +1,268 @@
+#!/bin/sh
+# CycleTime launcher. Finds the CycleTime program for this machine, fetching it once if needed, and runs it.
+# POSIX sh on purpose: a clean Mac or Linux machine has nothing else we could rely on.
+#
+#   CYCLETIME_BINARY         run this program instead of the one that belongs to the plugin
+#   CYCLETIME_HOME           where CycleTime keeps its files (default ~/.cycletime)
+#   CYCLETIME_DOWNLOAD_BASE  fetch from here instead of the GitHub release
+
+set -u
+umask 077
+
+self=$0
+while [ -h "$self" ]; do
+    link=$(readlink "$self")
+    case $link in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac
+done
+root=$(cd "$(dirname "$self")/.." && pwd -P) || exit 1
+
+version=$(cat "$root/release/version" 2>/dev/null)
+home=${CYCLETIME_HOME:-${HOME:-}/.cycletime}
+dir=$home/bin/$version
+base=${CYCLETIME_DOWNLOAD_BASE:-https://github.com/spiralhouse/cycletime/releases/download/v$version}
+signals="HUP INT TERM"
+problem=
+
+say() { printf 'cycletime: %s\n' "$*" >&2; }
+
+fail() { problem=$*; return 1; }
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+checksum_for() { awk -v f="$1" '$2 == f { print $1 }' "$root/release/checksums.txt" 2>/dev/null; }
+
+sha256_of() {
+    if have sha256sum; then sha256sum <"$1"; else shasum -a 256 <"$1"; fi | awk '{ print $1 }'
+}
+
+is_musl() {
+    for f in /lib/ld-musl-*; do [ -e "$f" ] && return 0; done
+    return 1
+}
+
+platform() {
+    case $(uname -s) in
+        Darwin) os=macos ;;
+        Linux) os=linux; is_musl && return 1 ;;
+        *) return 1 ;;
+    esac
+    case $(uname -m) in
+        arm64 | aarch64) echo "$os-arm64" ;;
+        x86_64 | amd64)
+            # A shell running under Rosetta says x86_64 on an Apple chip
+            if [ $os = macos ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then
+                echo macos-arm64
+            else
+                echo "$os-x64"
+            fi ;;
+        *) return 1 ;;
+    esac
+}
+
+find_java() {
+    for j in "${JAVA_HOME:+$JAVA_HOME/bin/java}" "$(command -v java 2>/dev/null)"; do
+        [ -n "$j" ] && [ -x "$j" ] || continue
+        # Without Java installed, /usr/bin/java on a Mac is a stub that opens a dialog
+        [ "$j" = /usr/bin/java ] && [ "$(uname -s)" = Darwin ] && ! /usr/libexec/java_home >/dev/null 2>&1 && continue
+        major=$("$j" -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -n 1)
+        [ "${major:-0}" -ge 21 ] && { echo "$j"; return 0; }
+    done
+    return 1
+}
+
+# Sets prog (and jar, when there is no native program for this machine) if it is ready to run.
+ready() {
+    prog= jar=
+    if [ -n "${CYCLETIME_BINARY:-}" ]; then
+        prog=$CYCLETIME_BINARY
+        [ -x "$prog" ] || { fail "CYCLETIME_BINARY is set to $prog, which is not a program"; return 1; }
+        return 0
+    fi
+    [ -n "$version" ] || { fail "the plugin is incomplete (release/version is missing); reinstall it"; return 1; }
+    [ -x "$dir/cycletime" ] && { prog=$dir/cycletime; return 0; }
+    [ -f "$dir/cycletime.jar" ] && prog=$(find_java) && { jar=$dir/cycletime.jar; return 0; }
+    return 1
+}
+
+fetch() { # url file
+    if have curl; then
+        set -- -fL --retry 3 --connect-timeout 20 --speed-limit 1000 --speed-time 30 -o "$2" "$1"
+        if [ -t 2 ]; then curl --progress-bar "$@"; else curl -sS "$@"; fi
+    elif have wget; then
+        wget -q -T 30 -O "$2" "$1"
+    else
+        say "neither curl nor wget is installed"
+        return 1
+    fi
+}
+
+# Fetches, checks and puts in place one file. Every step up to the last rename uses a name of our own,
+# so a killed download or a second session can never leave a broken program behind.
+install_program() {
+    plat=$(platform) || plat=
+    asset=cycletime-$version-$plat.gz
+    name=cycletime
+    want=
+    [ -n "$plat" ] && want=$(checksum_for "$asset")
+    if [ -z "$want" ]; then
+        asset=cycletime-$version.jar
+        name=cycletime.jar
+        want=$(checksum_for "$asset")
+        if [ -z "$want" ]; then
+            fail "no CycleTime $version program has been released for $(uname -s) $(uname -m) yet"
+            return 1
+        fi
+        find_java >/dev/null || {
+            fail "there is no native CycleTime for $(uname -s) $(uname -m); install Java 21 or newer and try again"
+            return 1
+        }
+    fi
+
+    tmp=$dir/.$name.$$
+    if [ -f "$root/release/$asset" ]; then
+        cp "$root/release/$asset" "$tmp.part" || { fail "cannot write to $dir"; return 1; }
+    else
+        say "downloading CycleTime $version (first run only)"
+        if ! fetch "$base/$asset" "$tmp.part"; then
+            rm -f "$tmp.part"
+            fail "could not download $base/$asset; check the network connection and try again"
+            return 1
+        fi
+    fi
+    got=$(sha256_of "$tmp.part")
+    if [ "$got" != "$want" ]; then
+        rm -f "$tmp.part"
+        fail "the downloaded $asset does not match its checksum (got ${got:-nothing}, expected $want), so it was deleted"
+        return 1
+    fi
+    if [ $name = cycletime ]; then
+        gzip -dc <"$tmp.part" >"$tmp" && chmod 700 "$tmp" && rm -f "$tmp.part"
+    else
+        mv -f "$tmp.part" "$tmp"
+    fi && mv -f "$tmp" "$dir/$name" || {
+        rm -f "$tmp" "$tmp.part"
+        fail "could not write CycleTime to $dir; is the disk full?"
+        return 1
+    }
+    # Programs of versions installed over a month ago
+    find "$home/bin" -mindepth 1 -maxdepth 1 -type d ! -name "$version" -mtime +30 -exec rm -rf {} + 2>/dev/null
+    say "CycleTime $version is ready"
+}
+
+# Makes ready() true. One session fetches; the others wait for it.
+ensure() {
+    problem=
+    ready && return 0
+    [ -n "$problem" ] && return 1
+    [ -n "${CYCLETIME_HOME:-}${HOME:-}" ] || { fail "HOME is not set"; return 1; }
+    mkdir -p "$dir" 2>/dev/null || { fail "cannot create $dir"; return 1; }
+    lock=$dir/.lock
+    until mkdir "$lock" 2>/dev/null; do
+        ready && return 0
+        [ -w "$dir" ] || { fail "cannot write to $dir"; return 1; }
+        holder=$(cat "$lock/pid" 2>/dev/null)
+        # No pid yet means the holder has only just started; give it a moment
+        [ -n "$holder" ] || { sleep 1; holder=$(cat "$lock/pid" 2>/dev/null); }
+        if [ -z "$holder" ] || ! kill -0 "$holder" 2>/dev/null; then rm -rf "$lock"; continue; fi
+        sleep 1
+    done
+    echo $$ >"$lock/pid"
+    trap 'rm -rf "$lock" "$dir"/.cycletime.$$* "$dir"/.cycletime.jar.$$*' EXIT
+    # shellcheck disable=SC2064,SC2086
+    trap 'exit 129' $signals
+    ready || install_program
+    status=$?
+    rm -rf "$lock"
+    trap - EXIT
+    # shellcheck disable=SC2086
+    trap - $signals
+    [ $status = 0 ] && ready
+}
+
+run() {
+    if [ -n "$jar" ]; then exec "$prog" -jar "$jar" "$@"; else exec "$prog" "$@"; fi
+}
+
+# --- First run as an MCP server -------------------------------------------------------------------------
+# Claude Code gives a server 30 seconds to answer, and a failed one is not tried again for 15 minutes. A
+# download can take longer. So until the program is there, this script answers the opening messages with the
+# recorded answers of the program itself (mcp/*.json) and holds every real request until it can be passed on.
+
+json_id() { # message
+    printf '%s\n' "$1" | sed -n \
+        -e 's/.*"id":[[:space:]]*\("[^"]*"\)[[:space:]]*}[[:space:]]*$/\1/p' -e t \
+        -e 's/.*"id":[[:space:]]*\([0-9][0-9]*\)[[:space:]]*}[[:space:]]*$/\1/p' -e t \
+        -e 's/^{[[:space:]]*"jsonrpc":[[:space:]]*"2.0",[[:space:]]*"id":[[:space:]]*\("[^"]*"\).*/\1/p' -e t \
+        -e 's/^{[[:space:]]*"jsonrpc":[[:space:]]*"2.0",[[:space:]]*"id":[[:space:]]*\([0-9][0-9]*\).*/\1/p' -e t \
+        -e 's/.*"id":[[:space:]]*\("[^"]*"\).*/\1/p' -e t \
+        -e 's/.*"id":[[:space:]]*\([0-9][0-9]*\).*/\1/p'
+}
+
+respond() { printf '{"jsonrpc":"2.0","id":%s,%s}\n' "$(json_id "$1")" "$2"; }
+
+# The program expects the opening handshake, which Claude Code has already had answered: repeat it, drop the reply.
+hand_over() { # message to pass on first
+    {
+        [ -n "$hello" ] && printf '%s\n' "$hello" '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+        printf '%s\n' "$1"
+        exec cat
+    } | (run mcp) | {
+        while [ -n "$hello" ] && IFS= read -r reply; do
+            case $reply in *'"serverInfo"'*) break ;; esac
+            printf '%s\n' "$reply"
+        done
+        exec cat
+    }
+    exit
+}
+
+serve_while_fetching() {
+    hello=
+    "$self" fetch >/dev/null 2>&1 </dev/null &
+    while IFS= read -r msg; do
+        case $msg in
+            *'"method":"tools/call"'*) method=tools/call ;;
+            *'"method"'*) method=$(printf '%s\n' "$msg" | sed -n 's/.*"method":[[:space:]]*"\([A-Za-z/_]*\)".*/\1/p') ;;
+            *) continue ;;
+        esac
+        recorded=$root/mcp/$(printf '%s' "$method" | tr / _).json
+        case $method in
+            initialize) hello=$msg; respond "$msg" "\"result\":$(cat "$recorded")"; continue ;;
+            notifications/*) continue ;;
+            ping) respond "$msg" '"result":{}'; continue ;;
+            server/discover) respond "$msg" '"error":{"code":-32601,"message":"Method not found"}'; continue ;;
+        esac
+        ready && hand_over "$msg"
+        if [ -f "$recorded" ]; then respond "$msg" "\"result\":$(cat "$recorded")"; continue; fi
+        ensure && hand_over "$msg"
+        say "$problem"
+        text=$(printf 'CycleTime is not running: %s' "$problem" | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g')
+        case $method in
+            tools/call) respond "$msg" "\"result\":{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":\"$text\"}]}" ;;
+            *) respond "$msg" "\"error\":{\"code\":-32000,\"message\":\"$text\"}" ;;
+        esac
+    done
+}
+
+case ${1:-} in
+    mcp)
+        ready && run "$@"
+        [ -f "$root/mcp/initialize.json" ] && { serve_while_fetching; exit; } ;;
+    context)
+        # Session start hook: never fetch and never complain
+        ready || exit 0
+        # Right after a reboot the MCP connection is starting the server at this same moment
+        if [ -d "$home/data" ]; then
+            for _ in 1 2 3 4 5 6 7 8; do [ -f "$home/server.json" ] && break; sleep 0.2; done
+        fi
+        run "$@" 2>/dev/null ;;
+    fetch)
+        # Outlives a short session, so the next one finds the program in place
+        signals=TERM
+        trap '' HUP INT
+        ensure || { say "$problem"; exit 1; }
+        exit 0 ;;
+esac
+
+ensure || { say "$problem"; exit 1; }
+run "$@"
