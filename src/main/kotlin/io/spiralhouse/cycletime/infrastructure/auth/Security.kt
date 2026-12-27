@@ -145,7 +145,7 @@ internal fun hostName(header: String?): String {
     return if (host.startsWith("[")) host.substringBefore("]") + "]" else host.substringBefore(":")
 }
 
-private fun sameOrigin(call: ApplicationCall): Boolean {
+internal fun sameOrigin(call: ApplicationCall): Boolean {
     val origin = call.request.header(HttpHeaders.Origin) ?: return false
     val host = call.request.header(HttpHeaders.Host) ?: return false
     return origin == "http://$host" || origin == "https://$host"

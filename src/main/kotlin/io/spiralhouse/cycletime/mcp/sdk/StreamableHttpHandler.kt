@@ -68,6 +68,7 @@ class StreamableHttpHandler(
         private const val METHOD_RESOURCES_READ = "resources/read"
         private const val METHOD_INITIALIZE = "initialize"
         private const val METHOD_TOOLS_CALL = "tools/call"
+        private const val METHOD_PING = "ping"
         private const val METHOD_SESSION_END = "notifications/cycletime/session_end"
         private const val SERVER_NAME = "cycletime-ce"
         private const val INSTRUCTIONS =
@@ -512,6 +513,11 @@ class StreamableHttpHandler(
                 ))
             }
 
+            // A notification gets no reply, only an acknowledgement
+            if ("id" !in jsonRpcObject && method?.startsWith("notifications/") == true) {
+                return call.respond(HttpStatusCode.Accepted)
+            }
+
             // 8. Response Strategy: Determine based on Accept header
             val responseStrategy = determineResponseStrategy(acceptHeader)
 
@@ -709,6 +715,7 @@ class StreamableHttpHandler(
 
         // Delegate to appropriate handler based on method
         return when (method) {
+            METHOD_PING -> buildSuccessResponse(id, buildJsonObject {})
             METHOD_TOOLS_LIST -> buildToolsListResponse(id)
             METHOD_RESOURCES_LIST -> buildResourcesListResponse(id)
             METHOD_RESOURCES_READ -> buildResourcesReadResponse(id, requestObj)
