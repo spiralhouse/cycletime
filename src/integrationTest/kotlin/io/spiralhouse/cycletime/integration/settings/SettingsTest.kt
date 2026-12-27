@@ -43,7 +43,11 @@ private const val PAGE = "/dashboard/settings"
 private const val KEY = "lin_api_0123456789abcdefWXYZ"
 
 private suspend fun DashboardServer.send(path: String, body: String): HttpResponse =
-    browser.post(path) { header(HttpHeaders.Origin, "http://localhost"); setBody(body) }
+    browser.post(path) {
+        header(HttpHeaders.Host, "localhost")
+        header(HttpHeaders.Origin, "http://localhost")
+        setBody(body)
+    }
 
 private suspend fun HttpResponse.json(): JsonObject = Json.parseToJsonElement(bodyAsText()).jsonObject
 
@@ -152,8 +156,12 @@ class SettingsTest : StringSpec({
     "another site cannot change settings" {
         dashboardServer {
             for (path in listOf(API, "$API/reset", PAGE, "$PAGE/backup")) {
-                browser.post(path) { setBody("""{"theme":"dark"}""") }.status shouldBe HttpStatusCode.Forbidden
                 browser.post(path) {
+                    header(HttpHeaders.Host, "localhost")
+                    setBody("""{"theme":"dark"}""")
+                }.status shouldBe HttpStatusCode.Forbidden
+                browser.post(path) {
+                    header(HttpHeaders.Host, "localhost")
                     header(HttpHeaders.Origin, "https://evil.example")
                     setBody("""{"theme":"dark"}""")
                 }.status shouldBe HttpStatusCode.Forbidden
@@ -235,13 +243,12 @@ class SettingsTest : StringSpec({
         val folder = Files.createTempDirectory("ct-backup")
         val database = "jdbc:h2:file:${folder.resolve("db")};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE"
         dashboardServer(database, folder) {
-            browser.get(PAGE).bodyAsText() shouldNotContain "cycletime restore"
             submit("$PAGE/backup").status shouldBe HttpStatusCode.Found
-            val made = Files.list(folder.resolve("backups")).use { it.toList() }.single()
+            // The server also takes a daily one of its own when it starts.
+            val made = Files.list(folder.resolve("backups")).use { it.toList() }.single { "manual" in "$it" }
             Files.size(made) shouldNotBe 0L
             val page = browser.get(PAGE).bodyAsText()
-            page shouldContain made.fileName.toString()
-            page shouldContain "cycletime restore"
+            page shouldContain "cycletime restore &quot;$made&quot; --stop"
         }
     }
 })

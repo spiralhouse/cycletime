@@ -196,7 +196,7 @@ fun FlowContent.issueDetails(view: IssueDetails, now: Instant) {
 
     if (graph.isLeaf(issue)) {
         h2 { +"Move to" }
-        moveButtons(key, issue, IssueStatus.entries, issuePath(key))
+        moveButtons(key, issue, IssueStatus.entries, issuePath(issue.id))
     }
 
     related(board, "Subtasks", graph.children(issue))
@@ -207,7 +207,7 @@ fun FlowContent.issueDetails(view: IssueDetails, now: Instant) {
     h2 { +"Details" }
     dl("facts") {
         graph.ancestors(issue).firstOrNull()?.let {
-            fact("Part of") { a(href = issuePath(board.key(it))) { id = "parent"; +"${board.key(it)} ${it.title}" } }
+            fact("Part of") { a(href = issuePath(it.id)) { id = "parent"; +"${board.key(it)} ${it.title}" } }
         }
         if (issue.status == IssueStatus.IN_PROGRESS && graph.isLeaf(issue)) {
             fact("Worked on by") {

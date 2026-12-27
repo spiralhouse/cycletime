@@ -31,7 +31,7 @@
   // The pressed button goes away with the part it was in; carry on from the same task.
   let movedKey = null;
   document.addEventListener("htmx:beforeRequest", (event) => {
-    if (event.detail.requestConfig.verb === "post") movedKey = event.detail.requestConfig.parameters.issue;
+    if (event.detail.requestConfig.verb === "post") movedKey = event.target.closest(".card")?.dataset.key;
   });
   document.addEventListener("htmx:afterSettle", () => {
     if (!movedKey || document.activeElement !== document.body) return;

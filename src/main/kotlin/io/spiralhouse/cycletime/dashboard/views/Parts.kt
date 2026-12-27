@@ -1,15 +1,16 @@
 package io.spiralhouse.cycletime.dashboard.views
 
-import io.ktor.http.encodeURLPathPart
 import io.ktor.http.formUrlEncode
 import io.ktor.http.parametersOf
 import io.spiralhouse.cycletime.application.services.Board
 import io.spiralhouse.cycletime.application.services.Progress
 import io.spiralhouse.cycletime.domain.entities.Issue
 import io.spiralhouse.cycletime.domain.entities.Project
+import io.spiralhouse.cycletime.domain.valueobjects.IssueId
 import io.spiralhouse.cycletime.domain.valueobjects.IssueStatus
 import io.spiralhouse.cycletime.domain.valueobjects.IssueType
 import io.spiralhouse.cycletime.domain.valueobjects.Priority
+import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -38,11 +39,12 @@ import kotlin.time.Duration.Companion.minutes
 val PAGE_SIZES = listOf(25, 50, 100, 200)
 const val DEFAULT_PAGE_SIZE = 50
 
-fun projectPath(project: Project): String = projectPath(project.key, project.id.value)
+// Links name things by id: two teams may use the same project key. A key works too when typed in.
+fun projectPath(id: ProjectId): String = "/dashboard/projects/${id.value}"
 
-fun projectPath(key: String?, id: String): String = "/dashboard/projects/${(key ?: id).encodeURLPathPart()}"
+fun projectPath(project: Project): String = projectPath(project.id)
 
-fun issuePath(key: String): String = "/dashboard/issues/${key.encodeURLPathPart()}"
+fun issuePath(id: IssueId): String = "/dashboard/issues/${id.value}"
 
 /** An address with those of [parameters] that have a value. */
 fun address(path: String, vararg parameters: Pair<String, Any?>): String {
@@ -136,7 +138,7 @@ fun FlowContent.moveButtons(key: String, issue: Issue, targets: List<IssueStatus
         attributes["hx-post"] = action
         attributes["hx-target"] = "#live"
         attributes["hx-swap"] = "outerHTML"
-        hiddenInput(name = "issue") { value = key }
+        hiddenInput(name = "issue") { value = issue.id.value }
         hiddenInput(name = "from") { value = issue.status.name.lowercase() }
         targets.filter { it != issue.status }.forEach { status ->
             button(type = ButtonType.submit, name = "status", classes = "quiet") {

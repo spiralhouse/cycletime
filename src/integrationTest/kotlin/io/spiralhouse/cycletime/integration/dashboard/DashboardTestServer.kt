@@ -48,6 +48,7 @@ class DashboardServer(val application: Application, val browser: HttpClient, val
     /** Submits a form as one of our own pages would. */
     suspend fun submit(path: String, vararg fields: Pair<String, String>, htmx: Boolean = false): HttpResponse =
         browser.submitForm(path, parametersOf(*fields.map { it.first to listOf(it.second) }.toTypedArray())) {
+            header(HttpHeaders.Host, "localhost")
             header(HttpHeaders.Origin, "http://localhost")
             if (htmx) header("HX-Request", "true")
         }

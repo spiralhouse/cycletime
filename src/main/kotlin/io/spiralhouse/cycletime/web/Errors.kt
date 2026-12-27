@@ -6,6 +6,8 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.spiralhouse.cycletime.application.exceptions.IssueNotFoundException
+import io.spiralhouse.cycletime.domain.exceptions.IssueNotFoundException as DomainIssueNotFoundException
 import io.spiralhouse.cycletime.infrastructure.auth.signedIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.html.a
@@ -29,10 +31,20 @@ private suspend fun RoutingContext.orErrorPage(body: suspend RoutingContext.() -
         body()
     } catch (e: CancellationException) {
         throw e
+    } catch (e: IssueNotFoundException) {
+        // Deleted since the page was shown, or another team's.
+        logger.debug("No such issue", e)
+        call.respondMissing("issue")
+    } catch (e: DomainIssueNotFoundException) {
+        logger.debug("No such issue", e)
+        call.respondMissing("issue")
     } catch (e: Exception) {
         logger.error("Page failed", e)
         val failed = Page("Something went wrong", call.signedInName) {
-            p { +"CycleTime could not finish this. Your data was not changed. Try again; the server log has the details." }
+            p {
+                +"CycleTime could not finish this. Check whether your change was made before you try again. "
+                +"The server log has the details."
+            }
             p { a(href = "/dashboard") { +"Back to your projects" } }
         }
         call.respondPage(failed, HttpStatusCode.InternalServerError)

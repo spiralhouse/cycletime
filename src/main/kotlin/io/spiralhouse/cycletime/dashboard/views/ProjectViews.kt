@@ -53,7 +53,7 @@ fun FlowContent.projectList(projects: Slice<ProjectRow>, paging: Paging, text: S
         projects.items.forEach { (project, progress) ->
             li {
                 p("title") {
-                    a(href = projectPath(project.key, project.id.value)) {
+                    a(href = projectPath(project.id)) {
                         id = "open-${project.id.value}"
                         +project.name
                     }
@@ -99,7 +99,7 @@ fun FlowContent.overview(view: ProjectOverview, now: Instant) {
             ul("rows") {
                 view.top.items.forEach { (issue, progress) ->
                     li {
-                        issueTitle(view.board, issue)
+                        issueTitle(view.board, issue, part = "plan")
                         p("meta") {
                             statusBadge(issue.status)
                             span { +issue.type.label }
@@ -127,7 +127,7 @@ private fun FlowContent.nextTask(view: ProjectOverview) = section {
         val issue = choice.issue
         val parent = view.board.graph.ancestors(issue).firstOrNull()
         div("box next") {
-            issueTitle(view.board, issue)
+            issueTitle(view.board, issue, part = "next")
             p { +"Why: ${view.next.why(view.board)}." }
             p("meta") {
                 statusBadge(issue.status)
@@ -157,7 +157,7 @@ private fun FlowContent.waitingList(board: Board, waiting: List<Waiting>) {
     ul("rows") {
         waiting.take(MAX_WAITING).forEach { item ->
             li {
-                issueTitle(board, item.issue)
+                issueTitle(board, item.issue, part = "waiting")
                 p("meta") {
                     +if (item.blockers.isNotEmpty()) blockedBy(board, item.issue).orEmpty()
                     else item.note.orEmpty().replaceFirstChar { it.uppercase() }
@@ -168,11 +168,12 @@ private fun FlowContent.waitingList(board: Board, waiting: List<Waiting>) {
     if (waiting.size > MAX_WAITING) p("hint") { +"And ${waiting.size - MAX_WAITING} more." }
 }
 
-fun FlowContent.issueTitle(board: Board, issue: Issue) {
+/** @param part names the list when one page shows an issue twice, so that ids stay unique */
+fun FlowContent.issueTitle(board: Board, issue: Issue, part: String = "open") {
     val key = board.key(issue)
     p("title") {
-        a(href = issuePath(key)) {
-            id = "open-$key"
+        a(href = issuePath(issue.id)) {
+            id = "$part-$key"
             +"$key ${issue.title}"
         }
     }

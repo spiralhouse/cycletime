@@ -75,7 +75,7 @@ private suspend fun HttpClient.read(user: String, path: String = API) =
     get(path) { header("X-User", user) }
 
 private suspend fun HttpClient.send(user: String, body: String) =
-    post(API) { header("X-User", user); header(HttpHeaders.Origin, "http://localhost"); setBody(body) }
+    post(API) { header("X-User", user); header(HttpHeaders.Host, "localhost"); header(HttpHeaders.Origin, "http://localhost"); setBody(body) }
 
 class TeamSettingsTest : StringSpec({
 

@@ -402,7 +402,7 @@ class ExposedIssueRepository(
             }
         }
         query.text?.let { text ->
-            val pattern = LikePattern("%") + LikePattern.ofLiteral(text.lowercase()) + "%"
+            val pattern = containing(text.lowercase())
             matching.andWhere {
                 val words = (IssuesTable.title.lowerCase() like pattern) or
                     (IssuesTable.description.lowerCase() like pattern)

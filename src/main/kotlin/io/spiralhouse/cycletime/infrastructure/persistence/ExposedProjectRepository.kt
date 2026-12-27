@@ -327,7 +327,7 @@ class ExposedProjectRepository(
     override suspend fun page(text: String?, offset: Int, limit: Int): Slice<ProjectSummary> = dbQuery {
         val matching = ProjectsTable.selectAll().where { ProjectsTable.deletedAt.isNull() }
         text?.let {
-            val pattern = LikePattern("%") + LikePattern.ofLiteral(it.lowercase()) + "%"
+            val pattern = containing(it.lowercase())
             matching.andWhere {
                 (ProjectsTable.name.lowerCase() like pattern) or
                     (ProjectsTable.key.lowerCase() like pattern) or

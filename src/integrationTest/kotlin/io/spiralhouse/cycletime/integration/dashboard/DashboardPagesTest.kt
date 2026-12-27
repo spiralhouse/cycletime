@@ -83,7 +83,7 @@ class DashboardPagesTest : StringSpec({
                 it.copy(description = "D $attack", labels = listOf("L $attack"), assigneeId = "A $attack")
             }
             asAgent { issues.blockIssue(issue.id, "B $attack") }
-            val key = "ALPHA-${issue.number}"
+            val key = "ALPHA-1"
             val pages = listOf(
                 "/dashboard", "/dashboard?q=${"%3Cscript%3Ealert(1)%3C/script%3E"}",
                 "/dashboard/projects/ALPHA", "/dashboard/projects/ALPHA/board", "/dashboard/projects/ALPHA/issues",
@@ -135,13 +135,14 @@ class DashboardPagesTest : StringSpec({
 
     "a card moves, and the task is then held by the user" {
         dashboardServer {
-            val issue = story(project(), "Paint")
+            val project = project()
+            val issue = story(project, "Paint")
             val moved = submit(
                 "/dashboard/projects/ALPHA/board",
                 "issue" to "ALPHA-1", "from" to "backlog", "status" to "in_progress"
             )
             moved.status shouldBe HttpStatusCode.Found
-            moved.headers[HttpHeaders.Location] shouldBe "/dashboard/projects/ALPHA/board"
+            moved.headers[HttpHeaders.Location] shouldBe "/dashboard/projects/${project.id.value}/board"
             status(issue.id.value) shouldBe IssueStatus.IN_PROGRESS
             browser.get("/dashboard/projects/ALPHA").bodyAsText() shouldContain "You started this here"
         }
@@ -180,11 +181,22 @@ class DashboardPagesTest : StringSpec({
         }
     }
 
+    "moving a task that was deleted meanwhile is a readable 404" {
+        dashboardServer {
+            val issue = story(project(), "Going")
+            asAgent { issues.deleteIssue(issue.id) }
+            val late = submit("/dashboard/issues/${issue.id.value}", "from" to "backlog", "status" to "done")
+            late.status shouldBe HttpStatusCode.NotFound
+            late.bodyAsText() shouldContain "Back to your projects"
+        }
+    }
+
     "another site cannot move a card" {
         dashboardServer {
             val issue = story(project(), "Safe")
             for (origin in listOf(null, "null", "https://evil.example")) {
                 val forged = browser.post("/dashboard/issues/ALPHA-1") {
+                    header(HttpHeaders.Host, "localhost")
                     origin?.let { header(HttpHeaders.Origin, it) }
                     contentType(ContentType.Application.FormUrlEncoded)
                     setBody("from=backlog&status=done")

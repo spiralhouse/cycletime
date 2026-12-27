@@ -37,6 +37,7 @@ import io.spiralhouse.cycletime.domain.valueobjects.IssueType
 import io.spiralhouse.cycletime.domain.valueobjects.Priority
 import io.spiralhouse.cycletime.web.Crumb
 import io.spiralhouse.cycletime.web.Live
+import io.spiralhouse.cycletime.accounts.tenancy.TeamReadOnlyException
 import io.spiralhouse.cycletime.web.Page
 import io.spiralhouse.cycletime.web.Section
 import io.spiralhouse.cycletime.web.getPage
@@ -118,7 +119,7 @@ fun Route.dashboardPages() {
         val ref = call.parameters["issue"].orEmpty()
         val id = call.issueId(ref) ?: return@postPage call.respondMissing("issue")
         val outcome = call.move(id, call.receiveParameters())
-        if (outcome.done && !call.isPartial) return@postPage call.respondRedirect(issuePath(ref))
+        if (outcome.done && !call.isPartial) return@postPage call.respondRedirect(issuePath(id))
         call.respondIssue(id, outcome)
     }
 }
@@ -174,7 +175,7 @@ private suspend fun ApplicationCall.respondIssue(id: IssueId, outcome: Outcome? 
     val project = view.project
     val crumbs = listOf(Crumb("Projects", "/dashboard")) +
         listOfNotNull(project?.let { Crumb(it.name, projectPath(it)) })
-    val live = Live.of(this, issuePath(key)) { issueDetails(view, now) }
+    val live = Live.of(this, issuePath(id)) { issueDetails(view, now) }
     respondWith(live, Frame("$key ${view.issue.title}", crumbs), outcome)
 }
 
@@ -187,6 +188,8 @@ private suspend fun ApplicationCall.move(id: IssueId, form: Parameters): Outcome
         Outcome(true, "Moved to ${to.label.lowercase()}.")
     } catch (e: StatusChangeRefusedException) {
         Outcome(false, e.summary)
+    } catch (e: TeamReadOnlyException) {
+        Outcome(false, e.message.orEmpty())
     }
 }
 
