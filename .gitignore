@@ -234,3 +234,6 @@ providers/*/secrets.*
 
 # Claude Code baseline tracking
 .claude/baseline/
+
+# Python
+__pycache__/

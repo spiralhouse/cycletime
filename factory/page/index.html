@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>CycleTime factory</title>
+<meta name="claude:search" content="A control page for a software factory: send a one-page product brief, choose a budget, and watch agents build a small program from it. Shows a live plan of parts and what depends on what, contracts, test results, cost and finished files to download, plus earlier runs and benchmark progress. Works like a build dashboard with a request form. Dark or light, blue run panel beside the form.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Dark values are the CycleTime design tokens; light values are their daytime counterparts. */
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#0d1117);--surface:light-dark(#f3f5f8,#161b22);--hover:light-dark(#e8ecf1,#21262d);--line:light-dark(#d0d7de,#30363d);
+--ink:light-dark(#14181f,#c9d1d9);--strong:light-dark(#0d1117,#f0f3f6);--muted:light-dark(#57606a,#8b949e);
+--primary:light-dark(#0860ca,#58a6ff);--on:light-dark(#fff,#0d1117);--ok:light-dark(#1a7f37,#3fb950);--warn:light-dark(#8a5a00,#d29922);--bad:light-dark(#c4212b,#f85149);--join:light-dark(#7b3fd1,#a371f7);
+--field:light-dark(#0a55c2,#123a75);--field-ok:light-dark(#176c30,#12502a);--field-bad:light-dark(#b01e28,#7a1c21);--field-idle:light-dark(#e6effb,#13233b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,3.2vw,44px) max(4vw,16px)}.band>*{max-width:1240px;margin-inline:auto}
+.band.alt{background:var(--surface)}
+header.band{padding-bottom:0}
+h1,h2,h3{color:var(--strong);line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,4.4vw,44px);letter-spacing:-.025em}h2{font-size:26px;letter-spacing:-.015em}h3{font-size:18px;line-height:1.3}
+p{margin:0;overflow-wrap:anywhere}.muted{color:var(--muted)}.small{font-size:14px}.bad{color:var(--bad)}.ok{color:var(--ok)}
+header>div{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:end;justify-content:space-between}
+header p{max-width:62ch;margin-top:8px}
+code,pre{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}code{overflow-wrap:anywhere}
+pre{margin:0;padding:12px 14px;background:var(--bg);border:1px solid var(--line);border-radius:6px;overflow:auto;max-height:420px;white-space:pre}
+pre.wrap{white-space:pre-wrap;overflow-wrap:anywhere}
+.alt pre{background:var(--bg)}
+button,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 16px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-weight:600;cursor:pointer}
+button:hover{background:var(--hover)}button.main{background:var(--primary);border-color:var(--primary);color:var(--on)}button.main:hover{filter:brightness(1.1)}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+label,legend{font-weight:600;color:var(--strong)}
+input:not([type=radio]),textarea{display:block;width:100%;margin-top:6px;padding:10px 12px;min-height:44px;border:1px solid light-dark(#8a939e,#59626d);border-radius:6px;background:var(--bg)}
+textarea{resize:vertical;line-height:1.5}
+fieldset{border:0;margin:0;padding:0}legend{padding:0}input[type=radio]{margin:0}
+.row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.stackv{display:grid;gap:16px;align-content:start}
+/* requests */
+#requests{border-bottom:1px solid var(--line);margin-top:24px;background:light-dark(#fff3d6,#2b2210)}
+#requests[data-n="0"]{background:none;border:0;margin-top:0;padding-block:16px 0}
+#reqs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:28px;margin-top:20px}
+#reqs label.choice{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:500}
+#reqs input[type=radio]{width:20px;height:20px;flex:none;accent-color:var(--primary)}
+/* form and watched run */
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,3vw,44px)}
+#briefText{height:290px}
+#budget{width:110px;margin:0}
+.notice{padding:14px 16px;border-radius:6px;background:var(--hover);display:grid;gap:10px}
+#watch{background:var(--field-idle);border-radius:10px;padding:clamp(20px,2.4vw,32px);display:grid;gap:20px;align-content:start;color:var(--ink)}
+#watch.live,#watch.done,#watch.failed{color:#fff;--muted:rgb(255 255 255/.86);--strong:#fff;--primary:#fff}
+#watch.live{background:var(--field)}#watch.done{background:var(--field-ok)}#watch.failed{background:var(--field-bad)}
+#watch h2{overflow-wrap:anywhere}
+.big{font-size:clamp(44px,6vw,68px);font-weight:700;line-height:1;letter-spacing:-.035em;color:var(--strong);font-variant-numeric:tabular-nums}
+.big small{font-size:20px;letter-spacing:0;font-weight:600}
+.meter{height:12px;border-radius:3px;background:rgb(128 128 128/.28);overflow:hidden;position:relative}.meter i{display:block;height:100%;background:currentColor;transition:width .4s}
+#watch .meter{background:rgb(255 255 255/.25)}
+ol.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px 6px;font-size:14px}
+.steps li{padding-top:8px;border-top:4px solid rgb(255 255 255/.3);color:rgb(255 255 255/.86)}.steps li.past{border-color:#fff}.steps li.now{border-color:#fff;font-weight:700;color:#fff}
+dl.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0}dt{font-size:14px;color:var(--muted)}dd{margin:0;font-size:22px;font-weight:700;color:var(--strong);font-variant-numeric:tabular-nums}
+#watch summary{color:inherit}#watch details pre{color:light-dark(#14181f,#c9d1d9)}
+#watch button{color:light-dark(#14181f,#c9d1d9)}
+#watch .notice{background:light-dark(#fff,#0d1117);color:light-dark(#14181f,#c9d1d9)}
+#flow{list-style:none;padding:0;margin:0;display:grid;gap:14px}#flow li{display:grid;grid-template-columns:150px 1fr;gap:12px;padding-top:12px;border-top:1px solid var(--line)}#flow b{color:var(--strong)}
+/* plan */
+.counts{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:15px;margin-top:10px}
+.mark{display:inline-block;width:11px;height:11px;border-radius:50%;border:2px solid var(--muted);flex:none}
+.s-working .mark{border-color:var(--primary);background:var(--primary)}.s-joining .mark{border-color:var(--join);background:var(--join);border-radius:2px}.s-done .mark{border-color:var(--ok);background:var(--ok)}.s-failed .mark{border-color:var(--bad);background:var(--bad);border-radius:0;transform:rotate(45deg)}
+.counts span{display:inline-flex;gap:8px;align-items:center}
+#planScroll{margin-top:20px;overflow-x:auto;padding:4px}
+#graph{position:relative;display:flex;gap:28px;align-items:center;min-width:max-content}
+#graph svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#graph path{fill:none;stroke:light-dark(#aab3bd,#3f4852);stroke-width:1.5}#graph path.hot{stroke:var(--primary);stroke-width:2.5}
+.col{display:grid;gap:8px;width:122px;position:relative;flex:1 0 122px;max-width:230px}
+.col h3{display:none}
+.node{display:grid;grid-template-columns:auto 1fr;gap:1px 7px;align-items:center;text-align:start;padding:7px 8px;min-height:52px;background:var(--bg);font-weight:600;font-size:14px;line-height:1.25;border-color:var(--line)}
+.node:hover{background:var(--hover)}
+.node b{font-weight:600;color:var(--strong);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.node small{grid-column:2;font-size:13px;font-weight:500;color:var(--muted)}
+.node.s-working{background:light-dark(#dcebff,#12294a);border-color:var(--primary)}.node.s-joining{background:light-dark(#efe5ff,#2a1c47);border-color:var(--join)}.node.s-done{background:light-dark(#e2f5e6,#11281a);border-color:light-dark(#8fcb9d,#265c36)}.node.s-failed{background:light-dark(#ffe6e5,#3a1618);border-color:var(--bad)}
+.node[aria-pressed=true]{outline:3px solid var(--primary);outline-offset:1px}
+#part{margin-top:20px;padding:18px 20px;background:var(--bg);border:1px solid var(--line);border-radius:8px;display:grid;gap:12px}
+#part dl{display:grid;grid-template-columns:120px 1fr;gap:6px 14px;margin:0}#part dd{font-size:16px;font-weight:400;color:var(--ink);overflow-wrap:anywhere}#part dt{font-size:15px;line-height:24px}
+/* lists */
+.wide{grid-column:1/-1}#agents{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));column-gap:36px}#agents li{align-content:start}
+#wLog{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:15px}#wLog li{display:grid;grid-template-columns:76px 1fr;gap:10px;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(32px,4vw,52px) clamp(28px,4vw,56px)}
+section>.stackv>p.lead{max-width:66ch}
+ul.plain{list-style:none;margin:0;padding:0}ul.plain>li{padding:11px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.item{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center}.item p{grid-column:2/-1}
+summary{cursor:pointer;min-height:28px;font-weight:600;color:var(--strong);overflow-wrap:anywhere}details>pre,details>p,details>ul{margin-top:10px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.fig{font-size:44px;font-weight:700;line-height:1;letter-spacing:-.03em;color:var(--strong);font-variant-numeric:tabular-nums}.fig small{font-size:18px;letter-spacing:0;font-weight:600;color:var(--muted)}
+.runrow button{padding-inline:12px;white-space:nowrap}.runrow{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(0,1.5fr) minmax(0,1.3fr) 90px 96px;gap:4px 18px;align-items:center}
+#targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:36px;margin-block:20px 28px}
+.scale{position:relative;height:30px;margin:4px 0 46px;background:var(--hover);border-radius:3px}.scale i{position:absolute;inset:0 auto 0 0;background:var(--primary);border-radius:3px}
+.scale span{position:absolute;top:-4px;bottom:-4px;border-left:2px solid var(--strong)}.scale span em{position:absolute;top:100%;left:0;transform:translateX(-50%);font-style:normal;font-size:14px;white-space:nowrap;padding-top:4px;text-align:center;line-height:1.25}
+@media(max-width:899px){.duo,.grid{grid-template-columns:minmax(0,1fr)}
+ .runrow{grid-template-columns:minmax(0,1fr) auto}.runrow>:first-child{grid-column:1}.runrow button{grid-column:2;grid-row:1}}
+@media(max-width:640px){
+ #planScroll{overflow:visible;padding:0}#graph{display:grid;gap:20px;min-width:0}#graph svg{display:none}
+ .col{width:auto;max-width:none;grid-template-columns:repeat(2,minmax(0,1fr))}.col h3{display:block;grid-column:1/-1;font-size:15px}.col.more{margin-top:-12px}.col.more h3{display:none}
+ .steps{grid-template-columns:repeat(3,minmax(0,1fr))!important}#wLog li{grid-template-columns:1fr;gap:0}
+ #flow li{grid-template-columns:1fr;gap:2px}#part dl{grid-template-columns:92px 1fr}dd{font-size:20px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+
+<header class="band"><div><div><h1>CycleTime factory</h1><p>Send a one-page brief. Agents plan it, build it in parts at the same time, test it, and hand back one small working program.</p></div><p id="conn" class="small muted" role="status">Connecting to saved data…</p></div></header>
+
+<section id="requests" class="band" data-n="0" aria-labelledby="reqH"><h2 id="reqH" hidden>Needed from you</h2><p id="reqNone" class="muted">Nothing is needed from you right now.</p><div id="reqs"></div></section>
+
+<main>
+<section class="band"><div class="duo">
+<form id="form" class="stackv" novalidate>
+ <h2>New brief</h2>
+ <div class="row"><span class="muted small">Start from</span><button type="button" id="useOutline">An outline</button><button type="button" id="useExample">An example</button><button type="button" id="undoFill" hidden>Undo</button></div>
+ <div><label for="briefTitle">Name of the program</label><input id="briefTitle" maxlength="100" autocomplete="off"></div>
+ <div><label for="briefText">The brief</label><textarea id="briefText" maxlength="12000" aria-describedby="briefHint" placeholder="Who is it for? What do they type or click, and what comes back? What must be true when it is finished?"></textarea><p id="briefHint" class="small muted" style="margin-top:6px">About one page. Commands with exact inputs and outputs give the best results. Agents work without internet access, so leave out live web services.</p></div>
+ <div class="row"><label for="budget">Budget in US dollars</label><input id="budget" type="number" inputmode="decimal" min="1" max="25" step="1" value="5" aria-describedby="spend"><span class="small muted">1 to 25</span></div>
+ <p id="spend"><b>This spends your Claude usage</b>, up to the budget above. No agent starts once the budget is used up.</p>
+ <div class="row"><button class="main" id="send">Send brief and start</button></div>
+ <p id="how" class="small muted">The brief is saved here, then posted as a comment to Claude, which starts the run. Saving alone starts nothing.</p>
+ <p id="formMsg" role="status" hidden></p>
+ <div id="fTell" class="notice" hidden><p>To start it, paste this into the Claude session that made this page:</p><pre id="fCopyText" class="wrap"></pre><div class="row"><button type="button" id="fCopy">Copy message</button></div></div>
+</form>
+<section id="watch" aria-labelledby="wTitle">
+ <div class="stackv" style="gap:8px"><p id="wState" class="muted">No run yet</p><h2 id="wTitle">What happens after you send a brief</h2></div>
+ <ol id="flow"><li><b>Contracts</b><span>One agent agrees how the parts fit together and draws up the plan.</span></li><li><b>Tests</b><span>A different agent writes the tests from your brief.</span></li><li><b>Building</b><span>Up to 50 agents work at once, each on its own part.</span></li><li><b>Joining</b><span>Finished parts are joined one at a time and tested after each.</span></li><li><b>Done</b><span>You read, run and download the program here.</span></li></ol>
+ <div id="wRun" class="stackv" style="gap:20px" hidden>
+  <div class="stackv" style="gap:10px"><div class="big"><span id="wBig"></span> <small id="wUnit"></small></div><div class="meter"><i id="wBar"></i></div></div>
+  <ol id="wSteps" class="steps"></ol>
+  <dl class="facts"><div><dt>Agents now</dt><dd id="wAgents"></dd></div><div><dt>Spent</dt><dd id="wSpent"></dd></div><div><dt>Time</dt><dd id="wTime"></dd></div></dl>
+  <ul id="wLog"></ul><p id="wStale" class="small" hidden></p>
+ </div>
+ <div id="wWait" class="stackv" hidden><p id="wNote"></p>
+  <div id="wTell" class="notice"><p>If Claude has not replied in this page's comments, post it again or paste this into the Claude session that made this page:</p><pre id="wMsg" class="wrap"></pre><div class="row"><button type="button" id="wPost">Post to Claude</button><button type="button" id="wCopy">Copy message</button></div><p id="wTellMsg" class="small" role="status" hidden></p></div></div>
+ <details id="wBrief" hidden><summary>The brief</summary><pre class="wrap" id="wBriefText"></pre></details>
+</section>
+</div></section>
+
+<section class="band alt" aria-labelledby="planH"><div>
+ <h2 id="planH">Plan</h2>
+ <p id="planEmpty" class="muted" style="margin-top:10px">No plan yet. The parts of the program appear here, left to right, with lines showing which part waits for which.</p>
+ <div id="counts" class="counts"></div>
+ <div id="planScroll" hidden tabindex="0" role="group" aria-label="Parts of the plan and what they wait for"><div id="graph"><svg aria-hidden="true"></svg></div></div>
+ <div id="part" hidden aria-live="polite"></div>
+ <p id="planHint" class="small muted" style="margin-top:14px" hidden>Select a part to see what it waits for, its files and its cost.</p>
+</div></section>
+
+<section class="band"><div class="grid">
+ <section class="stackv wide"><h2>Agents</h2><p id="agEmpty" class="muted">No agents are working.</p><ul id="agents" class="plain"></ul><details id="evBox" hidden><summary>Activity log</summary><ul id="events" class="plain small"></ul></details></section>
+ <section class="stackv"><h2>Contracts</h2><p class="lead">A contract is a short file that says exactly how parts fit together. It is written first, so agents can work at the same time without guessing.</p><p id="coEmpty" class="muted">None written yet.</p><ul id="contracts" class="plain"></ul></section>
+ <section class="stackv"><h2>Tests</h2><p id="teEmpty" class="muted">No test results yet. Tests are written before the parts are built.</p><div id="teFig" class="stackv" style="gap:10px" hidden><div class="fig"><span id="teN"></span> <small id="teU"></small></div><div class="meter ok"><i id="teBar"></i></div></div><ul id="teBad" class="plain"></ul><details id="teGood" hidden><summary id="teGoodS"></summary><ul id="teOk" class="plain small"></ul></details></section>
+ <section class="stackv"><h2>Cost</h2><p id="csEmpty" class="muted">Nothing spent on a run yet.</p><div id="csFig" class="stackv" style="gap:10px" hidden><div class="fig"><span id="csN"></span> <small id="csU"></small></div><div class="meter" style="color:var(--primary)"><i id="csBar"></i></div><p id="csNote" class="small muted"></p></div><details id="csBox" hidden><summary>Cost by part</summary><ul id="csParts" class="plain small"></ul></details></section>
+</div></section>
+
+<section class="band alt" aria-labelledby="fiH"><div class="stackv">
+ <div class="row" style="justify-content:space-between"><h2 id="fiH">Finished program</h2><button type="button" class="main" id="zip" hidden>Download .zip</button></div>
+ <p id="fiMsg" class="muted" role="status">The files appear here when a run finishes.</p>
+ <div id="fiRun" class="stackv" style="gap:8px" hidden><p><b>Run it with</b></p><div class="row"><code id="fiCmd"></code><button type="button" id="cmdCopy">Copy</button></div></div>
+ <ul id="files" class="plain"></ul>
+</div></section>
+
+<section class="band" aria-labelledby="ruH"><div class="stackv"><h2 id="ruH">All runs</h2><p id="ruEmpty" class="muted">No runs yet. Every brief you send is kept here with its result.</p><ul id="runs" class="plain"></ul></div></section>
+
+<section class="band alt" aria-labelledby="prH"><div>
+ <h2 id="prH">Progress towards the two targets</h2><p id="prLine" class="muted" style="margin-top:10px">Neither target has been measured yet.</p>
+ <div id="targets"></div>
+ <h3>Work log</h3><p id="logEmpty" class="muted" style="margin-top:8px">No entries yet.</p><ul id="log" class="plain" style="margin-top:10px"></ul>
+</div></section>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i), arr=x=>Array.isArray(x)?x.filter(v=>v!=null):[], str=x=>x==null?'':typeof x==='object'?JSON.stringify(x):String(x);
+const num=x=>typeof x==='number'&&isFinite(x)?x:null, usd=x=>num(x)==null?'–':'$'+x.toFixed(2), clamp=x=>Math.max(0,Math.min(100,x||0));
+const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+const date=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})};
+const clock=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})};
+const ms=t=>{const n=Date.parse(t);return isNaN(n)?0:n};
+const span=m=>{m=Math.max(0,Math.round(m/6e4));return m<60?m+' min':Math.floor(m/60)+' h '+m%60+' min'};
+// All data reaches the page through these three: text nodes only, never markup.
+const put=(e,s)=>{s=str(s);if(e.textContent!==s)e.textContent=s};
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids);return e};
+const show=(e,on)=>{if(e.hidden===!!on)e.hidden=!on};
+const width=(e,p)=>{const w=clamp(p)+'%';if(e.style.width!==w)e.style.width=w};
+const list=(box,items,key,make,patch)=>{
+  const old=box._m||new Map,now=new Map;let at=null;
+  items.forEach((it,i)=>{let k=str(key(it,i));while(now.has(k))k+='~';let n=old.get(k);if(!n)n=make(it,i);patch(n,it,i);now.set(k,n);
+    const want=at?at.nextSibling:box.firstChild;if(n!==want)box.insertBefore(n,want);at=n});
+  for(const[k,n]of old)if(!now.has(k))n.remove();box._m=now};
+const fold=(name)=>{const s=el('summary'),b=el('pre'),d=el('details','',s,b);d.s=s;d.b=b;return d};
+const copy=async(btn,text,box)=>{const was=btn.dataset.t||(btn.dataset.t=btn.textContent);try{await navigator.clipboard.writeText(text);btn.textContent='Copied'}catch{if(box){const r=document.createRange();r.selectNodeContents(box);const s=getSelection();s.removeAllRanges();s.addRange(r)}btn.textContent=box?'Selected, copy it now':'Copy was blocked'}setTimeout(()=>btn.textContent=was,2500)};
+
+const PHASES=[['contracts','Contracts'],['tests','Tests'],['building','Building'],['joining','Joining'],['repair','Repair'],['done','Done']];
+const DOING={contracts:'Writing contracts',tests:'Writing tests',building:'Building parts',joining:'Joining parts',repair:'Repairing',done:'Finished',failed:'Failed'};
+const STATES={waiting:'Waiting',working:'Working',joining:'Joining',done:'Done',failed:'Failed',stopped:'Stopped'};
+let ended=false; // a run that is over has no agent at work, whatever its last update said
+const stateOf=p=>{const s=STATES[p.agentState]?p.agentState:/done/i.test(p.status)?'done':/progress|review/i.test(p.status)?'working':'waiting';return ended&&/working|joining/.test(s)?'stopped':s};
+const OUTLINE=`Who it is for
+(One sentence: the person and the job they need done.)
+
+What it does
+- 
+- 
+
+How it is used
+(The exact commands or screens, with one real input and the output it should give.)
+
+What it keeps
+(Files or data it saves, and where.)
+
+When something is wrong
+(Bad input, a missing file, nothing to show: what should the person see?)
+
+Not included
+- `;
+const EXAMPLE=`Who it is for
+A four-person support team that shares one on-call phone and plans the rota in a spreadsheet.
+
+What it does
+A command-line program, written in Python with no extra packages, that builds a fair weekly on-call rota and handles swaps.
+
+How it is used
+rota add Maya
+  Added Maya. 1 person in the rota.
+rota away Maya 2027-02-01 2027-02-07
+  Maya is away 1 Feb to 7 Feb.
+rota plan --from 2027-01-04 --weeks 8
+  Prints one line per week: the Monday, then the person on call.
+rota swap 2027-01-11 2027-01-18
+  Swaps the people on call in those two weeks.
+rota export --out rota.csv
+  Writes week_start,person rows.
+
+Rules
+- Weeks start on Monday. Nobody is on call while away.
+- Nobody does two weeks in a row unless no one else is free.
+- Over a plan, counts per person differ by at most one when nobody is away.
+- The same input always gives the same rota.
+
+What it keeps
+One file, rota.json, in the current folder.
+
+When something is wrong
+Unknown names, bad dates and a swap that puts someone on call while away print a one-line reason and exit with code 2. rota.json is left unchanged.
+
+Not included
+Calendars, email, a web page.`;
+
+let db=null,comments=null,downloads=null,mayWrite=true,sel=null,pick=null,busy=false,undo=null;
+let runs=[],briefs=[],files=null,filesFor=null,stopFiles=null,reqItems=[],answers={},progress=null;
+const got={},draft={answers:{}};
+
+/* ---------- drafts survive a reload ---------- */
+const keep=()=>({title:$('briefTitle').value,text:$('briefText').value,budget:$('budget').value,answers:draft.answers,sel});
+const save=()=>{try{localStorage.setItem('factory-draft',JSON.stringify(keep()))}catch{}};
+addEventListener('input',save);
+
+/* ---------- telling Claude ---------- */
+const SECRET=/sk-[a-z0-9]+-[\w-]{10,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|xox[a-z]-[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY/;
+const oneLine=s=>str(s).replace(/[\u0000-\u001f\u007f]+/g,' ').trim().slice(0,100);
+const briefMsg=b=>`Start the CycleTime factory on brief ${b.id} ("${oneLine(b.title)}"). Spend at most $${b.budgetUsd}. The brief is saved in this page's database at briefs/${b.id}.`;
+const answerMsg=r=>`I answered your request "${oneLine(r.title)}" on the factory page. The answer is saved in this page's database at answers/${r.id}.`;
+// Must run from a click. Resolves {ok} or {ok:false, why}. The comment is what wakes the session.
+const tellClaude=async(at,text)=>{
+  if(!comments)return{ok:false,why:'This view cannot post comments to Claude.'};
+  try{
+    const can=await comments.canSendToClaude();
+    if(can!=='available')return{ok:false,why:can==='writers_only'?'Only an editor of this page can post to Claude.':can==='no_session'?'No Claude session is listening to this page right now.':'Posting to Claude is not offered in this view.'};
+    await comments.sendToClaude({anchor:await comments.anchorFor(at),text});return{ok:true};
+  }catch(e){const c=e&&e.code;
+    return{ok:false,why:c==='consent_required'?'You did not allow this page to comment, so Claude was not told.':c==='claude_unavailable'?'Claude could not be reached, and nothing was posted.':c==='rate_limited'?'Too many comments in a short time, so this one was not posted.':c==='thread_limit'?'This page has no room for more comments, so nothing was posted.':c==='forbidden'?'You cannot post comments from this page.':'It is unclear whether the comment was posted. Check the page\'s comments before sending again.'}}
+};
+const dbWhy=e=>e&&e.code==='quota_exceeded'?'The page\'s storage is full.':e&&e.code==='invalid_argument'?'You may not have permission to save here.':'The saved data could not be reached.';
+
+/* ---------- the form ---------- */
+const formMsg=(t,bad)=>{put($('formMsg'),t);$('formMsg').className=bad?'bad':'';show($('formMsg'),!!t)};
+const fill=(title,text)=>{const t=$('briefText'),n=$('briefTitle');undo=t.value||n.value?[n.value,t.value]:null;show($('undoFill'),!!undo);if(title!=null)n.value=title;t.value=text;t.scrollTop=0;save();formMsg('')};
+$('useOutline').onclick=()=>fill(null,OUTLINE);
+$('useExample').onclick=()=>fill('On-call rota',EXAMPLE);
+$('undoFill').onclick=()=>{[$('briefTitle').value,$('briefText').value]=undo;undo=null;show($('undoFill'),false);save()};
+const gate=()=>{$('send').disabled=busy||!db||!mayWrite};
+$('form').onsubmit=async ev=>{
+  ev.preventDefault();if(busy)return;
+  const title=$('briefTitle').value.trim(),text=$('briefText').value.trim(),budgetUsd=Number($('budget').value);
+  const stop=(id,m)=>{formMsg(m,true);$(id).focus()};
+  if(!title)return stop('briefTitle','Give the program a name.');
+  if(text.length<40||text===OUTLINE.trim())return stop('briefText','Write the brief first. A few sentences is the minimum.');
+  if(SECRET.test(title+text))return stop('briefText','This looks like it contains a key or password. Take it out before sending.');
+  if(!(budgetUsd>=1&&budgetUsd<=25))return stop('budget','Choose a budget from $1 to $25.');
+  if(!db)return formMsg('Saved data is not connected, so the brief cannot be sent yet.',true);
+  busy=true;gate();show($('fTell'),false);formMsg('Saving the brief…');
+  const ref=db.collection('briefs').doc(),b={title,text,budgetUsd,createdAt:new Date().toISOString(),status:'sent'};
+  try{await ref.set(b)}catch(e){busy=false;gate();return formMsg('The brief was not saved, and nothing started. '+dbWhy(e)+' Your text is still here.',true)}
+  sel=ref.id;pick=null;$('briefTitle').value=$('briefText').value='';undo=null;show($('undoFill'),false);save();
+  formMsg('Saved. Asking Claude to start…');
+  const r=await tellClaude($('form'),briefMsg({...b,id:ref.id}));
+  busy=false;gate();
+  formMsg(r.ok?'Sent to Claude. The run appears here once Claude starts it.':'Saved, but not started. '+r.why,!r.ok);
+  told[ref.id]=r.ok;put($('fCopyText'),briefMsg({...b,id:ref.id}));show($('fTell'),!r.ok);draw();
+};
+const told={};
+$('fCopy').onclick=e=>copy(e.target,$('fCopyText').textContent,$('fCopyText'));
+$('wPost').onclick=async e=>{const c=current();if(!c?.brief)return;e.target.disabled=true;const r=await tellClaude($('watch'),briefMsg(c.brief));e.target.disabled=false;told[c.brief.id]=r.ok;put($('wTellMsg'),r.ok?'Posted to Claude.':r.why);show($('wTellMsg'),true)};
+$('wCopy').onclick=e=>copy(e.target,$('wMsg').textContent,$('wMsg'));
+$('cmdCopy').onclick=e=>copy(e.target,$('fiCmd').textContent,$('fiCmd'));
+
+/* ---------- requests ---------- */
+const drawRequests=()=>{
+  const open=reqItems.filter(r=>r.id!=null&&r.state!=='answered');
+  $('requests').dataset.n=open.length;show($('reqH'),open.length);show($('reqNone'),!open.length&&got.requests);
+  list($('reqs'),open,r=>r.id+'|'+JSON.stringify(arr(r.choices)),r=>{
+    const id='req-'+str(r.id).replace(/[^\w-]/g,'_'),f=el('form','stackv');f.style.gap='12px';
+    f.h=el('h3');f.why=el('p');f.need=el('p');f.msg=el('div','notice');f.msg.hidden=true;f.saved=el('p','small');
+    const cs=arr(r.choices),keepA=v=>{draft.answers[r.id]=v;save()};let box;
+    if(cs.length){box=el('fieldset');box.append(el('legend','','Your answer'));cs.forEach((c,i)=>{const o=el('input');o.type='radio';o.name=id;o.id=id+'-'+i;o.value=str(c);o.checked=draft.answers[r.id]===o.value;o.onchange=()=>keepA(o.value);const l=el('label','choice',o,str(c));l.htmlFor=o.id;box.append(l)})}
+    else{const t=el('textarea');t.id=id;t.rows=3;t.maxLength=4000;t.value=draft.answers[r.id]||'';t.oninput=()=>keepA(t.value);const l=el('label','','Your answer');l.htmlFor=id;box=el('div','',l,t)}
+    const b=el('button','main','Send answer');f.btn=b;
+    f.append(f.h,f.why,f.need,box,el('p','small muted','Do not enter passwords or keys here.'),el('div','row',b),f.saved,f.msg);
+    f.onsubmit=async ev=>{ev.preventDefault();const text=str(draft.answers[r.id]).trim();
+      const say=(t,copyText)=>{f.msg.replaceChildren(el('p','',t));if(copyText){const p=el('pre','wrap',copyText),c=el('button','','Copy message');c.type='button';c.onclick=()=>copy(c,copyText,p);f.msg.append(p,el('div','row',c))}f.msg.hidden=false};
+      if(!text)return say(cs.length?'Choose an answer first.':'Write an answer first.');
+      if(SECRET.test(text))return say('This looks like a key or password. It was not saved.');
+      if(!db)return say('Saved data is not connected yet.');
+      b.disabled=true;
+      try{await db.doc('answers/'+r.id).set({text,at:new Date().toISOString()})}catch(e){b.disabled=false;return say('Not saved. '+dbWhy(e))}
+      const t=await tellClaude(f,answerMsg(r));b.disabled=false;
+      t.ok?say('Saved and sent to Claude.'):say('Saved, but Claude was not told. '+t.why+' Paste this into the Claude session that made this page:',answerMsg(r))};
+    return f},
+  (f,r)=>{put(f.h,r.title||'Request');put(f.why,r.why);show(f.why,r.why);put(f.need,r.need);show(f.need,r.need);const a=answers[r.id];put(f.saved,a?'Your last answer: '+str(a.text):'');show(f.saved,a);f.btn.disabled=!mayWrite&&!!db});
+};
+
+/* ---------- which run is shown ---------- */
+const active=r=>r&&r.phase!=='done'&&r.phase!=='failed';
+const entries=()=>{
+  const by=new Map(runs.map(r=>[r.id,r])),used=new Set,out=[];
+  for(const b of briefs){const r=b.runId&&by.get(str(b.runId));if(r)used.add(r.id);out.push({key:b.id,brief:b,run:r||null,at:ms(r?.startedAt)||ms(b.createdAt)})}
+  for(const r of runs)if(!used.has(r.id))out.push({key:r.id,run:r,brief:null,at:ms(r.startedAt)});
+  return out.sort((a,b)=>b.at-a.at)};
+const current=()=>{const e=entries();return e.find(x=>x.key===sel||x.run?.id===sel)||e.find(x=>active(x.run))||e[0]||null};
+const verdict=({run,brief})=>{
+  if(run){if(run.phase==='failed')return['Failed','bad'];if(run.phase!=='done')return[DOING[run.phase]||'Running',''];
+    return run.result?.solved===true?['Finished, all tests pass','ok']:['Finished, not all tests pass','bad']}
+  const s=brief?.status;return s==='declined'?['Declined','bad']:s==='failed'?['Failed to start','bad']:s==='running'?['Starting','']:s==='done'?['Finished','']:['Waiting for Claude','']};
+
+const drawWatch=c=>{
+  const r=c?.run,b=c?.brief,w=$('watch');
+  show($('flow'),!c);show($('wRun'),r);show($('wWait'),c&&!r);
+  const text=r?.brief||b?.text;put($('wBriefText'),text);show($('wBrief'),c&&text);
+  const cls=!r?(c&&/declined|failed/.test(b?.status)?'failed':''):r.phase==='failed'?'failed':r.phase==='done'?(r.result?.solved===true?'done':'failed'):'live';
+  if(w.className!==cls)w.className=cls;
+  put($('wState'),c?verdict(c)[0]:'No run yet');
+  put($('wTitle'),c?r?.title||b?.title||'Untitled':'What happens after you send a brief');
+  if(c&&!r){
+    const s=b.status,waiting=!s||s==='sent';
+    put($('wNote'),s==='declined'?'This brief was declined.'+(b.note?' '+str(b.note):''):s==='failed'?'The run did not start.'+(b.note?' '+str(b.note):''):waiting?(told[b.id]?'Your brief is with Claude. The plan appears here when the run starts.':'Your brief is saved. Nothing is running yet.'):str(b.note)||'Claude has picked this up. The first update appears here shortly.');
+    show($('wTell'),waiting);put($('wMsg'),briefMsg(b));if($('wTell')._k!==b.id){$('wTell')._k=b.id;show($('wTellMsg'),false)}
+  }
+  if(!r)return;
+  const ps=arr(r.parts),done=ps.filter(p=>stateOf(p)==='done').length,t=r.tests||{},end=!active(r);
+  if(end&&num(t.total)){put($('wBig'),(t.passed||0)+' of '+t.total);put($('wUnit'),'tests pass');width($('wBar'),100*(t.passed||0)/t.total)}
+  else if(ps.length){put($('wBig'),done+' of '+ps.length);put($('wUnit'),'parts done');width($('wBar'),100*done/ps.length)}
+  else{put($('wBig'),DOING[r.phase]||'Running');put($('wUnit'),'');width($('wBar'),0)}
+  const at=PHASES.findIndex(p=>p[0]===r.phase);show($('wSteps'),at>=0);
+  list($('wSteps'),PHASES,p=>p[0],()=>el('li'),(n,p,i)=>{put(n,p[1]);const k=i<at||r.phase==='done'?'past':i===at?'now':'';if(n.className!==k)n.className=k;i===at?n.setAttribute('aria-current','step'):n.removeAttribute('aria-current')});
+  const on=ps.filter(p=>/working|joining/.test(stateOf(p))).length;
+  put($('wAgents'),end?'0':on);put($('wSpent'),usd(r.spentUsd));
+  const from=ms(r.startedAt),to=end?ms(r.finishedAt)||ms(r.updatedAt):Date.now();put($('wTime'),from?span(to-from):'–');
+  list($('wLog'),arr(r.events).slice(-5).reverse(),e=>str(e.t)+str(e.text),()=>{const n=el('li');n.a=el('span','muted num');n.b=el('span');n.append(n.a,n.b);return n},(n,e)=>{put(n.a,clock(e.t));put(n.b,e.text)});
+  const quiet=Date.now()-ms(r.updatedAt);show($('wStale'),!end&&ms(r.updatedAt)&&quiet>6e5);put($('wStale'),'No update for '+span(quiet)+'. The run may have stopped. Ask Claude to check it.');
+};
+
+/* ---------- plan ---------- */
+let edges=[];
+const layers=ps=>{
+  const by=new Map(ps.map(p=>[str(p.id),p])),depth=new Map,anc=new Map;
+  const go=(p,trail)=>{const id=str(p.id);if(depth.has(id))return depth.get(id);if(trail.has(id))return 0;trail.add(id);let d=0;const a=new Set;
+    for(const x of arr(p.deps)){const q=by.get(str(x));if(!q||q===p)continue;d=Math.max(d,go(q,trail)+1);a.add(str(x));for(const y of anc.get(str(x))||[])a.add(y)}
+    trail.delete(id);depth.set(id,d);anc.set(id,a);return d};
+  ps.forEach(p=>go(p,new Set));
+  edges=[];for(const p of ps){const ds=arr(p.deps).map(str).filter(x=>by.has(x));for(const a of ds)if(!ds.some(o=>o!==a&&anc.get(o)?.has(a)))edges.push([a,str(p.id)])}
+  const cols=[];ps.forEach(p=>(cols[depth.get(str(p.id))]??=[]).push(p));
+  const out=[];cols.filter(Boolean).forEach((c,i)=>{const n=Math.ceil(c.length/10),size=Math.ceil(c.length/n);for(let j=0;j<n;j++)out.push({step:i,more:j>0,parts:c.slice(j*size,j*size+size)})});return out};
+const nodes=new Map;
+const wires=()=>{
+  const g=$('graph'),svg=g.querySelector('svg');if(!g.offsetParent||getComputedStyle(svg).display==='none')return;
+  const o=g.getBoundingClientRect(),box=n=>{const b=n.getBoundingClientRect();return[b.left-o.left,b.right-o.left,(b.top+b.bottom)/2-o.top]};
+  svg._m||(svg._m=new Map);const seen=edges.filter(([a,b])=>nodes.has(a)&&nodes.has(b));
+  list(svg,seen.sort((x,y)=>x.includes(pick)-y.includes(pick)),e=>e.join('\u0001'),()=>document.createElementNS('http://www.w3.org/2000/svg','path'),(p,[a,b])=>{
+    const A=box(nodes.get(a)),B=box(nodes.get(b)),k=Math.max(20,Math.min(60,(B[0]-A[1])/2));p.setAttribute('d',`M${A[1]} ${A[2]}C${A[1]+k} ${A[2]} ${B[0]-k} ${B[2]} ${B[0]} ${B[2]}`);p.setAttribute('class',a===pick||b===pick?'hot':'')})};
+const drawPlan=r=>{
+  const ps=arr(r?.parts).filter(p=>p.id!=null);
+  show($('planEmpty'),!ps.length);show($('planScroll'),ps.length);show($('counts'),ps.length);
+  const tally={};ps.forEach(p=>{const s=stateOf(p);tally[s]=(tally[s]||0)+1});
+  list($('counts'),Object.keys(STATES).filter(s=>tally[s]),s=>s,s=>{const n=el('span','s-'+s,el('i','mark'),'');n.t=n.lastChild;return n},(n,s)=>{const t=tally[s]+' '+STATES[s].toLowerCase();if(n.t.data!==t)n.t.data=t});
+  if(!ps.some(p=>str(p.id)===pick))pick=null;
+  nodes.clear();const g=$('graph');g.box||(g.box=el('div'),g.box.style.display='contents',g.append(g.box));
+  list(g.box,layers(ps),c=>str(c.parts[0].id),()=>{const h=el('h3'),b=el('div');b.style.display='contents';const n=el('div','col',h,b);n.h=h;n.b=b;return n},(n,c)=>{
+    n.className='col'+(c.more?' more':'');put(n.h,c.step?'Then':'First');
+    list(n.b,c.parts,p=>p.id,p=>{const b=el('button','node');b.type='button';b.t=el('b');b.k=el('small');b.append(el('i','mark'),b.t,b.k);b.onclick=()=>{pick=pick===str(p.id)?null:str(p.id);draw()};return b},(b,p)=>{
+      const s=stateOf(p),k='node s-'+s;if(b.className!==k)b.className=k;put(b.t,p.title||p.id);b.title=str(p.title||p.id);const wait=arr(p.deps).filter(d=>{const q=ps.find(x=>str(x.id)===str(d));return q&&stateOf(q)!=='done'}).length;
+      put(b.k,s==='waiting'&&ended?'Not started':s==='waiting'&&wait?'Waiting for '+wait:STATES[s]+(p.attempts>1?', try '+p.attempts:''));b.setAttribute('aria-pressed',str(p.id)===pick);nodes.set(str(p.id),b)})});
+  const p=ps.find(x=>str(x.id)===pick);show($('part'),p);show($('planHint'),ps.length&&!p);
+  if(p){const name=id=>{const q=ps.find(x=>str(x.id)===str(id));return q?str(q.title||q.id):str(id)};
+    const rows=[['State',STATES[stateOf(p)]],['Waits for',arr(p.deps).map(name).join(', ')||'Nothing'],['Needed by',ps.filter(q=>arr(q.deps).map(str).includes(pick)).map(q=>str(q.title||q.id)).join(', ')||'No other part'],['Files',arr(p.owns).map(str).join(', ')||'–'],['Tries',p.attempts??'–'],['Cost',usd(p.costUsd)],['Note',p.note]].filter(x=>x[1]!=null&&x[1]!=='');
+    const box=$('part');if(!box.h){box.h=el('h3');box.l=el('dl');box.append(box.h,box.l)}put(box.h,p.title||p.id);
+    list(box.l,rows.flatMap(([k,v])=>[['dt',k,k],['dd',k,v]]),x=>x[0]+x[1],x=>el(x[0]),(n,x)=>put(n,x[2]))}
+  requestAnimationFrame(()=>{wires();const b=$('planScroll');put($('planHint'),(b.scrollWidth>b.clientWidth+4?'Scroll sideways to see the whole plan. ':'')+'Select a part to see what it waits for, its files and its cost.')})};
+const ro=new ResizeObserver(wires);ro.observe($('graph'));
+
+/* ---------- the rest of the run ---------- */
+const drawRun=r=>{
+  const ps=arr(r?.parts),busyParts=active(r)?ps.filter(p=>/working|joining/.test(stateOf(p))):[],failed=ps.filter(p=>stateOf(p)==='failed'),ag=[...busyParts,...failed];
+  put($('agEmpty'),busyParts.length?plural(busyParts.length,'agent')+' at work'+(num(r.agentsPeak)?'. Most at once: '+r.agentsPeak:'')+(num(r.agentsMax)?', limit '+r.agentsMax:'')+'.':(r&&!active(r)?'All agents have stopped.':active(r)&&r.phase!=='building'?'No agent is on a part right now. The run is at: '+(DOING[r.phase]||'running').toLowerCase()+'.':'No agents are working.')+(num(r?.agentsPeak)?' Most at once: '+r.agentsPeak+'.':''));
+  list($('agents'),ag,p=>p.id,()=>{const n=el('li','item',el('i','mark'));n.t=el('b');n.s=el('span','small muted num');n.p=el('p','small muted');n.append(n.t,n.s,n.p);return n},(n,p)=>{const s=stateOf(p);n.className='item s-'+s;put(n.t,p.title||p.id);put(n.s,STATES[s]+(p.attempts>1?', try '+p.attempts:''));put(n.p,p.note);show(n.p,p.note)});
+  const ev=arr(r?.events).slice(-40).reverse();show($('evBox'),ev.length);
+  list($('events'),ev,e=>str(e.t)+str(e.text),()=>{const n=el('li');n.a=el('span','muted num');n.b=el('span');n.append(n.a,' ',n.b);return n},(n,e)=>{put(n.a,clock(e.t));put(n.b,e.text)});
+
+  const t=r?.tests||{},cs=arr(t.cases),pass=c=>/^pass/i.test(c.status),wait=c=>/pend|wait|not.?run|^$/i.test(str(c.status)),bad=cs.filter(c=>!pass(c)&&!wait(c)),good=cs.filter(pass),rest=cs.filter(wait);
+  show($('teEmpty'),!num(t.total));show($('teFig'),num(t.total));put($('teN'),num(t.passed)??0);put($('teU'),'of '+t.total+' pass');width($('teBar'),100*(t.passed||0)/(t.total||1));
+  list($('teBad'),bad,c=>c.name,()=>{const n=el('li');n.b=el('b');n.d=el('pre','wrap');n.d.style.marginTop='8px';n.d.style.maxHeight='180px';n.append(el('span','bad','Failed: '),n.b,n.d);return n},(n,c)=>{put(n.b,c.name);put(n.d,c.detail);show(n.d,c.detail)});
+  show($('teGood'),good.length+rest.length);put($('teGoodS'),[good.length&&good.length+' passing',rest.length&&rest.length+' not run yet'].filter(Boolean).join(', '));
+  list($('teOk'),[...good,...rest],c=>c.name,()=>el('li'),(n,c)=>put(n,str(c.name)+(pass(c)?'':' (not run yet)')));
+
+  const con=arr(r?.contracts);show($('coEmpty'),!con.length);
+  list($('contracts'),con,c=>c.path,()=>{const d=fold(),n=el('li','',d);n.d=d;return n},(n,c)=>{put(n.d.s,c.path);put(n.d.b,c.text)});
+
+  const sp=num(r?.spentUsd),bu=num(r?.budgetUsd);show($('csEmpty'),sp==null);show($('csFig'),sp!=null);put($('csN'),usd(sp));put($('csU'),bu!=null?'of '+usd(bu):'');width($('csBar'),bu?100*sp/bu:0);
+  const inParts=ps.reduce((s,p)=>s+(num(p.costUsd)||0),0);put($('csNote'),inParts&&sp>=inParts?usd(inParts)+' on building parts, '+usd(sp-inParts)+' on contracts, tests, joining and repair.':'');
+  const cp=ps.filter(p=>num(p.costUsd)).sort((a,b)=>b.costUsd-a.costUsd);show($('csBox'),cp.length);
+  list($('csParts'),cp,p=>p.id,()=>{const n=el('li','row');n.style.justifyContent='space-between';n.style.flexWrap='nowrap';n.a=el('span');n.b=el('b','num');n.append(n.a,n.b);return n},(n,p)=>{put(n.a,p.title||p.id);put(n.b,usd(p.costUsd))})};
+
+/* ---------- files ---------- */
+const bytes=s=>new TextEncoder().encode(s), size=n=>num(n)==null?'':n<1024?n+' B':(n/1024).toFixed(n<10240?1:0)+' KB';
+let fileErr='';
+const watchFiles=id=>{if(id===filesFor||!db)return;stopFiles&&stopFiles();filesFor=id;files=null;fileErr='';stopFiles=null;put($('fiMsg'),'');
+  if(id)try{stopFiles=db.doc('files/'+id).onSnapshot(s=>{files=s.exists?arr(s.data().files).filter(f=>f.path!=null):[];draw()},()=>{fileErr='The files could not be loaded.';draw()})}catch{fileErr='The files could not be loaded.'}};
+const missing=r=>{const have=new Map(arr(files).map(f=>[str(f.path),f]));return arr(r?.result?.files).filter(f=>{const h=have.get(str(f.path));return!h||(num(f.bytes)!=null&&bytes(str(h.text)).length!==f.bytes)})};
+const drawFiles=r=>{
+  const want=arr(r?.result?.files),have=arr(files),miss=files&&have.length?missing(r):[],cmd=r?.result?.runCommand;
+  const all=[...have,...want.filter(w=>!have.some(h=>str(h.path)===str(w.path)))];
+  put($('fiMsg'),fileErr?fileErr:!r?'The files appear here when a run finishes.':active(r)&&!have.length?'The files appear here when this run finishes.':!files&&filesFor?'Loading files…':!have.length?(r.phase==='failed'?'This run failed before a program was finished.':'The files for this run have not been saved here yet.'):
+    plural(have.length,'file')+(r.phase==='done'?r.result?.solved===true?'. All tests passed on the joined program.':'. Some tests still fail, so check it before relying on it.':'. This program is not finished.')+(miss.length?' '+plural(miss.length,'file')+' could not be stored whole on this page, so the .zip is incomplete. Ask Claude for the full copy.':''));
+  show($('fiRun'),cmd);put($('fiCmd'),cmd);show($('zip'),downloads&&have.length);
+  list($('files'),all,f=>f.path,()=>{const d=fold(),n=el('li','',d);n.d=d;return n},(n,f)=>{const has=f.text!=null;put(n.d.s,str(f.path)+'  '+size(has?bytes(str(f.text)).length:f.bytes));put(n.d.b,has?f.text:'Not stored on this page.')})};
+const CRC=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^n>>>1:n>>>1;return n>>>0});
+const crc=b=>{let c=-1;for(const x of b)c=CRC[(c^x)&255]^c>>>8;return(c^-1)>>>0};
+const zipOf=(folder,items)=>{ // stored (uncompressed) zip, UTF-8 names, paths kept inside the folder
+  const body=[],dir=[];let at=0;const d=new Date,time=d.getHours()<<11|d.getMinutes()<<5|d.getSeconds()>>1,day=(d.getFullYear()-1980)<<9|(d.getMonth()+1)<<5|d.getDate();
+  const head=(sig,n,f)=>{const v=new DataView(new ArrayBuffer(n));v.setUint32(0,sig,true);f(v);return new Uint8Array(v.buffer)};
+  for(const it of items){const clean=str(it.path).replace(/\\/g,'/').split('/').filter(s=>s&&s!=='.'&&s!=='..').join('/');if(!clean)continue;
+    const name=bytes(folder+'/'+clean),data=bytes(str(it.text)),c=crc(data),common=(v,o)=>{v.setUint16(o,20,true);v.setUint16(o+2,0x800,true);v.setUint16(o+6,time,true);v.setUint16(o+8,day,true);v.setUint32(o+10,c,true);v.setUint32(o+14,data.length,true);v.setUint32(o+18,data.length,true);v.setUint16(o+22,name.length,true)};
+    body.push(head(0x04034b50,30,v=>common(v,4)),name,data);
+    const x=/^#!/.test(str(it.text))?0o755:0o644,off=at;dir.push(head(0x02014b50,46,v=>{v.setUint16(4,0x314,true);common(v,6);v.setUint32(38,((0o100000|x)<<16)>>>0,true);v.setUint32(42,off,true)}),name);at+=30+name.length+data.length}
+  const len=dir.reduce((s,b)=>s+b.length,0),n=dir.length/2;
+  return new Blob([...body,...dir,head(0x06054b50,22,v=>{v.setUint16(8,n,true);v.setUint16(10,n,true);v.setUint32(12,len,true);v.setUint32(16,at,true)})])};
+$('zip').onclick=async()=>{const r=current()?.run;if(!r||!files?.length)return;const slug=str(r.title).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,50)||'program';
+  try{await downloads.save({filename:slug+'.zip',data:zipOf(slug,files)})}catch(e){const c=e&&e.code;if(c==='declined')return;put($('fiMsg'),c==='rate_limited'?'A download is already waiting for your answer.':'The .zip could not be saved from this view. Open the page in a browser on claude.ai, or open each file below to copy it.')}};
+
+/* ---------- all runs, progress ---------- */
+const drawRuns=()=>{const e=entries(),c=current();show($('ruEmpty'),!e.length&&got.runs&&got.briefs);
+  list($('runs'),e,x=>x.key,()=>{const n=el('li','runrow');n.t=el('div');n.a=el('b');n.w=el('p','small muted');n.t.append(n.a,n.w);n.v=el('span');n.x=el('span','small num');n.c=el('span','num');n.b=el('button','','View');n.b.type='button';n.append(n.t,n.v,n.x,n.c,n.b);return n},(n,x)=>{
+    const r=x.run,v=verdict(x),t=r?.tests;put(n.a,r?.title||x.brief?.title||'Untitled');put(n.w,date(x.at));put(n.v,v[0]);if(n.v.className!==v[1])n.v.className=v[1];
+    put(n.x,[arr(r?.parts).length&&plural(r.parts.length,'part'),num(t?.total)&&(t.passed||0)+' of '+t.total+' tests'].filter(Boolean).join(', '));put(n.c,r?usd(r.spentUsd):'');
+    const on=c&&c.key===x.key;put(n.b,on?'Shown':'View');n.b.disabled=!!on;n.b.setAttribute('aria-label',(on?'Shown: ':'View ')+n.a.textContent);
+    n.b.onclick=()=>{sel=x.key;pick=null;save();draw();$('watch').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}})};
+const TARGETS=[{name:'Held-out ProgramBench programs fully solved',target:60,baseline:19,now:null,note:''},{name:'Agent team against one agent on CooperBench, at the same spend',target:'The team solves more',baseline:null,now:null,note:''}];
+const pc=x=>typeof x==='number'?+x.toFixed(1)+'%':str(x);
+const drawProgress=()=>{
+  const ts=arr(progress?.targets).length?arr(progress.targets):TARGETS;
+  put($('prLine'),progress?.headline||(ts.every(t=>t.now==null)?'Neither target has been measured yet.':''));
+  list($('targets'),ts,t=>t.name,()=>{const n=el('div','stackv');n.style.gap='12px';n.h=el('h3');n.f=el('p','fig');n.s=el('div','scale');n.i=el('i');n.b=el('span');n.g=el('span');n.b.append(n.be=el('em'));n.g.append(n.ge=el('em'));n.s.append(n.i,n.b,n.g);n.t=el('p');n.n=el('p','small muted');n.append(n.h,n.f,n.s,n.t,n.n);return n},(n,t)=>{
+    put(n.h,t.name);const none=t.now==null||t.now==='';put(n.f,none?'Not measured yet':pc(t.now));n.f.style.fontSize=none||str(t.now).length>12?'26px':'';
+    const g=num(t.target),b=num(t.baseline),bar=g!=null;show(n.s,bar);show(n.i,num(t.now)!=null);width(n.i,t.now);show(n.b,b!=null);n.b.style.left=clamp(b)+'%';put(n.be,'Best public '+pc(b));n.g.style.left=clamp(g)+'%';put(n.ge,'Target '+pc(g));
+    n.be.style.transform=b<16?'none':'';n.ge.style.transform=g>84?'translateX(-100%)':'';n.ge.style.paddingTop=b!=null&&Math.abs(g-b)<32?'22px':'';
+    put(n.t,bar?'':[t.target&&'Target: '+pc(t.target),t.baseline!=null&&t.baseline!==''&&'Compared with: '+pc(t.baseline)].filter(Boolean).join('. '));show(n.t,n.t.textContent);put(n.n,t.note);show(n.n,t.note)});
+  const lg=arr(progress?.log).slice().sort((a,b)=>ms(b.at)-ms(a.at)).slice(0,30);show($('logEmpty'),!lg.length);
+  list($('log'),lg,x=>str(x.at)+str(x.text),()=>{const n=el('li');n.a=el('span','small muted num');n.b=el('p');n.append(n.a,n.b);return n},(n,x)=>{put(n.a,date(x.at));put(n.b,x.text)})};
+
+const draw=()=>{const c=current(),r=c?.run||null;ended=!!r&&!active(r);watchFiles(r?r.id:null);drawWatch(c);drawPlan(r);drawRun(r);drawFiles(r);drawRuns()};
+
+/* ---------- start ---------- */
+const start=async d=>{
+  let s=d&&d.text!=null?d:null;if(!s)try{s=JSON.parse(localStorage.getItem('factory-draft'))}catch{}
+  if(s){$('briefTitle').value=str(s.title);$('briefText').value=str(s.text);if(s.budget)$('budget').value=str(s.budget);draft.answers=s.answers||{};sel=s.sel||null}
+  try{window.claude?.hot?.snapshot(keep)}catch{}
+  gate();drawProgress();draw();setInterval(()=>drawWatch(current()),3e4);
+  const conn=t=>put($('conn'),t),live=new Set;let dead=false;
+  const slow=setTimeout(()=>conn('Saved data can\'t be reached yet. Still trying.'),1e4);
+  const use=async n=>{try{return await window.claude?.use(n)??null}catch{return null}};
+  use('comments').then(c=>comments=c);use('downloads').then(x=>{downloads=x;draw()});
+  use('user').then(async u=>{let o=null;try{o=await u?.isOwner()}catch{}if(o===false){mayWrite=false;gate();put($('how'),'Only the owner of this page can start a run, because runs spend the owner\'s Claude usage.');drawRequests()}});
+  db=await use('db');
+  if(!db){clearTimeout(slow);conn('Saved data is not available in this view. Open the page on claude.ai while signed in.');formMsg('Briefs can\'t be sent from this view.');gate();return}
+  gate();
+  const on=(name,q,fn)=>q.onSnapshot(sn=>{got[name]=true;if(!sn.metadata?.fromCache)live.add(name);if(live.size===5&&!dead){clearTimeout(slow);conn('Live')}fn(sn)},()=>{dead=true;clearTimeout(slow);conn('Live updates stopped. Reload the page to see the latest.')});
+  const rows=sn=>sn.docs.map(x=>({...x.data(),id:x.id}));
+  on('runs',db.collection('runs').orderBy('startedAt','desc').limit(20),sn=>{runs=rows(sn);draw()});
+  on('briefs',db.collection('briefs').orderBy('createdAt','desc').limit(30),sn=>{briefs=rows(sn);draw()});
+  on('requests',db.doc('page/requests'),sn=>{reqItems=arr(sn.data()?.items);drawRequests()});
+  on('answers',db.collection('answers'),sn=>{answers={};rows(sn).forEach(a=>answers[a.id]=a);drawRequests()});
+  on('progress',db.doc('page/progress'),sn=>{progress=sn.data()||null;drawProgress()});
+};
+show($('reqNone'),false);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script></body></html>
