@@ -1,0 +1,22 @@
+{
+  "name": "cycletime",
+  "displayName": "CycleTime",
+  "version": "0.8.0",
+  "description": "Keeps a project's tasks, order and dependencies between sessions, and tells Claude what to do next",
+  "author": {
+    "name": "Spiral House",
+    "url": "https://github.com/spiralhouse"
+  },
+  "homepage": "https://github.com/spiralhouse/cycletime",
+  "repository": "https://github.com/spiralhouse/cycletime",
+  "license": "MIT",
+  "keywords": ["tasks", "planning", "dependencies", "linear", "github-issues"],
+  "network": {
+    "hosts": [
+      "github.com",
+      "release-assets.githubusercontent.com",
+      "api.github.com",
+      "api.linear.app"
+    ]
+  }
+}

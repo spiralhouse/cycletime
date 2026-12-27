@@ -154,4 +154,8 @@ interface ProjectRepository {
      * @return Number of projects permanently deleted
      */
     suspend fun purgeDeletedBefore(cutoffDate: Instant): Int
+
+    /** The project with this key, soft-deleted or not. */
+    suspend fun findByKey(key: String): Project? =
+        (findAll() + findDeleted()).firstOrNull { it.key.equals(key, ignoreCase = true) }
 }

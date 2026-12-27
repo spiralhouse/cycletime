@@ -3,14 +3,13 @@ package io.spiralhouse.cycletime.mcp.sdk
 import io.ktor.server.application.*
 import io.ktor.server.routing.*
 import io.ktor.server.plugins.di.*
+import io.spiralhouse.cycletime.application.services.NextTaskService
 import io.spiralhouse.cycletime.mcp.providers.ProjectResourceProvider
 import io.spiralhouse.cycletime.mcp.providers.IssueResourceProvider
 import io.spiralhouse.cycletime.mcp.providers.SessionResourceProvider
-import io.spiralhouse.cycletime.mcp.providers.WorkflowResourceProvider
 import io.spiralhouse.cycletime.mcp.tools.DefaultProjectToolProvider
 import io.spiralhouse.cycletime.mcp.tools.DefaultIssueToolProvider
 import io.spiralhouse.cycletime.mcp.tools.DefaultSessionToolProvider
-import io.spiralhouse.cycletime.mcp.tools.DefaultWorkflowToolProvider
 import io.spiralhouse.cycletime.mcp.sdk.SDKSessionManager
 import org.slf4j.LoggerFactory
 
@@ -42,32 +41,29 @@ fun Routing.configureMCPStreamableHttp(config: StreamableHttpConfig? = null) {
 
     // Resolve dependencies from DI
     val sessionManager: SDKSessionManager by application.dependencies
+    val nextTasks: NextTaskService by application.dependencies
     val mcpSdkServer: MCPSdkServer by application.dependencies
 
     // Resolve tool providers for tools/list delegation (SPI-764)
     val projectToolProvider: DefaultProjectToolProvider by application.dependencies
     val issueToolProvider: DefaultIssueToolProvider by application.dependencies
     val sessionToolProvider: DefaultSessionToolProvider by application.dependencies
-    val workflowToolProvider: DefaultWorkflowToolProvider by application.dependencies
 
     val toolProviders = listOf(
         projectToolProvider,
         issueToolProvider,
-        sessionToolProvider,
-        workflowToolProvider
+        sessionToolProvider
     )
 
     // Resolve resource providers for resources/list delegation (SPI-764)
     val projectResourceProvider: ProjectResourceProvider by application.dependencies
     val issueResourceProvider: IssueResourceProvider by application.dependencies
     val sessionResourceProvider: SessionResourceProvider by application.dependencies
-    val workflowResourceProvider: WorkflowResourceProvider by application.dependencies
 
     val resourceProviders = listOf(
         projectResourceProvider as io.spiralhouse.cycletime.mcp.resources.ResourceProvider,
         issueResourceProvider as io.spiralhouse.cycletime.mcp.resources.ResourceProvider,
-        sessionResourceProvider as io.spiralhouse.cycletime.mcp.resources.ResourceProvider,
-        workflowResourceProvider as io.spiralhouse.cycletime.mcp.resources.ResourceProvider
+        sessionResourceProvider as io.spiralhouse.cycletime.mcp.resources.ResourceProvider
     )
 
     // Use provided config or default production configuration
@@ -89,7 +85,8 @@ fun Routing.configureMCPStreamableHttp(config: StreamableHttpConfig? = null) {
         sessionManager = sessionManager,
         toolProviders = toolProviders,
         resourceProviders = resourceProviders,
-        config = handlerConfig
+        config = handlerConfig,
+        onSessionEnd = nextTasks::release
     )
 
     // Register routes

@@ -18,7 +18,6 @@ data class IssueResponse(
     val parentId: String?,
     val estimate: Int?,
     val assignee: String?,
-    val dependencies: List<String>,
     val blockedBy: List<String>,
     val createdAt: String,
     val updatedAt: String
@@ -38,7 +37,6 @@ data class IssueResponse(
                 parentId = dto.parentId?.value,
                 estimate = dto.estimate.value,
                 assignee = dto.assigneeId,
-                dependencies = dto.dependencies.map { it.value },
                 blockedBy = dto.blockedBy.map { it.value },
                 createdAt = dto.createdAt.toString(),
                 updatedAt = dto.updatedAt.toString()

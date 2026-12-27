@@ -1,0 +1,23 @@
+# Tests the native builds and the one-command install on Mac and Linux. Publishes nothing: read-only token,
+# no secrets, and artifacts that expire after a week.
+name: Native test
+
+on:
+  workflow_dispatch:
+  push:
+    # Mac runners are slow and scarce, so this runs only when someone edits the trigger file
+    branches: [claude/dreamy-ritchie-a0cziu]
+    paths: ['.github/native-test-trigger']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-install:
+    uses: ./.github/workflows/native-build.yml
+    with:
+      version: 0.0.${{ github.run_number }}

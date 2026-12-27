@@ -3,6 +3,10 @@ package io.spiralhouse.cycletime.infrastructure.di
 import io.ktor.server.application.*
 import io.ktor.server.plugins.di.*
 import io.spiralhouse.cycletime.application.services.IssueApplicationService
+import io.spiralhouse.cycletime.application.services.NextTaskService
+import io.spiralhouse.cycletime.application.services.WorkspaceService
+import io.spiralhouse.cycletime.application.services.WorkspaceSummaryService
+import io.spiralhouse.cycletime.infrastructure.persistence.ExposedAgentStateRepository
 import io.spiralhouse.cycletime.application.services.ProjectApplicationService
 import io.spiralhouse.cycletime.application.services.SessionApplicationService
 import io.spiralhouse.cycletime.application.services.WorkflowApplicationService
@@ -19,6 +23,8 @@ import io.spiralhouse.cycletime.infrastructure.persistence.ExposedSessionReposit
 import io.spiralhouse.cycletime.infrastructure.persistence.ExposedWorkflowRepository
 import io.spiralhouse.cycletime.infrastructure.persistence.ExposedUnitOfWork
 import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.sql.transactions.transaction
+import io.spiralhouse.cycletime.infrastructure.database.CoreMigrations
 import org.slf4j.LoggerFactory
 import io.spiralhouse.cycletime.infrastructure.database.DatabaseProvider
 import io.spiralhouse.cycletime.mcp.integration.MCPIntegrationService
@@ -56,6 +62,9 @@ fun Application.configureDependencies(
 ) {
     val logger = LoggerFactory.getLogger("DependencyInjection")
     val configStartTime = System.currentTimeMillis()
+
+    // Until the migration runner calls this (migration 10).
+    transaction(database) { CoreMigrations.run(this) }
 
     dependencies {
         // Core dependencies
@@ -117,7 +126,33 @@ fun Application.configureDependencies(
             }
         }
 
+        provide<ExposedAgentStateRepository> {
+            ExposedAgentStateRepository(timeProvider = resolve(), database = resolve())
+        }
+
         // Application Services
+        provide<WorkspaceService> {
+            WorkspaceService(
+                projectRepository = resolve<ExposedProjectRepository>(),
+                agentState = resolve<ExposedAgentStateRepository>(),
+                unitOfWork = resolve<ExposedUnitOfWork>(),
+                timeProvider = resolve()
+            )
+        }
+
+        provide<NextTaskService> {
+            NextTaskService(
+                issueRepository = resolve<ExposedIssueRepository>(),
+                agentState = resolve<ExposedAgentStateRepository>(),
+                unitOfWork = resolve<ExposedUnitOfWork>(),
+                timeProvider = resolve()
+            )
+        }
+
+        provide<WorkspaceSummaryService> {
+            WorkspaceSummaryService(workspaces = resolve(), nextTasks = resolve())
+        }
+
         provide<ProjectApplicationService> {
             safeCreate("ProjectApplicationService") {
                 ProjectApplicationService(
@@ -135,7 +170,8 @@ fun Application.configureDependencies(
                     issueRepository = resolve<ExposedIssueRepository>(),
                     projectRepository = resolve<ExposedProjectRepository>(),
                     unitOfWork = resolve<ExposedUnitOfWork>(),
-                    timeProvider = resolve()
+                    timeProvider = resolve(),
+                    agentState = resolve<ExposedAgentStateRepository>()
                 )
             }
         }
@@ -264,8 +300,7 @@ private fun DependencyRegistry.configureMCPDependencies() {
         val toolProviders = listOf(
             resolve<DefaultProjectToolProvider>(),
             resolve<DefaultIssueToolProvider>(),
-            resolve<DefaultSessionToolProvider>(),
-            resolve<DefaultWorkflowToolProvider>()
+            resolve<DefaultSessionToolProvider>()
         )
 
         // Resource providers (business logic unchanged)
@@ -273,8 +308,7 @@ private fun DependencyRegistry.configureMCPDependencies() {
         val resourceProviders = listOf(
             resolve<ProjectResourceProvider>() as io.spiralhouse.cycletime.mcp.resources.ResourceProvider,
             resolve<IssueResourceProvider>() as io.spiralhouse.cycletime.mcp.resources.ResourceProvider,
-            resolve<SessionResourceProvider>() as io.spiralhouse.cycletime.mcp.resources.ResourceProvider,
-            resolve<WorkflowResourceProvider>() as io.spiralhouse.cycletime.mcp.resources.ResourceProvider
+            resolve<SessionResourceProvider>() as io.spiralhouse.cycletime.mcp.resources.ResourceProvider
         )
 
         MCPSdkServer(
@@ -312,34 +346,22 @@ private fun DependencyRegistry.configureMCPDependencies() {
         )
     }
     
-    provide<WorkflowResourceProvider> { DefaultWorkflowResourceProvider() }
-    
     // Tool Providers
+
     provide<DefaultProjectToolProvider> {
         DefaultProjectToolProvider(
-            projectService = resolve<ProjectApplicationService>(),
-            projectRepository = resolve<ProjectRepository>()
+            projectService = resolve(),
+            issueService = resolve(),
+            nextTasks = resolve(),
+            workspaces = resolve()
         )
     }
 
     provide<DefaultIssueToolProvider> {
-        DefaultIssueToolProvider(
-            issueService = resolve<IssueApplicationService>(),
-            issueRepository = resolve<IssueRepository>()
-        )
+        DefaultIssueToolProvider(issueService = resolve(), nextTasks = resolve(), workspaces = resolve())
     }
-    
-    provide<DefaultSessionToolProvider> { 
-        DefaultSessionToolProvider(
-            sessionService = resolve<SessionApplicationService>()
-        )
-    }
-    
-    provide<DefaultWorkflowToolProvider> {
-        DefaultWorkflowToolProvider(
-            workflowService = resolve<WorkflowApplicationService>(),
-            workflowRepository = resolve<WorkflowRepository>(),
-            timeProvider = resolve<TimeProvider>()
-        )
+
+    provide<DefaultSessionToolProvider> {
+        DefaultSessionToolProvider(nextTasks = resolve(), issueService = resolve(), workspaces = resolve())
     }
 }

@@ -1,6 +1,7 @@
 package io.spiralhouse.cycletime
 
 import io.ktor.server.application.Application
+import io.ktor.util.AttributeKey
 
 /**
  * Where a feature package plugs into the running server: one line each.
@@ -11,3 +12,20 @@ import io.ktor.server.application.Application
  */
 fun Application.installFeatures() {
 }
+
+/** What the server does for the agent bridge that only the task features know how to do. */
+interface AgentSessionHooks {
+    /** One line about the caller's workspace (from its request context), or null. */
+    suspend fun workspaceSummary(): String?
+
+    /** A session has ended: give up whatever it had claimed. */
+    suspend fun release(clientSession: String)
+}
+
+private val HooksKey = AttributeKey<AgentSessionHooks>("cycletime.agent-session-hooks")
+
+var Application.agentSessionHooks: AgentSessionHooks?
+    get() = attributes.getOrNull(HooksKey)
+    set(value) {
+        if (value == null) attributes.remove(HooksKey) else attributes.put(HooksKey, value)
+    }

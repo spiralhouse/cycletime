@@ -30,22 +30,21 @@ CycleTime is designed for developers using Claude Code who:
 - Want systematic project organization without manual documentation overhead
 - Collaborate with Claude Code on long-running development efforts
 
-## Prerequisites
+## Install
 
-- Docker (for running CycleTime)
-- Java 21 or later (only for contributors building from source)
+In Claude Code on macOS or Linux:
 
-## Quick Start
+```
+/plugin install cycletime --marketplace spiralhouse/cycletime
+```
 
-### Running CycleTime
+or in a terminal:
 
 ```bash
-# Pull and run the latest version
-docker pull ghcr.io/spiralhouse/cycletime:latest
-docker run -p 8080:8080 ghcr.io/spiralhouse/cycletime:latest
-
-# Server starts on http://localhost:8080
+claude plugin install cycletime --marketplace spiralhouse/cycletime
 ```
+
+Start a new session and ask "what should I work on next?", or plan something with `/cycletime:plan <goal>`. Nothing else is needed: the plugin fetches the CycleTime program for your machine and starts it when a session needs it. Your data stays in `~/.cycletime`. See [the plugin's README](plugin/README.md) for commands, permissions and removal.
 
 ### Building from Source (Contributors)
 
@@ -77,30 +76,7 @@ Example interactions:
 "Create a new epic for authentication" - Structures work with proper issue tracking
 ```
 
-See [Quick Start Guide](docs/getting-started/quick-start.md) for detailed MCP configuration steps.
-
-### MCP Server Architecture
-
-CycleTime implements the Model Context Protocol using Streamable HTTP transport:
-
-**Server Configuration:**
-- **Endpoint**: `http://localhost:8080/mcp`
-- **Transport**: Streamable HTTP with JSON-RPC 2.0
-- **Session**: Stateless per-request with database persistence
-- **Compatibility**: Claude Code v2.0.25+ (MCP spec 2025-06-18)
-
-**Configure in Claude Code MCP Settings:**
-
-```json
-{
-  "mcpServers": {
-    "cycletime": {
-      "url": "http://localhost:8080/mcp",
-      "type": "http"
-    }
-  }
-}
-```
+The plugin connects Claude Code to CycleTime over MCP; there is nothing to configure.
 
 ## Dashboard REST API
 

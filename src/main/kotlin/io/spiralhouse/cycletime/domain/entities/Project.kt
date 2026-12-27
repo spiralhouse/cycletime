@@ -21,7 +21,8 @@ data class ProjectSnapshot(
     val issues: List<IssueId>,
     val createdAt: Instant,
     val updatedAt: Instant,
-    val deletedAt: Instant? = null
+    val deletedAt: Instant? = null,
+    val key: String? = null
 )
 
 /**
@@ -44,7 +45,9 @@ class Project private constructor(
     val createdAt: Instant,
     private var _updatedAt: Instant,
     private val _deletedAt: Instant?,
-    private val timeProvider: TimeProvider
+    private val timeProvider: TimeProvider,
+    /** Prefix of this project's issue keys, such as "ACME". Fixed at creation. */
+    val key: String? = null
 ) {
     val name: String get() = _name
     val description: String? get() = _description
@@ -144,7 +147,8 @@ class Project private constructor(
             issues = _issues.toList(),
             createdAt = createdAt,
             updatedAt = _updatedAt,
-            deletedAt = _deletedAt
+            deletedAt = _deletedAt,
+            key = key
         )
     }
 
@@ -169,7 +173,8 @@ class Project private constructor(
         fun create(
             name: String,
             description: String?,
-            timeProvider: TimeProvider?
+            timeProvider: TimeProvider?,
+            key: String? = null
         ): Project {
             requireNotNull(timeProvider) { "TimeProvider cannot be null" }
             validateName(name)
@@ -184,7 +189,8 @@ class Project private constructor(
                 createdAt = now,
                 _updatedAt = now,
                 _deletedAt = null,
-                timeProvider = timeProvider
+                timeProvider = timeProvider,
+                key = key
             )
         }
 
@@ -211,7 +217,8 @@ class Project private constructor(
                 createdAt = snapshot.createdAt,
                 _updatedAt = snapshot.updatedAt,
                 _deletedAt = snapshot.deletedAt,
-                timeProvider = timeProvider
+                timeProvider = timeProvider,
+                key = snapshot.key
             )
         }
 

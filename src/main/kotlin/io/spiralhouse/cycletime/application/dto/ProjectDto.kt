@@ -29,7 +29,8 @@ data class ProjectDto(
     @Serializable(with = InstantSerializer::class)
     val updatedAt: Instant,
     @Serializable(with = NullableInstantSerializer::class)
-    val deletedAt: Instant? = null
+    val deletedAt: Instant? = null,
+    val key: String? = null
 ) {
     companion object {
         /**
@@ -45,7 +46,8 @@ data class ProjectDto(
                 issueCount = project.issueCount,
                 createdAt = project.createdAt,
                 updatedAt = project.updatedAt,
-                deletedAt = project.deletedAt
+                deletedAt = project.deletedAt,
+                key = project.key
             )
         }
     }

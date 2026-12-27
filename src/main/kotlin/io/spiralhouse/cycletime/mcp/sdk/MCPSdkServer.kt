@@ -68,7 +68,7 @@ class MCPSdkServer(
                 // even though our ResourceRpcHandler throws UnsupportedOperationException
                 // Clients should gracefully handle this mismatch until SDK is fixed
                 tools = ServerCapabilities.Tools(
-                    listChanged = true     // Notify tool list changes
+                    listChanged = false    // The tool list is fixed
                 )
             )
         )
