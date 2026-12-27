@@ -6,7 +6,11 @@ data class TeamModeConfig(
     val sessionSecret: String,
     val githubClientId: String,
     val githubClientSecret: String,
-    val clientMetadataHosts: Set<String> = emptySet()
+    val clientMetadataHosts: Set<String> = emptySet(),
+    /** Set behind a reverse proxy, so rate limits see the caller's address and not the proxy's. */
+    val trustProxy: Boolean = false,
+    /** GitHub logins that may create teams; `*` for anyone. Empty: only the server's first team. */
+    val teamCreators: Set<String> = emptySet()
 ) {
     /** The canonical URL of the MCP endpoint, which every agent token is issued for. */
     val mcpResource: String get() = "$baseUrl/mcp"
@@ -39,7 +43,11 @@ data class TeamModeConfig(
                 .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
             val creators = env("CYCLETIME_TEAM_CREATORS").orEmpty().split(',')
                 .map { it.trim().removePrefix("@").lowercase() }.filter { it.isNotEmpty() }.toSet()
-            return TeamModeConfig(baseUrl, secret, clientId, clientSecret, hosts)
+            return TeamModeConfig(
+                baseUrl, secret, clientId, clientSecret, hosts,
+                trustProxy = env("CYCLETIME_TRUST_PROXY")?.trim()?.lowercase() == "true",
+                teamCreators = creators
+            )
         }
     }
 }

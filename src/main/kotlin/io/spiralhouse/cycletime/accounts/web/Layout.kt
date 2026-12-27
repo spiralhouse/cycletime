@@ -10,6 +10,7 @@ import kotlinx.html.FlowContent
 import kotlinx.html.HTML
 import kotlinx.html.a
 import kotlinx.html.body
+import kotlinx.html.div
 import kotlinx.html.h1
 import kotlinx.html.head
 import kotlinx.html.header
@@ -20,6 +21,7 @@ import kotlinx.html.main
 import kotlinx.html.meta
 import kotlinx.html.nav
 import kotlinx.html.p
+import kotlinx.html.span
 import kotlinx.html.stream.createHTML
 import kotlinx.html.style
 import kotlinx.html.title
@@ -64,7 +66,7 @@ fun page(heading: String, signedInAs: String? = null, content: FlowContent.() ->
                     nav {
                         attributes["aria-label"] = "Account"
                         a(href = "/account") { +"Teams and account" }
-                        kotlinx.html.span("muted") { +"Signed in as $signedInAs" }
+                        span("muted") { +"Signed in as $signedInAs" }
                     }
                 }
             }
@@ -86,7 +88,7 @@ private fun HTML.documentHead(heading: String) = head {
 fun FORM.csrf(token: String) = hiddenInput(name = CSRF_FIELD) { value = token }
 
 fun FlowContent.notice(text: String, warn: Boolean = false) {
-    kotlinx.html.div(if (warn) "box warn" else "box") {
+    div(if (warn) "box warn" else "box") {
         attributes["role"] = "status"
         p { +text }
     }

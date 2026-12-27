@@ -1,0 +1,162 @@
+package io.spiralhouse.cycletime.billing
+
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.request.receiveText
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.spiralhouse.cycletime.accounts.AccountException
+import io.spiralhouse.cycletime.accounts.AccountService
+import io.spiralhouse.cycletime.accounts.TeamMembership
+import io.spiralhouse.cycletime.accounts.Role
+import io.spiralhouse.cycletime.accounts.web.SignedIn
+import io.spiralhouse.cycletime.accounts.web.WebAuth
+import io.spiralhouse.cycletime.accounts.web.actionForm
+import io.spiralhouse.cycletime.accounts.web.handlingAccountErrors
+import io.spiralhouse.cycletime.accounts.web.notice
+import io.spiralhouse.cycletime.accounts.web.page
+import io.spiralhouse.cycletime.accounts.web.respondPage
+import io.spiralhouse.cycletime.accounts.web.seeOther
+import io.spiralhouse.cycletime.accounts.web.teamNav
+import kotlinx.html.FlowContent
+import kotlinx.html.a
+import kotlinx.html.h2
+import kotlinx.html.p
+import org.slf4j.LoggerFactory
+
+private const val MAX_WEBHOOK_BYTES = 262_144L
+
+/** Where the billing forms may send the browser after a redirect. */
+private const val STRIPE_PAGES = "https://checkout.stripe.com https://billing.stripe.com"
+
+private val logger = LoggerFactory.getLogger("Billing")
+
+fun Route.billingRoutes(
+    billing: BillingService,
+    webhook: StripeWebhook?,
+    accounts: AccountService,
+    auth: WebAuth
+) {
+    get("/teams/{teamId}/billing") {
+        val signedIn = auth.requireSignedIn(call) ?: return@get
+        call.handlingAccountErrors {
+            val teamId = call.parameters["teamId"].orEmpty()
+            val membership = accounts.membership(signedIn.user.id, teamId)
+            val stale = try {
+                billing.refresh(teamId)
+                false
+            } catch (e: StripeException) {
+                logger.warn("Billing page shows stored state: {}", e.message)
+                true
+            }
+            val overview = billing.overview(signedIn.user.id, teamId)
+            val returned = call.request.queryParameters["checkout"]
+            call.respondPage(
+                billingPage(signedIn, membership, overview, returned, stale),
+                formRedirect = STRIPE_PAGES
+            )
+        }
+    }
+
+    post("/teams/{teamId}/billing/checkout") {
+        call.toStripe(auth) { signedIn, teamId -> billing.checkoutUrl(signedIn.user.id, teamId) }
+    }
+
+    post("/teams/{teamId}/billing/portal") {
+        call.toStripe(auth) { signedIn, teamId -> billing.portalUrl(signedIn.user.id, teamId) }
+    }
+
+    post("/billing/webhook") {
+        val length = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+        if (webhook == null) {
+            call.respond(HttpStatusCode.NotFound, "")
+            return@post
+        }
+        if (length == null || length > MAX_WEBHOOK_BYTES) {
+            call.respond(HttpStatusCode.PayloadTooLarge, "")
+            return@post
+        }
+        val status = try {
+            when (webhook.handle(call.receiveText(), call.request.headers["Stripe-Signature"])) {
+                StripeWebhook.Outcome.BAD_SIGNATURE, StripeWebhook.Outcome.BAD_REQUEST -> HttpStatusCode.BadRequest
+                else -> HttpStatusCode.OK
+            }
+        } catch (e: StripeException) {
+            logger.warn("Webhook not processed, Stripe will retry: {}", e.message)
+            HttpStatusCode.ServiceUnavailable
+        }
+        call.respond(status, "")
+    }
+}
+
+private suspend fun ApplicationCall.toStripe(auth: WebAuth, url: suspend (SignedIn, String) -> String) {
+    handlingAccountErrors {
+        val (signedIn, _) = auth.form(this)
+        val target = try {
+            url(signedIn, parameters["teamId"].orEmpty())
+        } catch (e: StripeException) {
+            logger.warn("Stripe request failed: {}", e.message)
+            throw AccountException.conflict("${e.message}. Nothing was charged; try again later")
+        }
+        seeOther(target)
+    }
+}
+
+private fun billingPage(
+    signedIn: SignedIn,
+    membership: TeamMembership,
+    overview: BillingOverview,
+    returned: String?,
+    stale: Boolean
+): String = page("Billing: ${membership.team.name}", signedIn.user.login) {
+    teamNav(membership.team.id)
+    notice(overview.access.reason, warn = !overview.access.writable)
+    if (stale) notice("Stripe could not be reached; this is the last state we read from it.", warn = true)
+    if (returned == "done" && !overview.subscribed) {
+        notice("Stripe has not confirmed a subscription yet. Reload this page in a moment.")
+    }
+    if (returned == "cancelled") notice("Checkout was cancelled. Nothing was charged.")
+    subscriptionFacts(overview)
+    h2 { +"Payment" }
+    val team = "/teams/${membership.team.id}/billing"
+    when {
+        !overview.paymentConfigured -> p {
+            +"Payment is not set up on this server, so this team cannot subscribe. Ask whoever runs the server."
+        }
+        membership.role != Role.OWNER -> p { +"Only a team owner can manage billing." }
+        else -> {
+            if (overview.testMode) {
+                notice("Stripe test mode: no real money moves. Use card 4242 4242 4242 4242.")
+            }
+            if (!overview.subscribed) {
+                p { +"\$16 per member per month. Members added or removed later are prorated." }
+                p { actionForm("$team/checkout", signedIn.csrf, "Subscribe with Stripe", "") }
+            }
+            if (overview.hasCustomer) {
+                p { actionForm("$team/portal", signedIn.csrf, "Manage billing") }
+            }
+        }
+    }
+    h2 { +"Your data" }
+    p { +"It is never deleted or hidden for non-payment." }
+    p { a(href = "/teams/${membership.team.id}/export") { +"Download everything as JSON" } }
+}
+
+private fun FlowContent.subscriptionFacts(overview: BillingOverview) {
+    p { +"Members: ${overview.members}" }
+    if (overview.subscribed) {
+        p { +"Subscription: ${overview.status?.replace('_', ' ')}, ${overview.billedSeats} seats" }
+        if (overview.billedSeats != overview.members) {
+            p { +"The seat count at Stripe has not caught up with the member count yet." }
+        }
+        overview.currentPeriodEnd?.let {
+            val word = if (overview.cancelAtPeriodEnd) "Ends" else "Renews"
+            p { +"$word on ${it.toString().take(10)}" }
+        }
+    } else {
+        p { +"Trial ends on ${overview.trialEndsAt.toString().take(10)}" }
+    }
+}

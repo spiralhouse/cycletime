@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.accounts
 
+import io.spiralhouse.cycletime.infrastructure.database.Migration
+import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.Table
 import org.jetbrains.exposed.sql.kotlin.datetime.timestamp
 
@@ -131,3 +133,7 @@ val ACCOUNT_TABLES: List<Table> = listOf(
     UsersTable, TeamsTable, MembershipsTable, InvitationsTable, ApiTokensTable, WebSessionsTable, AccountAuditTable,
     OAuthClientsTable, OAuthGrantsTable, OAuthCodesTable, OAuthTokensTable
 )
+
+val Accounts20 = Migration(20, "accounts, teams and agent sign-in tables") {
+    SchemaUtils.create(*ACCOUNT_TABLES.toTypedArray())
+}

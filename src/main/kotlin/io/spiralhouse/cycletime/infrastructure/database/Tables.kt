@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.infrastructure.database
 
+import io.spiralhouse.cycletime.accounts.ACCOUNT_TABLES
+import io.spiralhouse.cycletime.billing.BILLING_TABLES
 import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.dao.id.IdTable
 import org.jetbrains.exposed.sql.Column
@@ -165,7 +167,7 @@ object TableRegistry {
         // Tables with dependencies on IssuesTable
         IssueDependenciesTable, // References IssuesTable
         IssueLabelsTable        // References IssuesTable
-    )
+    ) + ACCOUNT_TABLES + BILLING_TABLES
 
     /**
      * Validates that all table objects are registered.
