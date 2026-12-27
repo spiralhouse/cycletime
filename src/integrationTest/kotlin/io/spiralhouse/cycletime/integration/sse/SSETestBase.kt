@@ -2,7 +2,7 @@ package io.spiralhouse.cycletime.integration.sse
 
 import io.kotest.core.spec.style.StringSpec
 import io.ktor.server.testing.*
-import io.spiralhouse.cycletime.module
+import io.spiralhouse.cycletime.test.utils.testModule
 
 /**
  * Base class for SSE integration tests.
@@ -32,7 +32,7 @@ abstract class SSETestBase() : StringSpec() {
     protected suspend fun withTestApp(block: suspend ApplicationTestBuilder.() -> Unit) {
         testApplication {
             application {
-                module() // Load application module to register routes
+                testModule() // Load application module to register routes
             }
             block()
         }
