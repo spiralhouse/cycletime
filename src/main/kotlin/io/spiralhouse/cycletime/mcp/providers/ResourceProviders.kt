@@ -31,11 +31,3 @@ interface SessionResourceProvider : ResourceProvider {
     override val name: String get() = "sessions"
     override val resourceType: String get() = "session"
 }
-
-/**
- * Workflow resource provider.
- */
-interface WorkflowResourceProvider : ResourceProvider {
-    override val name: String get() = "workflows"
-    override val resourceType: String get() = "workflow"
-}

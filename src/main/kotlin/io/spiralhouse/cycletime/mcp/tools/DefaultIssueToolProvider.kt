@@ -1,239 +1,428 @@
 package io.spiralhouse.cycletime.mcp.tools
 
-import io.spiralhouse.cycletime.application.commands.*
-import io.spiralhouse.cycletime.application.dto.IssueDto
-import io.spiralhouse.cycletime.application.services.*
-import io.spiralhouse.cycletime.domain.repositories.IssueRepository
-import io.spiralhouse.cycletime.domain.valueobjects.*
-import kotlinx.serialization.json.*
+import io.spiralhouse.cycletime.application.commands.CreateIssueCommand
+import io.spiralhouse.cycletime.application.commands.IssueField
+import io.spiralhouse.cycletime.application.commands.NewIssue
+import io.spiralhouse.cycletime.application.commands.UpdateIssueCommand
+import io.spiralhouse.cycletime.application.exceptions.ValidationException
+import io.spiralhouse.cycletime.application.services.Board
+import io.spiralhouse.cycletime.application.services.IssueApplicationService
+import io.spiralhouse.cycletime.application.services.IssueFilter
+import io.spiralhouse.cycletime.application.services.NextTaskService
+import io.spiralhouse.cycletime.application.services.WorkspaceService
+import io.spiralhouse.cycletime.domain.entities.Issue
+import io.spiralhouse.cycletime.domain.valueobjects.Estimate
+import io.spiralhouse.cycletime.domain.valueobjects.IssueId
+import io.spiralhouse.cycletime.domain.valueobjects.IssueStatus
+import io.spiralhouse.cycletime.domain.valueobjects.IssueType
+import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
+import io.spiralhouse.cycletime.domain.services.TaskGraph
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
-/**
- * Default implementation of issue tool provider.
- *
- * Provides issue-related tools for MCP operations.
- */
 class DefaultIssueToolProvider(
     private val issueService: IssueApplicationService,
-    private val issueRepository: IssueRepository
-) : AbstractToolProvider() {
+    private val nextTasks: NextTaskService,
+    private val workspaces: WorkspaceService
+) : ToolProvider {
+
     override val namespace: String = "issue"
-    
-    override fun getTools(): List<Tool> = emptyList()
-    
-    override fun getAsyncTools(): List<Tool> = listOf(
-        Tool(
-            name = "create_issue",
-            description = "Create a new issue",
-            parametersSchema = buildJsonObject {
-                put("type", "object")
-                put("properties", buildJsonObject {
-                    put("title", buildRequiredStringParam("Issue title"))
-                    put("description", buildOptionalStringParam("Issue description"))
-                    put("projectId", buildRequiredStringParam("Project ID"))
-                    put("type", buildJsonObject {
-                        put("type", "string")
-                        put("enum", buildJsonArray {
-                            add("EPIC")
-                            add("STORY")
-                            add("SUBTASK")
-                        })
-                        put("description", "Issue type")
-                        put("default", "STORY")
-                    })
-                    put("parentId", buildOptionalStringParam("Parent issue ID for hierarchical relationships (Epic → Story → Subtask)"))
-                })
-                put("required", buildJsonArray { 
-                    add("title")
-                    add("projectId")
-                })
-            },
-            handler = ToolHandler.Async { params ->
-                Result.runCatching {
-                    val title = extractRequiredParam(params, "title")
-                    val description = extractOptionalParam(params, "description")
-                    val projectId = extractRequiredParam(params, "projectId")
-                    val type = extractOptionalParam(params, "type")?.let {
-                        IssueType.fromString(it)
-                    } ?: IssueType.STORY
-                    val parentId = extractOptionalParam(params, "parentId")?.let { IssueId(it) }
 
-                    val command = CreateIssueCommand(
-                        title = title,
-                        description = description,
-                        type = type,
-                        projectId = ProjectId(projectId),
-                        parentId = parentId
-                    )
-                    val result = issueService.createIssue(command)
-                    buildJsonObject {
-                        put("id", result.id.value)
-                        put("title", result.title)
-                    }
-                }
-            }
-        ),
-        Tool(
-            name = "get_issue",
-            description = "Get an issue by ID (optionally include soft-deleted)",
-            parametersSchema = buildJsonObject {
-                put("type", "object")
-                put("properties", buildJsonObject {
-                    put("id", buildRequiredStringParam("Issue ID"))
-                    put("includeDeleted", buildJsonObject {
-                        put("type", "boolean")
-                        put("description", "Include soft-deleted issue (default: false)")
-                        put("default", false)
-                    })
-                })
-                put("required", buildJsonArray { add("id") })
-            },
-            handler = ToolHandler.Async { params ->
-                Result.runCatching {
-                    val id = extractRequiredParam(params, "id")
-                    val includeDeleted = params.jsonObject["includeDeleted"]?.jsonPrimitive?.boolean ?: false
+    private val projectParam = text("project", "Default: this folder's")
+    private val idParam = text("id", "Key like ACME-12, or id", required = true)
+    private val forceParams = listOf(flag("force", "Override refusal"), text("reason", "Needed with force"))
 
-                    // Use IssueDto for consistent JSON encoding
-                    val issueDto = if (includeDeleted) {
-                        // Get issue including deleted
-                        issueRepository.findIncludingDeleted(IssueId(id))
-                            ?.let { IssueDto.fromIssue(it) }
-                    } else {
-                        // Get only active issue (excludes deleted)
-                        issueService.getIssue(IssueId(id))
-                    }
+    private val definitions by lazy { createTools() + changeTools() + workTools() }
 
-                    issueDto?.let { Json.encodeToJsonElement(it) }
-                        ?: throw IllegalArgumentException("Issue not found: $id")
-                }
-            }
-        ),
-        Tool(
-            name = "list_issues",
-            description = "List all issues (optionally include soft-deleted)",
-            parametersSchema = buildJsonObject {
-                put("type", "object")
-                put("properties", buildJsonObject {
-                    put("includeDeleted", buildJsonObject {
-                        put("type", "boolean")
-                        put("description", "Include soft-deleted issues (default: false)")
-                        put("default", false)
-                    })
-                })
-            },
-            handler = ToolHandler.Async { params ->
-                Result.runCatching {
-                    val includeDeleted = params.jsonObject["includeDeleted"]?.jsonPrimitive?.boolean ?: false
-                    val listDto = if (includeDeleted) {
-                        // Get both active and deleted issues
-                        val active = listOf(
-                            issueRepository.findByType(IssueType.EPIC),
-                            issueRepository.findByType(IssueType.STORY),
-                            issueRepository.findByType(IssueType.SUBTASK)
-                        ).flatten()
-                        val deleted = issueRepository.findDeleted()
-                        val allIssues = active + deleted
-                        io.spiralhouse.cycletime.application.dto.IssueListDto.fromIssues(allIssues)
-                    } else {
-                        // Get only active issues (use existing application service method)
-                        issueService.listIssues()
-                    }
-                    Json.encodeToJsonElement(listDto)
-                }
-            }
-        ),
-        Tool(
-            name = "delete_issue",
-            description = "Soft-delete an issue (sets deleted_at timestamp, cascades to children). This is a soft deletion that can be recovered.",
-            parametersSchema = buildJsonObject {
-                put("type", "object")
-                put("properties", buildJsonObject {
-                    put("id", buildRequiredStringParam("Issue ID"))
-                })
-                put("required", buildJsonArray { add("id") })
-            },
-            handler = ToolHandler.Async { params ->
-                Result.runCatching {
-                    val id = extractRequiredParam(params, "id")
-                    issueService.deleteIssue(IssueId(id))
-                    buildJsonObject {
-                        put("id", id)
-                        put("deleted", true)
-                    }
-                }
-            }
-        ),
-        Tool(
-            name = "restore_issue",
-            description = "Restore a soft-deleted issue (validates parent not deleted)",
-            parametersSchema = buildJsonObject {
-                put("type", "object")
-                put("properties", buildJsonObject {
-                    put("id", buildRequiredStringParam("Issue ID"))
-                })
-                put("required", buildJsonArray { add("id") })
-            },
-            handler = ToolHandler.Async { params ->
-                Result.runCatching {
-                    val id = extractRequiredParam(params, "id")
-                    val result = issueService.restoreIssue(IssueId(id))
-                    Json.encodeToJsonElement(result)
-                }
-            }
-        ),
-        Tool(
-            name = "list_deleted_issues",
-            description = "List all soft-deleted issues (ordered by deletion date DESC)",
-            parametersSchema = buildEmptyPropertiesSchema(),
-            handler = ToolHandler.Async { _ ->
-                Result.runCatching {
-                    val listDto = issueService.listDeletedIssues()
-                    // Return just the issues array (not the wrapper object)
-                    Json.encodeToJsonElement(listDto.issues)
-                }
-            }
-        ),
-        Tool(
-            name = "update_issue",
-            description = "Update an existing issue",
-            parametersSchema = buildJsonObject {
-                put("type", "object")
-                put("properties", buildJsonObject {
-                    put("id", buildRequiredStringParam("Issue ID"))
-                    put("title", buildOptionalStringParam("Issue title"))
-                    put("description", buildOptionalStringParam("Issue description"))
-                })
-                put("required", buildJsonArray { add("id") })
-            },
-            handler = ToolHandler.Async { params ->
-                /**
-                 * SPI-718: Completed mock implementation to enable comprehensive E2E workflow testing.
-                 *
-                 * Previous implementation returned mock JSON without persisting changes. This prevented
-                 * WorkflowE2ETest from validating multi-step workflows where updates must persist across
-                 * tool calls.
-                 *
-                 * Implementation now calls issueService.updateIssue() to persist changes to database,
-                 * enabling proper E2E workflow validation.
-                 */
-                Result.runCatching {
-                    val id = extractRequiredParam(params, "id")
-                    val title = extractOptionalParam(params, "title")
-                    val description = extractOptionalParam(params, "description")
+    override fun getAsyncTools(): List<Tool> = definitions
 
-                    // Create command with parsed parameters
-                    val command = UpdateIssueCommand(
-                        id = IssueId(id),
-                        title = title,
-                        description = description
-                    )
+    private fun createTools(): List<Tool> = listOf(
+        tool(
+            "create_issue",
+            "New task",
+            "Add one task or issue. blockedBy: keys that must finish first.",
+            listOf(
+                text("title", required = true),
+                projectParam,
+                text("description"),
+                choice("type", TYPES),
+                text("parent"),
+                choice("priority", PRIORITIES),
+                integer("estimate", "1,2,3,5,8,13"),
+                text("assignee"),
+                texts("labels"),
+                integer("position", "Explicit order, lowest first"),
+                texts("blockedBy")
+            ),
+            workspaces
+        ) { args -> create(args) },
+        tool(
+            "create_issue_hierarchy",
+            "Plan tasks",
+            "Plan in one call: add many tasks with their order, all or nothing. " +
+                "parent and blockedBy take another item's ref or an existing key. Items are in work order.",
+            listOf(projectParam, itemsParam()),
+            workspaces
+        ) { args -> createMany(args) }
+    )
 
-                    // Call service to persist update
-                    val result = issueService.updateIssue(command)
+    private fun changeTools(): List<Tool> = listOf(
+        tool("get_issue", "Show task", "Show one issue in full.", listOf(idParam), workspaces, READ) { args ->
+            describe(id(args))
+        },
+        tool(
+            "list_issues",
+            "List tasks",
+            "Find tasks, in project order. ready=true: only those that can start now.",
+            listOf(
+                projectParam,
+                choice("status", STATUSES),
+                choice("type", TYPES),
+                choice("priority", PRIORITIES),
+                text("assignee"),
+                text("parent"),
+                text("label"),
+                text("text", "In title or description"),
+                flag("ready"),
+                flag("includeDeleted"),
+                integer("limit", "Default 25, max 100"),
+                text("cursor")
+            ),
+            workspaces,
+            READ
+        ) { args -> list(args) },
+        tool(
+            "update_issue",
+            "Edit task",
+            "Change any field. Empty string clears description, assignee, parent, estimate or position. " +
+                "status todo reopens.",
+            listOf(
+                idParam,
+                text("title"),
+                text("description"),
+                choice("status", STATUSES),
+                choice("priority", PRIORITIES),
+                integer("estimate"),
+                text("assignee"),
+                text("parent"),
+                integer("position"),
+                texts("labels", "Replaces all"),
+                texts("addBlockedBy"),
+                texts("removeBlockedBy")
+            ) + forceParams,
+            workspaces,
+            ToolHints(idempotent = true)
+        ) { args -> update(args) },
+        tool(
+            "set_priority",
+            "Set priority",
+            "Prioritise a task.",
+            listOf(idParam, choice("priority", PRIORITIES, required = true)),
+            workspaces,
+            ToolHints(idempotent = true)
+        ) { args ->
+            val id = id(args)
+            issueService.updateIssue(UpdateIssueCommand(id = id, priority = args.priority()))
+            line(id)
+        },
+        tool(
+            "delete_issue",
+            "Delete task",
+            "Delete an issue and its subtasks (restorable for 30 days).",
+            listOf(idParam),
+            workspaces,
+            ToolHints(destructive = true, idempotent = true)
+        ) { args ->
+            issueService.deleteIssue(id(args))
+            compact("deleted" to args.required("id"))
+        },
+        tool(
+            "restore_issue",
+            "Restore task",
+            "Undo deleting an issue (parent first).",
+            listOf(idParam),
+            workspaces,
+            ToolHints(idempotent = true)
+        ) { args ->
+            val id = id(args)
+            issueService.restoreIssue(id)
+            line(id)
+        },
+        tool(
+            "list_deleted_issues",
+            "Deleted tasks",
+            "Deleted issues.",
+            listOf(projectParam),
+            workspaces,
+            READ
+        ) { args ->
+            val ref = args.text("project")
+            val projectId = ref?.let { workspaces.resolve(it).id }
+            val board = issueService.board()
+            val deleted = issueService.listDeletedIssues().issues
+                .filter { projectId == null || it.projectId == projectId }
+            val prefixes = issueService.prefixes()
+            compact(
+                "issues" to deleted.take(MAX_LIMIT).map { dto ->
+                    val prefix = dto.projectId?.let { prefixes[it] }
+                    val key = if (prefix != null && dto.number != null) "$prefix-${dto.number}" else dto.id.value
+                    compact("key" to key, "title" to dto.title, "deletedAt" to dto.deletedAt?.toString())
+                },
+                "live" to board.graph.byId.size.takeIf { deleted.isEmpty() }
+            )
+        }
+    )
 
-                    // Return updated issue data
-                    Json.encodeToJsonElement(result)
-                }
+    private fun workTools(): List<Tool> = listOf(
+        tool(
+            "start_issue",
+            "Start task",
+            "Start working on a task (marks it in progress and yours).",
+            listOf(idParam) + forceParams,
+            workspaces,
+            ToolHints(idempotent = true)
+        ) { args ->
+            val (board, issue) = issueService.startIssue(id(args), args.flag("force"), args.text("reason"))
+            compact("started" to board.key(issue), "title" to issue.title)
+        },
+        tool(
+            "complete_issue",
+            "Finish task",
+            "Mark a task done. Returns what it unblocked and the next task.",
+            listOf(idParam) + forceParams,
+            workspaces,
+            ToolHints(idempotent = true)
+        ) { args ->
+            val result = issueService.completeIssue(id(args), args.flag("force"), args.text("reason"))
+            val board = result.board
+            val next = result.issue.projectId?.let { describeNext(nextTasks, issueService, it) }
+            compact(
+                "done" to board.key(result.issue),
+                "parentsDone" to board.keys(result.parentsDone),
+                "canceled" to board.keys(result.canceled),
+                "unblocked" to board.keys(result.unblocked),
+                "next" to next
+            )
+        },
+        tool(
+            "block_issue",
+            "Block task",
+            "Mark a task stuck: give a reason, or by = keys that must finish first.",
+            listOf(idParam, text("reason"), texts("by")),
+            workspaces,
+            ToolHints(idempotent = true)
+        ) { args ->
+            val id = id(args)
+            val (board, issue) = issueService.blockIssue(id, args.text("reason"), ids(args.list("by")))
+            brief(board, issue)
+        },
+        tool(
+            "unblock_issue",
+            "Unblock task",
+            "Lift a block, or with by remove those blockers.",
+            listOf(idParam, texts("by")),
+            workspaces,
+            ToolHints(idempotent = true)
+        ) { args ->
+            val (board, issue) = issueService.unblockIssue(id(args), ids(args.list("by")))
+            brief(board, issue)
+        }
+    )
+
+    private suspend fun id(args: Args): IssueId = issueService.resolveId(args.required("id"))
+
+    private suspend fun ids(refs: List<String>): List<IssueId> = refs.map { issueService.resolveId(it) }
+
+    private suspend fun line(id: IssueId): JsonObject {
+        val board = issueService.board()
+        return brief(board, board.graph.byId.getValue(id))
+    }
+
+    private suspend fun create(args: Args): JsonObject {
+        val parentId = args.text("parent")?.let { issueService.resolveId(it) }
+        val parent = parentId?.let { issueService.getIssue(it) ?: throw ValidationException("Parent is deleted") }
+        val projectRef = args.text("project")
+        val projectId: ProjectId = if (projectRef == null && parent?.projectId != null) {
+            parent.projectId
+        } else {
+            workspaces.resolve(projectRef).id
+        }
+        if (parent?.projectId != null && parent.projectId != projectId) {
+            throw ValidationException("The parent belongs to another project")
+        }
+        val created = issueService.createIssue(
+            CreateIssueCommand(
+                title = args.required("title"),
+                description = args.text("description"),
+                type = args.text("type")?.let { IssueType.fromString(it) } ?: issueService.childType(parent?.type),
+                parentId = parentId,
+                projectId = projectId,
+                estimate = args.int("estimate")?.let { Estimate.of(it) },
+                assigneeId = args.text("assignee"),
+                priority = args.priority(),
+                position = args.int("position"),
+                labels = args.list("labels"),
+                blockedBy = ids(args.list("blockedBy"))
+            )
+        )
+        val board = issueService.board()
+        return compact("key" to board.key(board.graph.byId.getValue(created.id)), "id" to created.id.value)
+    }
+
+    private fun itemsParam() = Param(
+        "items",
+        buildJsonObject {
+            put("type", "array")
+            putJsonObject("items") {
+                put("type", "object")
+                putJsonObject("properties") { itemParams().forEach { put(it.name, it.schema) } }
+                putJsonArray("required") { add(JsonPrimitive("title")) }
+            }
+        },
+        required = true
+    )
+
+    private fun itemParams() = listOf(
+        text("ref"),
+        text("title"),
+        text("parent"),
+        texts("blockedBy"),
+        choice("priority", PRIORITIES),
+        text("description"),
+        choice("type", TYPES),
+        integer("estimate"),
+        text("assignee"),
+        texts("labels")
+    )
+
+    private suspend fun createMany(args: Args): JsonObject {
+        val raw = args.objects("items")
+        require(raw.size <= MAX_ITEMS) { "At most $MAX_ITEMS items per call" }
+        val items = raw.mapIndexed { index, item -> newIssue(item, index) }
+        val project = workspaces.resolve(args.text("project"))
+        val (board, issues) = issueService.createIssues(project.id, items)
+        return compact(
+            "project" to project.key,
+            "created" to items.zip(issues).map { (item, issue) ->
+                compact("ref" to item.ref, "key" to board.key(issue))
             }
         )
-    )
+    }
+
+    private fun newIssue(value: JsonObject, index: Int): NewIssue {
+        val item = Args(value, itemParams().map { it.name }, "items[$index]")
+        return NewIssue(
+            title = item.required("title"),
+            ref = item.text("ref"),
+            description = item.text("description"),
+            type = item.text("type")?.let { IssueType.fromString(it) },
+            parent = item.text("parent"),
+            blockedBy = item.list("blockedBy"),
+            priority = item.priority(),
+            estimate = item.int("estimate")?.let { Estimate.of(it) },
+            assigneeId = item.text("assignee"),
+            labels = item.list("labels")
+        )
+    }
+
+    private suspend fun describe(id: IssueId): JsonObject {
+        val board = issueService.board()
+        val graph = board.graph
+        val issue: Issue = graph.byId[id] ?: throw ValidationException("That issue is deleted")
+        return compact(
+            "key" to board.key(issue),
+            "id" to issue.id.value,
+            "title" to issue.title,
+            "type" to issue.type.name.lowercase(),
+            "status" to issue.status.name.lowercase(),
+            "priority" to issue.priority.label(),
+            "estimate" to issue.estimate.takeIf { it.hasValue() }?.value,
+            "assignee" to issue.assigneeId,
+            "labels" to issue.labels,
+            "position" to issue.position,
+            "parent" to graph.ancestors(issue).firstOrNull()?.let { board.key(it) },
+            "description" to issue.description,
+            "blockedBy" to graph.blockers(issue).map { "${board.key(it)} ${it.status.name.lowercase()}" },
+            "blocked" to issue.blockedReason,
+            "blocks" to board.keys(graph.blocking(issue).sortedWith(TaskGraph.projectOrder)),
+            "children" to graph.children(issue).sortedWith(TaskGraph.projectOrder).map { brief(board, it) },
+            "ready" to graph.isReady(issue).takeIf { it }
+        )
+    }
+
+    private suspend fun list(args: Args): JsonObject {
+        val parentId = args.text("parent")?.let { issueService.resolveId(it) }
+        val project = workspaces.resolve(args.text("project"))
+        val limit = (args.int("limit") ?: DEFAULT_LIMIT).coerceIn(1, MAX_LIMIT)
+        val page = issueService.search(
+            IssueFilter(
+                projectId = project.id,
+                statuses = setOfNotNull(args.text("status")?.let { IssueStatus.fromString(it) }),
+                type = args.text("type")?.let { IssueType.fromString(it) },
+                priority = args.priority(),
+                assigneeId = args.text("assignee"),
+                parentId = parentId,
+                label = args.text("label"),
+                text = args.text("text"),
+                readyOnly = args.flag("ready"),
+                includeDeleted = args.flag("includeDeleted")
+            ),
+            limit,
+            args.text("cursor")?.let { issueService.resolveId(it) }
+        )
+        val board: Board = page.board
+        return buildJsonObject {
+            put("issues", JsonArray(page.issues.map { issue ->
+                if (issue.deletedAt == null) {
+                    brief(board, issue)
+                } else {
+                    compact("key" to board.key(issue), "title" to issue.title, "deleted" to true)
+                }
+            }))
+            if (page.more) put("cursor", board.key(page.issues.last()))
+        }
+    }
+
+    private suspend fun update(args: Args): JsonObject {
+        val id = id(args)
+        val clear = buildSet {
+            if (args.clears("description")) add(IssueField.DESCRIPTION)
+            if (args.clears("assignee")) add(IssueField.ASSIGNEE)
+            if (args.clears("parent")) add(IssueField.PARENT)
+            if (args.clears("estimate")) add(IssueField.ESTIMATE)
+            if (args.clears("position")) add(IssueField.POSITION)
+        }
+        issueService.updateIssue(
+            UpdateIssueCommand(
+                id = id,
+                title = args.text("title"),
+                description = args.text("description"),
+                estimate = args.int("estimate")?.let { Estimate.of(it) },
+                assigneeId = args.text("assignee"),
+                status = args.text("status")?.let { IssueStatus.fromString(it) },
+                priority = args.priority(),
+                parentId = args.text("parent")?.let { issueService.resolveId(it) },
+                position = args.int("position"),
+                labels = if (args.has("labels")) args.list("labels") else null,
+                addBlockedBy = ids(args.list("addBlockedBy")),
+                removeBlockedBy = ids(args.list("removeBlockedBy")),
+                clear = clear,
+                force = args.flag("force"),
+                reason = args.text("reason")
+            )
+        )
+        return line(id)
+    }
+
+    private companion object {
+        val READ = ToolHints(readOnly = true, idempotent = true)
+        const val DEFAULT_LIMIT = 25
+        const val MAX_LIMIT = 100
+        const val MAX_ITEMS = 200
+    }
 }

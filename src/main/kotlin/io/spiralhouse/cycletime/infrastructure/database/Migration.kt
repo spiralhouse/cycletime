@@ -16,6 +16,7 @@ class Migration(val version: Int, val name: String, val apply: Transaction.() ->
 /** Every migration the program knows. A feature adds one line per migration. */
 object Migrations {
     val ALL: List<Migration> = listOf(
-        BaselineMigration
+        BaselineMigration,
+        Migration(10, "core tasks") { CoreMigrations.run(this) }
     )
 }

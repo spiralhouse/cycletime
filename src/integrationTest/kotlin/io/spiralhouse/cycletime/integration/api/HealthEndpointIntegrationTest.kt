@@ -8,7 +8,7 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.server.testing.*
-import io.spiralhouse.cycletime.module
+import io.spiralhouse.cycletime.test.utils.testModule
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -27,7 +27,7 @@ class HealthEndpointIntegrationTest : StringSpec({
     "should return 200 OK when system is healthy" {
         testApplication {
             application {
-                module()
+                testModule()
             }
 
             val response = client.get("/health")
@@ -39,7 +39,7 @@ class HealthEndpointIntegrationTest : StringSpec({
     "should return component-level health details" {
         testApplication {
             application {
-                module()
+                testModule()
             }
 
             val response = client.get("/health")
@@ -67,7 +67,7 @@ class HealthEndpointIntegrationTest : StringSpec({
     "should include database, memory, and MCP checks" {
         testApplication {
             application {
-                module()
+                testModule()
             }
 
             val response = client.get("/health")
@@ -99,7 +99,7 @@ class HealthEndpointIntegrationTest : StringSpec({
     "should return proper JSON structure" {
         testApplication {
             application {
-                module()
+                testModule()
             }
 
             val response = client.get("/health")
@@ -124,7 +124,7 @@ class HealthEndpointIntegrationTest : StringSpec({
     "should include latency measurements" {
         testApplication {
             application {
-                module()
+                testModule()
             }
 
             val response = client.get("/health")
@@ -141,7 +141,7 @@ class HealthEndpointIntegrationTest : StringSpec({
     "should include memory usage details" {
         testApplication {
             application {
-                module()
+                testModule()
             }
 
             val response = client.get("/health")
@@ -162,7 +162,7 @@ class HealthEndpointIntegrationTest : StringSpec({
     "should include MCP session count" {
         testApplication {
             application {
-                module()
+                testModule()
             }
 
             val response = client.get("/health")
@@ -181,7 +181,7 @@ class HealthEndpointIntegrationTest : StringSpec({
     "should respond quickly (< 3000ms)" {
         testApplication {
             application {
-                module()
+                testModule()
             }
 
             val startTime = System.currentTimeMillis()
@@ -199,7 +199,7 @@ class HealthEndpointIntegrationTest : StringSpec({
     "should include timestamp in ISO format" {
         testApplication {
             application {
-                module()
+                testModule()
             }
 
             val response = client.get("/health")
@@ -216,7 +216,7 @@ class HealthEndpointIntegrationTest : StringSpec({
     "should handle concurrent health check requests" {
         testApplication {
             application {
-                module()
+                testModule()
             }
 
             // Make multiple concurrent requests

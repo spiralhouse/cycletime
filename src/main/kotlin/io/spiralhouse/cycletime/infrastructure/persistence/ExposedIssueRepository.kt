@@ -9,11 +9,13 @@ import io.spiralhouse.cycletime.domain.valueobjects.*
 import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
 import io.spiralhouse.cycletime.infrastructure.database.IssueDependenciesTable
 import io.spiralhouse.cycletime.infrastructure.database.IssueLabelsTable
+import io.spiralhouse.cycletime.infrastructure.database.ProjectsTable
 import kotlinx.coroutines.Dispatchers
 import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.statements.UpdateBuilder
 import org.jetbrains.exposed.sql.transactions.experimental.newSuspendedTransaction
 import org.jetbrains.exposed.sql.transactions.TransactionManager
 import org.slf4j.LoggerFactory
@@ -56,6 +58,8 @@ class ExposedIssueRepository(
 
     companion object {
         private val logger = LoggerFactory.getLogger(ExposedIssueRepository::class.java)
+        private const val BLOCKS = "blocks"
+        private const val MAX_IN_LIST = 200
     }
 
     /**
@@ -77,8 +81,8 @@ class ExposedIssueRepository(
                 (IssuesTable.id eq id.value) and
                 (IssuesTable.deletedAt.isNull())
             }
+            .toIssues()
             .singleOrNull()
-            ?.toIssue()
     }
 
     /**
@@ -339,7 +343,7 @@ class ExposedIssueRepository(
             .selectAll()
             .where { IssuesTable.deletedAt.isNotNull() }
             .orderBy(IssuesTable.deletedAt to SortOrder.DESC)
-            .map { it.toIssue() }
+            .toIssues()
     }
 
     /**
@@ -352,8 +356,20 @@ class ExposedIssueRepository(
         IssuesTable
             .selectAll()
             .where { IssuesTable.id eq id.value }
+            .toIssues()
             .singleOrNull()
-            ?.toIssue()
+    }
+
+    override suspend fun findAll(): List<Issue> = dbQuery {
+        IssuesTable.selectAll().where { IssuesTable.deletedAt.isNull() }.toIssues()
+    }
+
+    override suspend fun findByNumber(projectId: ProjectId, number: Int): Issue? = dbQuery {
+        IssuesTable
+            .selectAll()
+            .where { (IssuesTable.projectId eq projectId.value) and (IssuesTable.number eq number) }
+            .toIssues()
+            .singleOrNull()
     }
 
     /**
@@ -387,145 +403,91 @@ class ExposedIssueRepository(
     }
 
     /**
-     * Updates an existing issue in the database.
-     *
-     * CRITICAL: This method MUST update projectId and parentId to preserve hierarchy relationships.
-     * These fields can change during issue reorganization (e.g., moving stories between epics,
-     * reassigning issues to different projects). The dashboard hierarchy depends on accurate
-     * parent/child relationships.
-     *
-     * Bug fix (SPI-690): Previously omitted projectId and parentId from UPDATE statements,
-     * causing orphaned stories and incorrect hierarchy rendering. These fields are now explicitly
-     * updated to ensure hierarchy consistency.
-     *
-     * @param issue The issue with updated values
+     * Updates an existing row. projectId and parentId must be written too, or moving an issue
+     * would silently orphan it (SPI-690).
      */
     private fun updateIssue(issue: Issue) {
+        numberIfNeeded(issue)
         IssuesTable.update({ IssuesTable.id eq issue.id.value }) {
-            // CRITICAL: Must update projectId and parentId to preserve hierarchy relationships
-            // These can change when reorganizing issues (moving stories between epics, etc.)
-            it[projectId] = issue.projectId?.value
-            it[parentId] = issue.parentId?.value
-            it[title] = issue.title
-            it[description] = issue.description
-            it[type] = issue.type.name
-            it[status] = issue.status.name
-            it[estimate] = if (issue.estimate.hasValue()) issue.estimate.value else null
-            it[assigneeId] = issue.assigneeId
-            it[updatedAt] = issue.updatedAt
+            writeColumns(it, issue)
         }
     }
 
-    /**
-     * Inserts a new issue into the database.
-     *
-     * Creates a new issue record with all required fields. The priority field
-     * defaults to 0 (normal priority) as it's not currently exposed in the domain model.
-     *
-     * @param issue The issue to insert
-     */
     private fun insertIssue(issue: Issue) {
+        numberIfNeeded(issue)
         IssuesTable.insert {
             it[id] = EntityID(issue.id.value, IssuesTable)
-            it[projectId] = issue.projectId?.value
-            it[parentId] = issue.parentId?.value
-            it[title] = issue.title
-            it[description] = issue.description
-            it[type] = issue.type.name
-            it[status] = issue.status.name
-            it[priority] = 0 // Default priority - could be extended in future
-            it[estimate] = if (issue.estimate.hasValue()) issue.estimate.value else null
-            it[assigneeId] = issue.assigneeId
             it[createdAt] = issue.createdAt
-            it[updatedAt] = issue.updatedAt
+            writeColumns(it, issue)
         }
     }
 
+    private fun writeColumns(it: UpdateBuilder<*>, issue: Issue) {
+        it[IssuesTable.projectId] = issue.projectId?.value
+        it[IssuesTable.parentId] = issue.parentId?.value
+        it[IssuesTable.title] = issue.title
+        it[IssuesTable.description] = issue.description
+        it[IssuesTable.type] = issue.type.name
+        it[IssuesTable.status] = issue.status.name
+        it[IssuesTable.priority] = issue.priority.level
+        it[IssuesTable.estimate] = if (issue.estimate.hasValue()) issue.estimate.value else null
+        it[IssuesTable.assigneeId] = issue.assigneeId
+        it[IssuesTable.number] = issue.number
+        it[IssuesTable.position] = issue.position
+        it[IssuesTable.blockedReason] = issue.blockedReason
+        it[IssuesTable.claimedBy] = issue.claimedBy
+        it[IssuesTable.claimedAt] = issue.claimedAt
+        it[IssuesTable.updatedAt] = issue.updatedAt
+    }
+
     /**
-     * Updates the dependency relationships for an issue.
-     *
-     * This method implements a complete replacement strategy for dependencies:
-     * 1. Removes all existing dependency relationships for the issue
-     * 2. Creates new dependency records based on the current state
-     *
-     * The design handles overlapping relationships (where an issue both depends on
-     * and is blocked by the same issue) by combining the types into a single record.
-     * This ensures we don't violate the unique constraint on (blockerId, blockedId).
-     *
-     * @param issue The issue whose dependencies should be updated
+     * Takes the next number from the project's counter. The update locks the project row until
+     * the transaction ends, so two writers cannot get the same number, and a number is never
+     * handed out twice.
+     */
+    private fun numberIfNeeded(issue: Issue) {
+        val project = issue.projectId?.value ?: return
+        if (issue.number != null) return
+        ProjectsTable.update({ ProjectsTable.id eq project }) {
+            with(SqlExpressionBuilder) { it.update(nextIssueNumber, nextIssueNumber + 1) }
+        }
+        val next = ProjectsTable
+            .select(ProjectsTable.nextIssueNumber)
+            .where { ProjectsTable.id eq project }
+            .singleOrNull()
+            ?.get(ProjectsTable.nextIssueNumber)
+            ?: return
+        issue.assignNumber(next - 1)
+    }
+
+    /**
+     * Replaces the blocker and label rows owned by an issue. A row in the dependencies table
+     * means "blocked_id is blocked by blocker_id"; rows that older versions wrote with another
+     * type mean the same.
      */
     private fun updateIssueDependencies(issue: Issue) {
-        // Delete all existing dependencies for this issue (both directions)
         deleteIssueDependencies(issue.id)
-
-        // Collect all relationships to handle overlaps
-        val relationships = mutableMapOf<Pair<String, String>, MutableSet<DependencyType>>()
-
-        // Process dependency relationships (this issue depends on others)
-        issue.dependencies.forEach { dependencyId ->
-            val key = Pair(dependencyId.value, issue.id.value)
-            relationships.getOrPut(key) { mutableSetOf() }.add(DependencyType.DEPENDS_ON)
+        issue.blockedBy.forEach { blocker ->
+            IssueDependenciesTable.insert {
+                it[id] = "${blocker.value}_${issue.id.value}"
+                it[blockerId] = blocker.value
+                it[blockedId] = issue.id.value
+                it[dependencyType] = BLOCKS
+                it[createdAt] = issue.updatedAt
+            }
         }
-
-        // Process blocker relationships (this issue is blocked by others)
-        issue.blockedBy.forEach { blockerId ->
-            val key = Pair(blockerId.value, issue.id.value)
-            relationships.getOrPut(key) { mutableSetOf() }.add(DependencyType.BLOCKED_BY)
-        }
-
-        // Insert combined relationships
-        relationships.forEach { (blockerBlocked, types) ->
-            val (blockerId, blockedId) = blockerBlocked
-            val combinedType = types.sorted().joinToString(",") { it.value }
-
-            createDependencyRecord(
-                blockerId = blockerId,
-                blockedId = blockedId,
-                typeString = combinedType,
-                createdAt = issue.updatedAt
-            )
+        IssueLabelsTable.deleteWhere { IssueLabelsTable.issueId eq issue.id.value }
+        issue.labels.forEach { value ->
+            IssueLabelsTable.insert {
+                it[issueId] = issue.id.value
+                it[label] = value
+            }
         }
     }
 
     /**
-     * Creates a single dependency record in the database.
-     *
-     * @param blockerId The ID of the blocking issue
-     * @param blockedId The ID of the blocked issue
-     * @param typeString The type(s) of dependency relationship (may be comma-separated)
-     * @param createdAt The timestamp for the relationship
-     */
-    private fun createDependencyRecord(
-        blockerId: String,
-        blockedId: String,
-        typeString: String,
-        createdAt: kotlinx.datetime.Instant
-    ) {
-        IssueDependenciesTable.insert {
-            it[id] = "${blockerId}_${typeString}_${blockedId}"
-            it[IssueDependenciesTable.blockerId] = blockerId
-            it[IssueDependenciesTable.blockedId] = blockedId
-            it[dependencyType] = typeString
-            it[IssueDependenciesTable.createdAt] = createdAt
-        }
-    }
-
-    /**
-     * Deletes dependency relationships owned by an issue.
-     *
-     * ONLY removes relationships where this issue is the `blockedId` (the owner).
-     * Does NOT delete relationships where this issue is the `blockerId` (referenced by others).
-     *
-     * This ensures that saving an issue only affects its own dependency lists
-     * and doesn't delete relationships owned by other issues.
-     *
-     * Example: If issueA depends on issueB:
-     * - Record: blockerId=issueB, blockedId=issueA, type=depends
-     * - Owned by issueA (appears in issueA.dependencies)
-     * - deleteIssueDependencies(issueA) deletes it ✓
-     * - deleteIssueDependencies(issueB) does NOT delete it ✓
-     *
-     * @param issueId The issue ID whose owned dependencies should be removed
+     * Removes the rows in which this issue is the blocked one. Rows where it blocks others
+     * belong to those issues and are left alone.
      */
     private fun deleteIssueDependencies(issueId: IssueId) {
         IssueDependenciesTable.deleteWhere {
@@ -533,79 +495,55 @@ class ExposedIssueRepository(
         }
     }
 
-    /**
-     * Loads all dependency relationships for an issue.
-     *
-     * Queries the IssueDependenciesTable to find all relationships where this issue
-     * is the blocked party, then categorizes them by relationship type.
-     *
-     * @param issueId The issue ID to load dependencies for
-     * @return Pair of (dependencies, blockedBy) lists of issue IDs
-     */
-    private fun loadIssueDependencies(issueId: String): DependencyRelationships {
-        val dependencies = mutableSetOf<IssueId>()
-        val blockedBy = mutableSetOf<IssueId>()
+    /** Reconstitutes the selected issues, loading blockers and labels in one query each. */
+    private fun Query.toIssues(): List<Issue> {
+        val rows = toList()
+        if (rows.isEmpty()) return emptyList()
+        val ids = rows.map { it[IssuesTable.id].value }
+        // Above this size, reading the whole table is cheaper than a huge IN list.
+        val narrow = ids.size <= MAX_IN_LIST
 
-        IssueDependenciesTable
-            .selectAll()
-            .where { IssueDependenciesTable.blockedId eq issueId }
-            .forEach { row ->
-                val blockerId = IssueId.fromString(row[IssueDependenciesTable.blockerId])
-                val depType = row[IssueDependenciesTable.dependencyType]
+        val blockers = IssueDependenciesTable
+            .select(IssueDependenciesTable.blockedId, IssueDependenciesTable.blockerId)
+            .apply { if (narrow) where { IssueDependenciesTable.blockedId inList ids } }
+            .groupBy(
+                { it[IssueDependenciesTable.blockedId] },
+                { IssueId.fromString(it[IssueDependenciesTable.blockerId]) }
+            )
+        val labels = IssueLabelsTable
+            .select(IssueLabelsTable.issueId, IssueLabelsTable.label)
+            .apply { if (narrow) where { IssueLabelsTable.issueId inList ids } }
+            .groupBy({ it[IssueLabelsTable.issueId] }, { it[IssueLabelsTable.label] })
 
-                when (depType) {
-                    DependencyType.DEPENDS_ON.value -> dependencies.add(blockerId)
-                    DependencyType.BLOCKED_BY.value -> blockedBy.add(blockerId)
-                    else -> {
-                        // Handle legacy data with comma-separated types
-                        val types = depType.split(",")
-                        if ("depends" in types) dependencies.add(blockerId)
-                        if ("blocks" in types) blockedBy.add(blockerId)
-                    }
-                }
-            }
-
-        return DependencyRelationships(
-            dependencies = dependencies.toList(),
-            blockedBy = blockedBy.toList()
-        )
+        return rows.map { row ->
+            val id = row[IssuesTable.id].value
+            row.toIssue(blockers[id].orEmpty(), labels[id].orEmpty())
+        }
     }
 
-    /**
-     * Converts a database row to an Issue domain entity.
-     *
-     * This method handles the complete reconstitution of an Issue aggregate,
-     * including loading all its dependency relationships and converting database
-     * values to domain value objects.
-     *
-     * Special handling:
-     * - Empty projectId strings are treated as null (for backward compatibility)
-     * - Missing estimates default to Estimate.none()
-     * - Dependencies are loaded from the separate relationship table
-     *
-     * @receiver ResultRow from the IssuesTable query
-     * @return The fully reconstituted Issue entity
-     */
-    private fun ResultRow.toIssue(): Issue {
-        val issueId = this[IssuesTable.id].value
-        val relationships = loadIssueDependencies(issueId)
-
-        // Build snapshot for reconstitution
+    private fun ResultRow.toIssue(blockers: List<IssueId>, labels: List<String>): Issue {
         val snapshot = IssueSnapshot(
-            id = IssueId.fromString(issueId),
+            id = IssueId.fromString(this[IssuesTable.id].value),
             title = this[IssuesTable.title],
             description = this[IssuesTable.description],
             type = IssueType.fromString(this[IssuesTable.type]),
             status = IssueStatus.fromString(this[IssuesTable.status]),
             parentId = this[IssuesTable.parentId]?.let { IssueId.fromString(it) },
-            projectId = this[IssuesTable.projectId]?.let { ProjectId.fromString(it) },
+            // Empty strings were written by early versions for "no project".
+            projectId = this[IssuesTable.projectId]?.takeIf { it.isNotBlank() }?.let { ProjectId.fromString(it) },
             estimate = this[IssuesTable.estimate]?.let { Estimate.of(it) } ?: Estimate.none(),
             assigneeId = this[IssuesTable.assigneeId],
-            dependencies = relationships.dependencies,
-            blockedBy = relationships.blockedBy,
+            blockedBy = blockers,
             createdAt = this[IssuesTable.createdAt],
             updatedAt = this[IssuesTable.updatedAt],
-            deletedAt = this[IssuesTable.deletedAt]
+            deletedAt = this[IssuesTable.deletedAt],
+            priority = Priority.fromLevel(this[IssuesTable.priority]),
+            number = this[IssuesTable.number],
+            position = this[IssuesTable.position],
+            labels = labels,
+            blockedReason = this[IssuesTable.blockedReason],
+            claimedBy = this[IssuesTable.claimedBy],
+            claimedAt = this[IssuesTable.claimedAt]
         )
 
         return Issue.fromSnapshot(snapshot, timeProvider)
@@ -648,8 +586,8 @@ class ExposedIssueRepository(
             .where {
                 condition() and IssuesTable.deletedAt.isNull()
             }
-            .orderBy(IssuesTable.createdAt to SortOrder.ASC)
-            .map { it.toIssue() }
+            .orderBy(IssuesTable.createdAt to SortOrder.ASC, IssuesTable.number to SortOrder.ASC)
+            .toIssues()
     }
 
     /**
@@ -666,7 +604,7 @@ class ExposedIssueRepository(
                 IssuesTable.deletedAt.isNotNull() and
                 (IssuesTable.deletedAt less cutoffDate)
             }
-            .map { it.toIssue() }
+            .toIssues()
     }
 
     /**
@@ -684,6 +622,8 @@ class ExposedIssueRepository(
                 (IssueDependenciesTable.blockerId eq id.value) or
                 (IssueDependenciesTable.blockedId eq id.value)
             }
+
+            IssueLabelsTable.deleteWhere { IssueLabelsTable.issueId eq id.value }
 
             // Then hard delete the issue itself
             IssuesTable.deleteWhere { IssuesTable.id eq id.value }
@@ -759,33 +699,5 @@ class ExposedIssueRepository(
         }
 
         return issues.sortedByDescending { calculateDepth(it) }
-    }
-
-    // ================== Data Classes ==================
-
-    /**
-     * Internal data class for managing dependency relationships.
-     *
-     * @property dependencies List of issues this issue depends on
-     * @property blockedBy List of issues blocking this issue
-     */
-    private data class DependencyRelationships(
-        val dependencies: List<IssueId>,
-        val blockedBy: List<IssueId>
-    )
-
-    /**
-     * Enum representing types of dependency relationships.
-     *
-     * Using an enum provides type safety and prevents typos in dependency type strings.
-     */
-    private enum class DependencyType(val value: String) : Comparable<DependencyType> {
-        DEPENDS_ON("depends"),
-        BLOCKED_BY("blocks");
-
-        companion object {
-            fun fromString(value: String): DependencyType? =
-                entries.find { it.value == value }
-        }
     }
 }

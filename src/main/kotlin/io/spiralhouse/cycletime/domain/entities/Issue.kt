@@ -21,18 +21,27 @@ data class IssueSnapshot(
     val projectId: ProjectId?,
     val estimate: Estimate,
     val assigneeId: String?,
-    val dependencies: List<IssueId>,
     val blockedBy: List<IssueId>,
     val createdAt: Instant,
     val updatedAt: Instant,
-    val deletedAt: Instant? = null
+    val deletedAt: Instant? = null,
+    val priority: Priority = Priority.NONE,
+    val number: Int? = null,
+    val position: Int? = null,
+    val labels: List<String> = emptyList(),
+    val blockedReason: String? = null,
+    val claimedBy: String? = null,
+    val claimedAt: Instant? = null
 )
 
 /**
  * Domain entity representing an Issue with rich business logic.
  *
  * An Issue represents work items in the system with support for hierarchy,
- * status transitions, estimation, and dependency management.
+ * status transitions, estimation, and blockers.
+ *
+ * Besides parent/child there is one relationship between issues, "A is blocked by B":
+ * A cannot start until B is done or canceled. It is held in [blockedBy].
  *
  * This entity follows Domain-Driven Design principles with:
  * - Factory methods for controlled instantiation
@@ -40,40 +49,74 @@ data class IssueSnapshot(
  * - Snapshot pattern for persistence
  */
 class Issue private constructor(
-    val id: IssueId,
-    private var _title: String,
-    private var _description: String?,
-    val type: IssueType,
-    private var _status: IssueStatus,
-    val parentId: IssueId?,
-    val projectId: ProjectId?,
-    private var _estimate: Estimate,
-    private var _assigneeId: String?,
-    private val _dependencies: MutableSet<IssueId>,
-    private val _blockedBy: MutableSet<IssueId>,
-    val createdAt: Instant,
-    private var _updatedAt: Instant,
-    private val _deletedAt: Instant?,
+    state: IssueSnapshot,
     private val timeProvider: TimeProvider
 ) {
-    val title: String get() = _title
-    val description: String? get() = _description
-    val status: IssueStatus get() = _status
-    val estimate: Estimate get() = _estimate
-    val assigneeId: String? get() = _assigneeId
-    val dependencies: List<IssueId> get() = _dependencies.toList()
+    val id: IssueId = state.id
+    val type: IssueType = state.type
+    val projectId: ProjectId? = state.projectId
+    val parentId: IssueId? = state.parentId
+    val createdAt: Instant = state.createdAt
+    val deletedAt: Instant? = state.deletedAt
+
+    var title: String = state.title
+        private set
+    var description: String? = state.description
+        private set
+    var status: IssueStatus = state.status
+        private set
+    var estimate: Estimate = state.estimate
+        private set
+    var assigneeId: String? = state.assigneeId
+        private set
+    var priority: Priority = state.priority
+        private set
+
+    /** Number within the project, never reused. Assigned when first saved. */
+    var number: Int? = state.number
+        private set
+
+    /** Explicit order within the project; null means creation order. */
+    var position: Int? = state.position
+        private set
+
+    /** Why the issue was marked blocked by hand; null when it is not. */
+    var blockedReason: String? = state.blockedReason
+        private set
+
+    /** The agent session working on (or about to work on) this issue. */
+    var claimedBy: String? = state.claimedBy
+        private set
+    var claimedAt: Instant? = state.claimedAt
+        private set
+    var updatedAt: Instant = state.updatedAt
+        private set
+
+    private val _blockedBy: MutableSet<IssueId> = state.blockedBy.toMutableSet()
+    private val _labels: MutableSet<String> = state.labels.toMutableSet()
+
     val blockedBy: List<IssueId> get() = _blockedBy.toList()
-    val updatedAt: Instant get() = _updatedAt
-    val deletedAt: Instant? get() = _deletedAt
+    val labels: List<String> get() = _labels.sorted()
+
+    /** Done or canceled: nothing waits for it any more. */
+    val isFinished: Boolean get() = status == IssueStatus.DONE || status == IssueStatus.CANCELED
 
     /**
      * Updates the issue status following valid transition rules.
      */
     fun updateStatus(newStatus: IssueStatus) {
-        if (!_status.canTransitionTo(newStatus)) {
-            throw DomainException("Cannot transition from ${_status.name} to ${newStatus.name}")
+        if (!status.canTransitionTo(newStatus)) {
+            throw DomainException("Cannot transition from ${status.name} to ${newStatus.name}")
         }
-        _status = newStatus
+        setStatus(newStatus)
+    }
+
+    /**
+     * Sets the status directly. Used by task operations (start, complete, reopen, roll-up),
+     * which enforce their own rules.
+     */
+    fun setStatus(newStatus: IssueStatus) {
+        status = newStatus
         updateTimestamp()
     }
 
@@ -82,7 +125,7 @@ class Issue private constructor(
      */
     fun updateTitle(newTitle: String) {
         validateTitle(newTitle)
-        _title = newTitle
+        title = newTitle
         updateTimestamp()
     }
 
@@ -90,7 +133,7 @@ class Issue private constructor(
      * Updates the issue description.
      */
     fun updateDescription(newDescription: String?) {
-        _description = newDescription
+        description = newDescription
         updateTimestamp()
     }
 
@@ -98,8 +141,57 @@ class Issue private constructor(
      * Updates the issue assignee.
      */
     fun updateAssignee(newAssigneeId: String?) {
-        _assigneeId = newAssigneeId
+        assigneeId = newAssigneeId
         updateTimestamp()
+    }
+
+    fun updatePriority(newPriority: Priority) {
+        priority = newPriority
+        updateTimestamp()
+    }
+
+    fun updatePosition(newPosition: Int?) {
+        position = newPosition
+        updateTimestamp()
+    }
+
+    fun updateLabels(newLabels: Collection<String>) {
+        val cleaned = newLabels.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleaned.any { it.length > MAX_LABEL_LENGTH }) {
+            throw DomainException("Labels cannot exceed $MAX_LABEL_LENGTH characters")
+        }
+        _labels.clear()
+        _labels.addAll(cleaned)
+        updateTimestamp()
+    }
+
+    fun block(reason: String) {
+        if (reason.isBlank()) {
+            throw DomainException("A reason is required to mark an issue blocked")
+        }
+        blockedReason = reason.trim()
+        updateTimestamp()
+    }
+
+    fun unblock() {
+        blockedReason = null
+        updateTimestamp()
+    }
+
+    fun claim(session: String) {
+        claimedBy = session
+        claimedAt = timeProvider.now()
+    }
+
+    fun releaseClaim() {
+        claimedBy = null
+        claimedAt = null
+    }
+
+    /** Called once by the repository when the issue is first stored. */
+    fun assignNumber(newNumber: Int) {
+        check(number == null) { "Issue already has a number" }
+        number = newNumber
     }
 
     /**
@@ -124,29 +216,7 @@ class Issue private constructor(
             }
         }
 
-        _estimate = newEstimate
-        updateTimestamp()
-    }
-
-    /**
-     * Adds a dependency (this issue depends on the specified issue).
-     */
-    fun addDependency(dependencyId: IssueId) {
-        if (dependencyId == id) {
-            throw DomainException("Issue cannot depend on itself")
-        }
-        if (_dependencies.contains(dependencyId)) {
-            throw DomainException("Dependency already exists")
-        }
-        _dependencies.add(dependencyId)
-        updateTimestamp()
-    }
-
-    /**
-     * Removes a dependency.
-     */
-    fun removeDependency(dependencyId: IssueId) {
-        _dependencies.remove(dependencyId)
+        estimate = newEstimate
         updateTimestamp()
     }
 
@@ -170,14 +240,10 @@ class Issue private constructor(
     }
 
     /**
-     * Checks if this issue has any dependencies.
+     * True when the issue has blockers or is marked blocked. Whether those blockers are
+     * finished is a question for [io.spiralhouse.cycletime.domain.services.TaskGraph].
      */
-    fun hasDependencies(): Boolean = _dependencies.isNotEmpty()
-
-    /**
-     * Checks if this issue is blocked by other issues.
-     */
-    fun isBlocked(): Boolean = _blockedBy.isNotEmpty()
+    fun isBlocked(): Boolean = _blockedBy.isNotEmpty() || blockedReason != null
 
     /**
      * Checks if this issue can be estimated based on its type.
@@ -204,28 +270,35 @@ class Issue private constructor(
     fun toSnapshot(): IssueSnapshot {
         return IssueSnapshot(
             id = id,
-            title = _title,
-            description = _description,
+            title = title,
+            description = description,
             type = type,
-            status = _status,
+            status = status,
             parentId = parentId,
             projectId = projectId,
-            estimate = _estimate,
-            assigneeId = _assigneeId,
-            dependencies = _dependencies.toList(),
-            blockedBy = _blockedBy.toList(),
+            estimate = estimate,
+            assigneeId = assigneeId,
+            blockedBy = blockedBy,
             createdAt = createdAt,
-            updatedAt = _updatedAt,
-            deletedAt = _deletedAt
+            updatedAt = updatedAt,
+            deletedAt = deletedAt,
+            priority = priority,
+            number = number,
+            position = position,
+            labels = labels,
+            blockedReason = blockedReason,
+            claimedBy = claimedBy,
+            claimedAt = claimedAt
         )
     }
 
     private fun updateTimestamp() {
-        _updatedAt = timeProvider.now()
+        updatedAt = timeProvider.now()
     }
 
     companion object {
         private const val MAX_TITLE_LENGTH = 255
+        private const val MAX_LABEL_LENGTH = 100
 
         /**
          * Factory method to create a new Issue.
@@ -257,21 +330,21 @@ class Issue private constructor(
 
             val now = timeProvider.now()
             return Issue(
-                id = IssueId.generate(),
-                _title = title,
-                _description = description,
-                type = type,
-                _status = IssueStatus.BACKLOG,
-                parentId = parentId,
-                projectId = projectId,
-                _estimate = Estimate.none(),
-                _assigneeId = null,
-                _dependencies = mutableSetOf(),
-                _blockedBy = mutableSetOf(),
-                createdAt = now,
-                _updatedAt = now,
-                _deletedAt = null,
-                timeProvider = timeProvider
+                IssueSnapshot(
+                    id = IssueId.generate(),
+                    title = title,
+                    description = description,
+                    type = type,
+                    status = IssueStatus.BACKLOG,
+                    parentId = parentId,
+                    projectId = projectId,
+                    estimate = Estimate.none(),
+                    assigneeId = null,
+                    blockedBy = emptyList(),
+                    createdAt = now,
+                    updatedAt = now
+                ),
+                timeProvider
             )
         }
 
@@ -284,23 +357,7 @@ class Issue private constructor(
         ): Issue {
             requireNotNull(timeProvider) { "TimeProvider cannot be null" }
 
-            return Issue(
-                id = snapshot.id,
-                _title = snapshot.title,
-                _description = snapshot.description,
-                type = snapshot.type,
-                _status = snapshot.status,
-                parentId = snapshot.parentId,
-                projectId = snapshot.projectId,
-                _estimate = snapshot.estimate,
-                _assigneeId = snapshot.assigneeId,
-                _dependencies = snapshot.dependencies.toMutableSet(),
-                _blockedBy = snapshot.blockedBy.toMutableSet(),
-                createdAt = snapshot.createdAt,
-                _updatedAt = snapshot.updatedAt,
-                _deletedAt = snapshot.deletedAt,
-                timeProvider = timeProvider
-            )
+            return Issue(snapshot, timeProvider)
         }
 
         private fun validateTitle(title: String) {

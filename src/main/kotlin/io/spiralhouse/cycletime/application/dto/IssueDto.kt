@@ -29,14 +29,18 @@ data class IssueDto(
     val projectId: ProjectId?,
     val estimate: Estimate,
     val assigneeId: String?,
-    val dependencies: List<@Serializable(with = IssueIdSerializer::class) IssueId>,
     val blockedBy: List<@Serializable(with = IssueIdSerializer::class) IssueId>,
     @Serializable(with = InstantSerializer::class)
     val createdAt: Instant,
     @Serializable(with = InstantSerializer::class)
     val updatedAt: Instant,
     @Serializable(with = NullableInstantSerializer::class)
-    val deletedAt: Instant? = null
+    val deletedAt: Instant? = null,
+    val priority: Priority = Priority.NONE,
+    val number: Int? = null,
+    val position: Int? = null,
+    val labels: List<String> = emptyList(),
+    val blockedReason: String? = null
 ) {
     companion object {
         /**
@@ -53,11 +57,15 @@ data class IssueDto(
                 projectId = issue.projectId,
                 estimate = issue.estimate,
                 assigneeId = issue.assigneeId,
-                dependencies = issue.dependencies,
                 blockedBy = issue.blockedBy,
                 createdAt = issue.createdAt,
                 updatedAt = issue.updatedAt,
-                deletedAt = issue.deletedAt
+                deletedAt = issue.deletedAt,
+                priority = issue.priority,
+                number = issue.number,
+                position = issue.position,
+                labels = issue.labels,
+                blockedReason = issue.blockedReason
             )
         }
     }
