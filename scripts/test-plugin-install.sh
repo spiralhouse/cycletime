@@ -56,6 +56,9 @@ cd /
 [ -z "$("$launcher" context 2>&1)" ] || die "the hook must be silent in a folder without a project"
 cd "$work"
 
+step "the command for the terminal"
+expect "$("$HOME/.cycletime/bin/cycletime" status)" "is running"
+
 step "version $("$launcher" version)"
 start=$(date +%s)
 "$launcher" stop

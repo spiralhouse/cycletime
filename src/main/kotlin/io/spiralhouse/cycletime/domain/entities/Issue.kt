@@ -183,6 +183,17 @@ class Issue private constructor(
         claimedAt = timeProvider.now()
     }
 
+    /**
+     * The claiming session went away with the work unfinished. It holds nothing any more, but
+     * the claim is remembered so that the task is offered first.
+     */
+    fun interruptClaim() {
+        claimedAt = null
+    }
+
+    /** True after [interruptClaim], until someone claims or releases the issue. */
+    val isInterrupted: Boolean get() = claimedBy != null && claimedAt == null
+
     fun releaseClaim() {
         claimedBy = null
         claimedAt = null

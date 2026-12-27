@@ -538,9 +538,8 @@ The v1 API includes several performance optimizations:
 
 ## Support and Resources
 
-- **API Documentation**: [OpenAPI Specification](../reference/openapi.yaml)
-- **Integration Examples**: [Client Examples](../examples/clients/)
-- **Support Channel**: [GitHub Issues](https://github.com/your-org/cycletime/issues)
+- **API Documentation**: [OpenAPI Specification](../../../src/main/resources/openapi/documentation.yaml)
+- **Support Channel**: [GitHub Issues](https://github.com/spiralhouse/cycletime/issues)
 - **Migration Assistance**: Contact the development team for migration support
 
 ## Next Steps

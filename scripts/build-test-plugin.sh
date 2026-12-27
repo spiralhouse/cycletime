@@ -24,7 +24,7 @@ cd "$repo"
 sum() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -c1-8; }
 base=$(cat plugin/release/version)
 if [ "$kind" = jar ]; then
-    ${GRADLE:-./gradlew} --console=plain -q buildFatJar
+    ${GRADLE:-./gradlew} -q buildFatJar
     program=$repo/build/libs/cycletime-server.jar
     # Its own version, so that a changed test build is never mistaken for one already in ~/.cycletime
     version=$base-test.$(sum "$program")
@@ -33,7 +33,7 @@ if [ "$kind" = jar ]; then
 else
     if [ -z "$binary" ]; then
         : "${GRAALVM_HOME:?set GRAALVM_HOME to a GraalVM 21, or use --jar}"
-        ${GRADLE:-./gradlew} --console=plain -q nativeCompile
+        ${GRADLE:-./gradlew} -q nativeCompile
         binary=$repo/build/native/nativeCompile/cycletime
     fi
     program=$binary

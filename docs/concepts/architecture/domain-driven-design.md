@@ -4,7 +4,7 @@ type: concept
 domain: [architecture]
 description: "Core principles of Domain-Driven Design and why CycleTime uses DDD"
 dependencies: []
-related: [../domain-model/domain-entities.md, ../domain-model/value-objects.md, ../domain-model/repository-pattern.md]
+related: [../../architecture/overview.md, ../../patterns/architecture/dependency-injection.md]
 keywords: [ddd, domain-driven-design, architecture, domain-model, bounded-context]
 audience: [developers, architects]
 last_updated: 2025-10-19
@@ -289,16 +289,13 @@ Related logic stays together. Finding and modifying business rules is straightfo
 
 Swapping infrastructure (SQLite → H2, adding Linear integration) requires no domain changes.
 
-## Related Concepts
+## In the code
 
-- [Domain Entities](../domain-model/domain-entities.md) - How to implement entities in practice
-- [Value Objects](../domain-model/value-objects.md) - Strong typing with value objects
-- [Repository Pattern](../domain-model/repository-pattern.md) - Data access abstraction
-- [Unit of Work](../domain-model/unit-of-work.md) - Transaction management
+- [Entities](../../../src/main/kotlin/io/spiralhouse/cycletime/domain/entities) and [value objects](../../../src/main/kotlin/io/spiralhouse/cycletime/domain/valueobjects)
+- [Repository interfaces](../../../src/main/kotlin/io/spiralhouse/cycletime/domain/repositories) and their [implementations with Exposed](../../../src/main/kotlin/io/spiralhouse/cycletime/infrastructure/persistence)
+- [Rules that span several entities](../../../src/main/kotlin/io/spiralhouse/cycletime/domain/services)
 
 ## Next Steps
 
-- **Understand entities**: Read [Domain Entities](../domain-model/domain-entities.md) for implementation guidance
-- **Learn value objects**: See [Value Objects](../domain-model/value-objects.md) for type safety patterns
-- **Explore repositories**: Review [Repository Pattern](../domain-model/repository-pattern.md) for data access design
+- **Wire a service**: Read [Dependency injection](../../patterns/architecture/dependency-injection.md)
 - **Study the architecture**: Read [CycleTime Architecture](../../architecture/overview.md) for complete system design

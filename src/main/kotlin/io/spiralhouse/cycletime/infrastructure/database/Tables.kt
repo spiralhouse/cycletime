@@ -26,7 +26,8 @@ object ProjectsTable : IdTable<String>("projects") {
 
     init {
         index(false, deletedAt, id)
-        uniqueIndex(key)
+        // Not unique: on a team server each team numbers its own projects.
+        index(false, key)
     }
 }
 

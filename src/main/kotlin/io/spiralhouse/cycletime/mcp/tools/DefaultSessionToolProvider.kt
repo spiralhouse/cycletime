@@ -28,7 +28,7 @@ class DefaultSessionToolProvider(
                 workspaces,
                 ToolHints(idempotent = true, alwaysLoad = true)
             ) { args ->
-                val project = workspaces.resolve(args.text("project"), rebind = args.text("project") != null)
+                val project = workspaces.resolve(args.text("project"))
                 describeNext(nextTasks, issueService, project.id)
             }
         )
@@ -37,13 +37,17 @@ class DefaultSessionToolProvider(
     override fun getAsyncTools(): List<Tool> = definitions
 }
 
-/** Claims the next task of the project and words the answer. */
+/**
+ * Words the next task of the project. With [claim] it is also reserved for the caller;
+ * without, this is only a preview.
+ */
 internal suspend fun describeNext(
     nextTasks: NextTaskService,
     issueService: IssueApplicationService,
-    projectId: ProjectId
+    projectId: ProjectId,
+    claim: Boolean = true
 ): JsonObject {
-    val result = nextTasks.next(projectId)
+    val result = nextTasks.next(projectId, claim)
     val board = Board(result.graph, issueService.prefixes())
     val choice = result.choice ?: return nothingReady(board, result)
     val issue = choice.issue
@@ -51,7 +55,8 @@ internal suspend fun describeNext(
     val parent = result.graph.ancestors(issue).firstOrNull()
     val why = when (choice.why) {
         NextTaskRule.Why.RESUME_OWN -> "resume: you already have it in progress"
-        NextTaskRule.Why.RESUME_ABANDONED -> "resume: started earlier by a session that ended or went quiet"
+        NextTaskRule.Why.RESUME_INTERRUPTED ->
+            "resume: interrupted, the session that had it ended or went quiet before finishing"
         NextTaskRule.Why.NEW -> {
             val inherited = urgency.inheritedFrom
             when {
@@ -75,8 +80,13 @@ internal suspend fun describeNext(
         ),
         "why" to why,
         "ready" to choice.readyCount,
+        "alsoInProgress" to result.othersInProgress.map { "${board.key(it)} ${it.title} (another session)" },
         "done" to "${result.total - result.unfinished}/${result.total}",
-        "then" to "issue_start_issue, and issue_complete_issue when finished"
+        "then" to if (claim) {
+            "issue_start_issue, and issue_complete_issue when finished"
+        } else {
+            "not reserved yet: issue_start_issue when you begin it"
+        }
     )
 }
 
@@ -87,6 +97,7 @@ private fun nothingReady(board: Board, result: NextTaskResult): JsonObject = com
         else -> "Nothing is ready to start; see waiting"
     },
     "done" to "${result.total - result.unfinished}/${result.total}",
+    "alsoInProgress" to result.othersInProgress.map { "${board.key(it)} ${it.title} (another session)" },
     "waiting" to result.waiting.take(MAX_WAITING).map {
         compact(
             "key" to board.key(it.issue),

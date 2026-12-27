@@ -5,7 +5,10 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 
-/** The folder an agent is working on: the git root if there is one, else the folder itself. */
+/**
+ * The folder an agent is working on: the git root if there is one, else the folder itself.
+ * Every worktree of a repository counts as that repository.
+ */
 fun findWorkspace(
     env: Map<String, String> = System.getenv(),
     workingDirectory: Path = Paths.get("")
@@ -14,8 +17,25 @@ fun findWorkspace(
     val start = (named?.takeIf(Files::isDirectory) ?: workingDirectory).toAbsolutePath()
     val real = runCatching { start.toRealPath() }.getOrDefault(start.normalize())
     // A worktree has a .git file, a repository a .git folder.
-    return generateSequence(real) { it.parent }.firstOrNull { Files.exists(it.resolve(".git")) } ?: real
+    val root = generateSequence(real) { it.parent }.firstOrNull { Files.exists(it.resolve(".git")) } ?: return real
+    return mainRepository(root) ?: root
 }
+
+/**
+ * For a linked worktree, the repository it belongs to, found through the common git directory.
+ * Null for anything else, including submodules, which are projects of their own.
+ */
+private fun mainRepository(root: Path): Path? = runCatching {
+    val pointer = root.resolve(".git")
+    if (!Files.isRegularFile(pointer)) return null
+    val gitDirectory = root.resolve(Files.readString(pointer).trim().removePrefix("gitdir:").trim())
+    // Only a worktree's git directory names a common one.
+    val commonFile = gitDirectory.resolve("commondir")
+    if (!Files.isRegularFile(commonFile)) return null
+    val common = gitDirectory.resolve(Files.readString(commonFile).trim()).toRealPath()
+    // A bare repository has no checkout of its own; its directory then stands for all of them.
+    if (common.fileName.toString() == ".git") common.parent else common
+}.getOrNull()
 
 /** Percent-encoded UTF-8, so that any path fits in a header. */
 fun encodeHeader(path: Path): String =

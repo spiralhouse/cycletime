@@ -987,9 +987,7 @@ fun validateToolSchema(tool: Tool) {
 
 For specific issues, refer to these troubleshooting guides:
 
-- **[MCP Troubleshooting Overview](../troubleshooting/mcp/overview.md)** - General troubleshooting approach
-- **[Connection Issues](../troubleshooting/mcp/connection-issues.md)** - Streamable HTTP connection problems
-- **[Protocol Validation Issues](../troubleshooting/mcp/protocol-validation-issues.md)** - JSON-RPC format errors
+- **[Recovery checklist](../troubleshooting/mcp/recovery-checklist.md)** - From a restart to restoring a backup
 - **[Error Codes Reference](../troubleshooting/mcp/error-codes.md)** - Complete error code catalog
 
 ## See Also
@@ -1000,7 +998,7 @@ For specific issues, refer to these troubleshooting guides:
 - [Streamable HTTP Transport Pattern](../../patterns/mcp/streamable-http-transport-pattern.md) - Transport layer
 
 ### Development Resources
-- [Testing Standards](.claude/shared/testing-standards.md) - Testing strategy
+- [Testing Standards](../../../.claude/shared/testing-standards.md) - Testing strategy
 - [Development Setup](./development-setup.md) - Environment configuration
 
 ### External References

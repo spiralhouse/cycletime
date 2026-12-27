@@ -4,7 +4,7 @@ type: concept
 domain: [mcp, protocol, architecture]
 description: "Core concepts of Model Context Protocol for Claude Code integration"
 dependencies: []
-related: [streamable-http-transport-pattern.md, json-rpc-pattern.md, session-integration-pattern.md]
+related: [../../patterns/mcp/streamable-http-transport-pattern.md, ../../patterns/mcp/json-rpc-pattern.md, ../../patterns/mcp/session-integration-pattern.md]
 keywords: [mcp, protocol, resources, tools, prompts, sse, json-rpc, claude-code]
 audience: [developers, architects]
 last_updated: 2025-10-19
@@ -401,5 +401,5 @@ To implement MCP in CycleTime, explore these pattern documents:
 ## Related Documentation
 
 - [MCP Architecture Overview](../../architecture/overview.md#mcp-server-integration) - System architecture
-- [MCP Troubleshooting](../../guides/troubleshooting/mcp/overview.md) - Common issues and solutions
+- [Error messages](../../guides/troubleshooting/mcp/error-codes.md) - What each error means
 - [MCP Development Guide](../../guides/development/mcp-development.md) - Development workflows

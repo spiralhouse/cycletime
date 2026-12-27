@@ -28,12 +28,12 @@ Before starting implementation:
 1. **Review UI mockups and design system**:
    - [UI Mockup Catalog](../../reference/ui/mockup-catalog.md) - All available mockups
    - [Viewing Mockups Guide](../ui/viewing-mockups-guide.md) - How to view and test mockups
-   - [Design System Foundation](../../reference/ui/mockup-catalog.md#design-system-foundation) - Complete component showcase
-   - [Layout Template](../../reference/ui/mockup-catalog.md#layout-pattern--navigation-structure) - Navigation structure
-   - [Home Page](../../reference/ui/mockup-catalog.md#home-page) - Project list with completion indicators
-   - [Issue List Page](../../reference/ui/mockup-catalog.md#issues-page) - Issue hierarchy display
-   - [Settings Page](../../reference/ui/mockup-catalog.md#settings-page) - Settings placeholder (SPI-839)
-   - [System Status Page](../../reference/ui/mockup-catalog.md#system-status-page) - System status placeholder (SPI-839)
+   - [Design System Foundation](../../reference/ui/mockup-catalog.md#1-design-system-foundation) - Complete component showcase
+   - [Layout Template](../../reference/ui/mockup-catalog.md#2-layout-pattern--navigation-structure) - Navigation structure
+   - [Home Page](../../reference/ui/mockup-catalog.md#3-home-page) - Project list with completion indicators
+   - [Issue List Page](../../reference/ui/mockup-catalog.md#4-issues-page) - Issue hierarchy display
+   - [Settings Page](../../reference/ui/mockup-catalog.md#5-settings-page) - Settings placeholder (SPI-839)
+   - [System Status Page](../../reference/ui/mockup-catalog.md#6-system-status-page) - System status placeholder (SPI-839)
 
 ## Placeholder Mockups (SPI-839)
 
@@ -175,8 +175,8 @@ div(classes = "$progressBarColor h-2 transition-all") {
 ```
 
 **Reference mockups for server conversion**:
-- [home-page.html](../../reference/ui/mockup-catalog.md#home-page) - Project list implementation
-- [layout-template.html](../../reference/ui/mockup-catalog.md#layout-pattern--navigation-structure) - Navigation structure
+- [home-page.html](../../reference/ui/mockup-catalog.md#3-home-page) - Project list implementation
+- [layout-template.html](../../reference/ui/mockup-catalog.md#2-layout-pattern--navigation-structure) - Navigation structure
 
 ---
 
@@ -650,7 +650,7 @@ class DashboardRoutesIntegrationTest : StringSpec({
    ./gradlew run
    ```
 
-2. Open browser: `http://localhost:8080/dashboard`
+2. Open browser: `http://127.0.0.1:47821/dashboard`
 
 3. Verify:
    - Page loads successfully
@@ -662,7 +662,7 @@ class DashboardRoutesIntegrationTest : StringSpec({
 
 ## Phase 2: Hierarchy Display (Week 2)
 
-**Mockup Reference**: [issues-page.html](../../reference/ui/mockup-catalog.md#issues-page)
+**Mockup Reference**: [issues-page.html](../../reference/ui/mockup-catalog.md#4-issues-page)
 
 ### Goal
 
@@ -952,7 +952,7 @@ get("/projects/{projectId}") {
 
 **Server-Side Rendering Requirements**:
 
-Based on the [issues-page.html mockup](../../reference/ui/mockup-catalog.md#issues-page), the server must provide:
+Based on the [issues-page.html mockup](../../reference/ui/mockup-catalog.md#4-issues-page), the server must provide:
 
 1. **Hierarchical Data Structure**:
    ```kotlin

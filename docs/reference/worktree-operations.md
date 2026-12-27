@@ -239,10 +239,10 @@ git branch | grep feat/ | xargs -I {} git worktree add .worktrees/{} {}
 ## Integration with Workflows
 
 This worktree reference integrates with:
-- [Single Feature Workflow](../development/single-feature-workflow.md) - Single worktree usage
-- [Parallel Development](../testing/parallel-development.md) - Multiple worktree coordination
-- [Branching Strategy](../development/branching-strategy.md) - Branch naming conventions
-- [Linear Integration](../development/linear-branch-integration.md) - Issue-to-branch mapping
+- [Single Feature Workflow](../guides/development/feature-workflow.md) - Single worktree usage
+- [Parallel Development](../guides/testing/parallel-testing-guide.md) - Multiple worktree coordination
+- [Branching Strategy](../guides/development/branching-strategy.md) - Branch naming conventions
+- [Linear Integration](../guides/development/linear-integration.md) - Issue-to-branch mapping
 
 ## Quick Commands
 

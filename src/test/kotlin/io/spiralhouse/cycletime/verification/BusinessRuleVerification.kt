@@ -9,6 +9,7 @@ import io.spiralhouse.cycletime.domain.services.SystemTimeProvider
 import io.spiralhouse.cycletime.domain.valueobjects.*
 import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
 import io.spiralhouse.cycletime.infrastructure.database.IssueDependenciesTable
+import io.spiralhouse.cycletime.infrastructure.database.IssueLabelsTable
 import io.spiralhouse.cycletime.infrastructure.database.ProjectsTable
 import io.spiralhouse.cycletime.infrastructure.persistence.ExposedIssueRepository
 import io.spiralhouse.cycletime.infrastructure.persistence.ExposedProjectRepository
@@ -116,7 +117,7 @@ fun setupTestEnvironment(): TestContext {
 
     // Create schema
     transaction(database) {
-        SchemaUtils.create(ProjectsTable, IssuesTable, IssueDependenciesTable)
+        SchemaUtils.create(ProjectsTable, IssuesTable, IssueDependenciesTable, IssueLabelsTable)
     }
 
     // Setup services
@@ -176,8 +177,8 @@ fun runCircularDependencyTests(context: TestContext, results: TestResults) {
     
     // Add initial dependency
     runBlocking {
-        context.issueApplicationService.addDependency(
-            AddDependencyCommand(issueId = issue1.id, dependencyId = issue2.id)
+        context.issueApplicationService.addBlocker(
+            AddBlockerCommand(issueId = issue1.id, blockerId = issue2.id)
         )
     }
     
@@ -265,8 +266,8 @@ fun testCircularDependency(context: TestContext, issueId: IssueId, dependsOnId: 
     println("Testing: Circular dependency prevention")
     return try {
         runBlocking {
-            context.issueApplicationService.addDependency(
-                AddDependencyCommand(issueId = issueId, dependencyId = dependsOnId)
+            context.issueApplicationService.addBlocker(
+                AddBlockerCommand(issueId = issueId, blockerId = dependsOnId)
             )
         }
         println("  ✗ FAILED - No exception thrown!")
@@ -368,7 +369,7 @@ fun printFinalResults(results: TestResults) {
  */
 fun cleanupTestEnvironment(context: TestContext) {
     transaction(context.database) {
-        SchemaUtils.drop(IssueDependenciesTable, IssuesTable, ProjectsTable)
+        SchemaUtils.drop(IssueLabelsTable, IssueDependenciesTable, IssuesTable, ProjectsTable)
     }
     println("Script completed successfully.")
 }

@@ -115,7 +115,7 @@ class IssueApplicationService(
                 if (index in path) throw CircularDependencyException("Items are each other's parents")
                 val item = items[index]
                 val parent = item.parent?.let { ref ->
-                    indexOfRef[ref]?.let { make(it, path + index) } ?: work.get(resolveId(ref))
+                    indexOfRef[ref]?.let { make(it, path + index) } ?: work.get(lookUp(ref))
                 }
                 val type = item.type ?: childType(parent?.type)
                 validateHierarchy(type, parent?.type)
@@ -134,7 +134,7 @@ class IssueApplicationService(
 
             items.zip(issues).forEach { (item, issue) ->
                 item.blockedBy.forEach { ref ->
-                    val blocker = indexOfRef[ref]?.let { issues[it] } ?: work.get(resolveId(ref))
+                    val blocker = indexOfRef[ref]?.let { issues[it] } ?: work.get(lookUp(ref))
                     issue.addBlockedBy(blocker.id)
                     work.put(issue)
                 }
@@ -343,6 +343,14 @@ class IssueApplicationService(
         unitOfWork.execute {
             val issue = issueRepository.findIncludingDeleted(id)
                 ?: throw IssueNotFoundException(id)
+
+            val project = issue.projectId?.let { projectRepository.findIncludingDeleted(it) }
+            if (project?.deletedAt != null) {
+                throw IllegalStateException(
+                    "Cannot restore this issue: its project '${project.name}' (${project.key}) is deleted. " +
+                        "Restore the project first with project_restore_project"
+                )
+            }
 
             if (issue.parentId != null && isParentDeleted(issue.parentId)) {
                 throw IllegalStateException(
@@ -676,34 +684,45 @@ class IssueApplicationService(
     // ================================================================================
 
     /** The id behind a key such as ACME-12, or behind an id. Deleted issues resolve too. */
-    suspend fun resolveId(ref: String): IssueId = unitOfWork.execute {
-        val value = ref.trim()
-        if (runCatching { UUID.fromString(value) }.isSuccess) {
-            IssueId.fromString(value)
-        } else {
-            val number = value.substringAfterLast('-', "").toIntOrNull()
-            val issue = number?.let {
-                val project = projectRepository.findByKey(value.substringBeforeLast('-'))
-                project?.let { found -> issueRepository.findByNumber(found.id, number) }
-            }
-            issue?.id ?: throw ValidationException("No issue '$value'. Use a key like ACME-12, or an id")
-        }
-    }
+    suspend fun resolveId(ref: String): IssueId = unitOfWork.execute { lookUp(ref) }
 
     /** The live issues with what is needed to name them. */
-    suspend fun board(): Board = unitOfWork.execute {
-        Board(TaskGraph(issueRepository.findAll()), prefixes())
+    suspend fun board(): Board = unitOfWork.execute { readBoard() }
+
+    suspend fun prefixes(): Map<ProjectId, String> = unitOfWork.execute { readPrefixes() }
+
+    // The read* and lookUp helpers run in the caller's transaction.
+
+    private suspend fun lookUp(ref: String): IssueId {
+        val value = ref.trim()
+        if (runCatching { UUID.fromString(value) }.isSuccess) return IssueId.fromString(value)
+        val number = value.substringAfterLast('-', "").toIntOrNull()
+        val issue = number?.let {
+            val project = projectRepository.findByKey(value.substringBeforeLast('-'))
+            project?.let { found -> issueRepository.findByNumber(found.id, number) }
+        }
+        return issue?.id ?: throw ValidationException("No issue '$value'. Use a key like ACME-12, or an id")
     }
 
-    suspend fun prefixes(): Map<ProjectId, String> = unitOfWork.execute {
+    private suspend fun readBoard(): Board = Board(TaskGraph(issueRepository.findAll()), readPrefixes())
+
+    private suspend fun readPrefixes(): Map<ProjectId, String> =
         (projectRepository.findAll() + projectRepository.findDeleted())
             .mapNotNull { project -> project.key?.let { project.id to it } }
             .toMap()
+
+    /**
+     * Which of these issues other live sessions hold, with a note for each. Held issues are
+     * not offered to the caller, so they do not count as ready for it.
+     */
+    suspend fun heldElsewhere(issues: Collection<Issue>): Map<IssueId, String> {
+        val caller = currentCaller()
+        return unitOfWork.execute { heldByOthers(issues, caller, agentState, timeProvider) }
     }
 
     /** Matching issues in project order, at most [limit], starting after the issue [after]. */
     suspend fun search(filter: IssueFilter, limit: Int, after: IssueId? = null): IssuePage = unitOfWork.execute {
-        val board = board()
+        val board = readBoard()
         val source = if (filter.includeDeleted) {
             board.graph.byId.values + issueRepository.findDeleted()
         } else {
@@ -717,8 +736,13 @@ class IssueApplicationService(
             if (index < 0) throw ValidationException("Unknown cursor")
             index + 1
         } ?: 0
+        val held = if (filter.readyOnly) {
+            heldByOthers(ordered, currentCaller(), agentState, timeProvider)
+        } else {
+            emptyMap()
+        }
         val matching = ordered.asSequence().drop(start)
-            .filter { matches(it, filter, board.graph) }
+            .filter { it.id !in held && matches(it, filter, board.graph) }
             .take(limit + 1)
             .toList()
         IssuePage(board, matching.take(limit), matching.size > limit)
@@ -755,9 +779,9 @@ class IssueApplicationService(
     }
 
     private suspend fun load(): Work =
-        Work(issueRepository.findAll().associateByTo(LinkedHashMap()) { it.id }, prefixes())
+        Work(issueRepository.findAll().associateByTo(LinkedHashMap()) { it.id }, readPrefixes())
 
-    /** The live issues being changed; [save] writes back those that were touched. */
+    /** The live issues being changed; [save] writes back those that were [put]. */
     private inner class Work(
         private val issues: LinkedHashMap<IssueId, Issue>,
         private val prefixes: Map<ProjectId, String>
@@ -772,14 +796,11 @@ class IssueApplicationService(
 
         fun names(list: List<Issue>): String = board().keys(list.take(MAX_NAMED)).joinToString(", ")
 
-        /** The issue, which the caller intends to change. */
-        suspend fun get(id: IssueId): Issue {
-            val issue = issues[id]
+        /** A live issue. To have a change to it saved, [put] it. */
+        suspend fun get(id: IssueId): Issue =
+            issues[id]
                 ?: issueRepository.findById(id)?.also { issues[id] = it }
                 ?: throw IssueNotFoundException(id)
-            touched.add(id)
-            return issue
-        }
 
         fun put(issue: Issue) {
             issues[issue.id] = issue
@@ -843,8 +864,8 @@ class IssueApplicationService(
                 issue.blockedReason?.let { refusals.add("it is marked blocked: $it") }
                 graph.heldByAncestor(issue)?.blockedReason?.let { refusals.add("its parent is marked blocked: $it") }
             }
-            if (starting && caller != null && heldByOthers(listOf(issue), caller, agentState, timeProvider)(issue)) {
-                refusals.add("another session is working on it")
+            if (starting && caller != null) {
+                heldByOthers(listOf(issue), caller, agentState, timeProvider)[issue.id]?.let { refusals.add(it) }
             }
             val openChildren = graph.children(issue).filter { !it.isFinished }
             if (finishing && openChildren.isNotEmpty()) {

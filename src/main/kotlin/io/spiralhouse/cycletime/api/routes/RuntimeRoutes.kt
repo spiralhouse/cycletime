@@ -14,6 +14,7 @@ import io.spiralhouse.cycletime.application.context.currentRequestContext
 import io.spiralhouse.cycletime.infrastructure.auth.signedIn
 import io.spiralhouse.cycletime.infrastructure.database.BackupKind
 import io.spiralhouse.cycletime.infrastructure.database.DatabaseBackups
+import io.spiralhouse.cycletime.infrastructure.presence.clientPresence
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.nio.file.Paths
@@ -31,7 +32,10 @@ fun Application.configureRuntimeRoutes(backups: DatabaseBackups, dataSource: Dat
             }
         }
         post("/api/session/release") {
-            currentRequestContext()?.clientSession?.let { this@configureRuntimeRoutes.agentSessionHooks?.release(it) }
+            currentRequestContext()?.clientSession?.let {
+                this@configureRuntimeRoutes.agentSessionHooks?.release(it)
+                this@configureRuntimeRoutes.clientPresence?.forget(it)
+            }
             call.respond(HttpStatusCode.NoContent)
         }
         // Only the server can copy its database while it is open. The body is the target file.

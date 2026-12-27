@@ -1,3 +1,14 @@
+---
+title: "ADR-0007: Dashboard cache in memory"
+type: reference
+domain: [architecture, decisions, dashboard]
+description: "Decision to cache dashboard data in an in-memory LRU cache"
+dependencies: []
+related: [../api/dashboard-api.md]
+keywords: [adr, dashboard, cache, lru]
+last_updated: 2025-11-21
+---
+
 # ADR 0007: Dashboard Cache Implementation with In-Memory LRU
 
 ## Status

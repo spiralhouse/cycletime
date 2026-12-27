@@ -1,216 +1,89 @@
 ---
-title: "Development Setup Guide"
+title: "Development setup"
 type: guide
 domain: [development, getting-started]
-description: "Complete development environment setup with hot-reload, testing, and IDE integration"
-dependencies: [../../getting-started/installation-guide.md]
-related: [feature-workflow.md, ../../getting-started/quick-start-guide.md]
-keywords: [development, setup, hot-reload, testing, ide, gradlew]
+description: "Build CycleTime from source, run your build next to an installed one, try it as a plugin, and run the tests"
+dependencies: []
+related: [feature-workflow.md, ../testing/parallel-testing-guide.md, ../../concepts/testing/testing-strategy.md, ../../architecture/decisions/ADR-010-launch-architecture.md]
+keywords: [development, setup, build, run, gradlew, plugin, ide]
 estimated_time: 15 minutes
 difficulty: beginner
-last_updated: 2025-10-19
+last_updated: 2026-12-27
 ---
 
-# Development Setup
+# Development setup
 
-## Prerequisites
-
-- Java 21+
-- Gradle 9.1+ (included via wrapper)
-- Docker (optional)
-- IDE: IntelliJ IDEA or VS Code
-
-## Initial Setup
+You need Java 21. Gradle comes with the repository. Docker is only needed to work on the container.
 
 ```bash
-# Clone repository
 git clone https://github.com/spiralhouse/cycletime.git
 cd cycletime
-
-# Make gradlew executable
-chmod +x gradlew
-
-# One-time development environment setup
-./gradlew devSetup
-
-# Verify setup
-./gradlew devStatus
+./gradlew installDist
 ```
 
-## Development Workflows
+The program is now `build/install/cycletime/bin/cycletime`.
 
-### Hot-Reload Development Server
+## Run your build
 
-Development server with automatic restart:
+Give it its own data folder and port. Without them it uses `~/.cycletime`, where your real tasks may be, and it refuses to start while an installed CycleTime is running.
 
 ```bash
-# Start server with automatic restart on code changes
-./gradlew devRun --continuous
-
-# Features:
-# - Automatic server restart on source changes
-# - Separate development database (cycletime-dev.mv.db)
-# - Enhanced logging and debugging
-# - Development JVM settings
+export CYCLETIME_HOME=~/.cycletime-dev CYCLETIME_PORT=47900
+build/install/cycletime/bin/cycletime serve
 ```
 
-### Continuous Testing
-
-Automatically run tests when code changes:
+In another terminal with the same two variables:
 
 ```bash
-# Watch for changes and run unit tests automatically
-./gradlew testWatch --continuous
-
-# Features:
-# - Fast unit tests only (< 5 seconds)
-# - Feedback on test failures
-# - Automatic re-run on source or test changes
+build/install/cycletime/bin/cycletime status
+build/install/cycletime/bin/cycletime dashboard
+curl -H "Authorization: Bearer $(cat ~/.cycletime-dev/token)" http://127.0.0.1:47900/api/v1/projects
 ```
 
-### Build Watcher
+`./gradlew run` does the same as `serve`. After a change, stop the server with Ctrl+C, build and start again.
 
-Continuous compilation:
+## Try it in Claude Code
+
+To use only the server:
 
 ```bash
-# Continuous compilation without running tests
-./gradlew devBuild --continuous
-
-# Features:
-# - Incremental compilation
-# - Build cache optimization
-# - Error reporting without running the server
+claude mcp add cycletime-dev -- env CYCLETIME_HOME=$HOME/.cycletime-dev CYCLETIME_PORT=47900 \
+  "$PWD/build/install/cycletime/bin/cycletime" mcp
 ```
 
-## Multiple Terminal Workflow
-
-For development with multiple terminals:
-
-**Terminal 1: Server with hot-reload**
-```bash
-./gradlew devRun --continuous
-```
-
-**Terminal 2: Continuous testing**
-```bash
-./gradlew testWatch --continuous
-```
-
-**Terminal 3: Build monitoring**
-```bash
-./gradlew devBuild --continuous
-```
-
-## Development Tasks Reference
-
-CycleTime provides specialized Gradle tasks optimized for different development scenarios. These tasks streamline common workflows by combining multiple operations and providing continuous feedback during development.
-
-| Task | Description | Best For |
-|------|-------------|----------|
-| `devRun --continuous` | Hot-reload server | Primary development |
-| `testWatch --continuous` | Automatic testing | TDD workflow |
-| `devBuild --continuous` | Build watching | Build monitoring |
-| `devWorkflow` | Show all commands | Getting started |
-| `devSetup` | Setup environment | First-time setup |
-| `devStatus` | Environment health | Troubleshooting |
-| `quickTest` | Unit tests only (< 30s execution) | Rapid feedback during development |
-
-## IDE Integration
-
-### IntelliJ IDEA
-
-1. Import as Gradle project
-2. Enable continuous build: View → Tool Windows → Gradle → 🔄 button
-3. Set run configuration:
-   - Main class: `io.spiralhouse.cycletime.ApplicationKt`
-   - VM options: `-Dio.ktor.development=true`
-   - Environment variables: `KTOR_DEVELOPMENT=true`
-
-### VS Code
-
-1. Install Kotlin extension
-2. Use tasks.json for development:
-```json
-{
-  "label": "Dev Server",
-  "type": "shell",
-  "command": "./gradlew devRun --continuous",
-  "group": "build",
-  "isBackground": true
-}
-```
-
-## Docker Development
-
-### Quick Start
+To test the whole plugin, with its commands and launcher:
 
 ```bash
-# Start full development stack
-docker-compose -f docker-compose.dev.yml up
-
-# Services available:
-# • CycleTime Server: http://localhost:8080
-# • Health Check: http://localhost:8080/health
+scripts/build-test-plugin.sh --jar
+claude plugin install cycletime --marketplace "$PWD/build/test-plugin"
 ```
 
-### Features
+Claude Code reads a plugin from a local folder in place, so after the next build you only need a new session.
 
-- **Volume Mounts**: Source code changes reflected instantly
-- **Build Cache**: Gradle cache persisted between container restarts
-- **Development Database**: Isolated from production data
-- **Hot-Reload**: Automatic server restart on file changes
+Without `--jar` the script builds the native program. That needs `GRAALVM_HOME` and takes several minutes.
 
-## Troubleshooting
-
-### Port Conflicts
+## Test
 
 ```bash
-# Check if port 8080 is in use
-lsof -i :8080
-
-# Use different port
-PORT=3000 ./gradlew devRun --continuous
+./gradlew unitTest          # fast, no database
+./gradlew integrationTest   # database and HTTP
+./gradlew systemTest        # whole program
+./gradlew detekt            # style
+./gradlew check             # what a pull request should pass
 ```
 
-### Hot-Reload Not Working
+`./gradlew testWatch --continuous` runs the unit tests again on every change. To run one test class: `./gradlew unitTest --tests '*GetNextTaskAdapterTest'`.
 
-```bash
-# Check development status
-./gradlew devStatus
+The tests use their own data folder and databases in memory. They do not touch `~/.cycletime`.
 
-# Clear build cache if needed
-./gradlew clean devRun --continuous
-```
+## IDE
 
-### Docker Issues
+IntelliJ IDEA: open the folder as a Gradle project. The main class is `io.spiralhouse.cycletime.cli.MainKt`; without arguments it runs `serve`. Set the two variables from above in the run configuration.
 
-```bash
-# Reset Docker development environment
-docker-compose -f docker-compose.dev.yml down -v
-docker-compose -f docker-compose.dev.yml up --build
-```
+## Problems
 
-## Performance Tips
-
-### Memory Settings
-
-Development JVM is optimized for quick startup:
-
-```bash
-# Automatic optimization in devRun task
-JAVA_OPTS="-Xmx1024m -XX:+UseG1GC -XX:+UseStringDeduplication"
-```
-
-### Build Optimization
-
-- **Incremental Compilation**: Only changed files recompiled
-- **Build Cache**: Task outputs cached locally and in CI
-- **Parallel Execution**: Multi-core build utilization
-- **Configuration Cache**: Faster startup times
-
-## Related Documentation
-
-- [Project Structure](../../development/project-structure.md)
-- [Repository Usage](repository-usage.md)
-- [Testing Strategy](../../concepts/testing/testing-strategy.md)
-- [Single Feature Workflow](feature-workflow.md)
+| What you see | Reason |
+|---|---|
+| `CycleTime is already running for ...` | Another server uses this data folder. Set `CYCLETIME_HOME`, or stop it with `cycletime stop`. |
+| Everything answers `401` | The token is missing from the request, or is from another data folder |
+| A version like `0.1.0-SNAPSHOT` | The clone has no tags. `git fetch --tags` |

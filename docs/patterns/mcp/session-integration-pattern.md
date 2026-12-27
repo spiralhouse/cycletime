@@ -4,7 +4,7 @@ type: pattern
 domain: [mcp, session, architecture]
 description: "Pattern for integrating MCP session management with application state and persistence"
 dependencies: [../../concepts/mcp/mcp-protocol-concepts.md]
-related: [json-rpc-pattern.md, streamable-http-transport-pattern.md, ../../architecture/session-management.md]
+related: [json-rpc-pattern.md, streamable-http-transport-pattern.md]
 keywords: [mcp, session, integration, state, persistence, pattern]
 status: complete
 last_updated: 2025-10-20
@@ -651,7 +651,7 @@ suspend fun extractSessionIdFromHeader(call: ApplicationCall): String? {
 
 // Client sets header on all requests after session creation
 POST /mcp HTTP/1.1
-Host: localhost:8080
+Host: 127.0.0.1:47821
 Content-Type: application/json
 X-MCP-Session-ID: 550e8400-e29b-41d4-a716-446655440000
 
@@ -1233,7 +1233,6 @@ suspend fun autoRefreshSession(sessionKey: SessionKey) {
 ## Related Patterns
 
 - **[MCP Protocol Concepts](../../concepts/mcp/mcp-protocol-concepts.md)** - Understanding MCP's stateless design
-- **[Session Management Architecture](../../architecture/session-management.md)** - Complete session architecture
 - **[JSON-RPC Pattern](./json-rpc-pattern.md)** - Request handling and session ID extraction
 - **[Streamable HTTP Transport Pattern](./streamable-http-transport-pattern.md)** - Streamable HTTP session management
 

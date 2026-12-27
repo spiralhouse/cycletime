@@ -1,351 +1,2835 @@
 [
-  { "name": "ch.qos.logback.classic.filter.ThresholdFilter", "allPublicConstructors": true, "allPublicMethods": true },
-  { "name": "ch.qos.logback.core.util.FileSize", "allPublicMethods": true },
-  {"name": "[B"},
-  {"name": "[Lcom.zaxxer.hikari.util.ConcurrentBag$IConcurrentBagEntry;"},
-  {"name": "[Lio.ktor.network.selector.SelectInterest;"},
-  {"name": "[Ljava.lang.Comparable;"},
-  {"name": "[Ljava.lang.Object;"},
-  {"name": "[Ljava.sql.Statement;"},
-  {"name": "[Ljava.util.HashMap$Node;"},
-  {"name": "[Lorg.HdrHistogram.DoubleRecorder;"},
-  {"name": "ch.qos.logback.classic.encoder.PatternLayoutEncoder", "queryAllPublicMethods": true, "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "ch.qos.logback.classic.joran.SerializedModelConfigurator", "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "ch.qos.logback.classic.util.DefaultJoranConfigurator", "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "ch.qos.logback.core.ConsoleAppender", "queryAllPublicMethods": true, "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "ch.qos.logback.classic.AsyncAppender", "allDeclaredMethods": true, "allDeclaredConstructors": true},
-  {"name": "ch.qos.logback.core.AsyncAppenderBase", "allDeclaredMethods": true, "allDeclaredConstructors": true},
-  {"name": "ch.qos.logback.core.rolling.RollingFileAppender", "allDeclaredMethods": true, "allDeclaredConstructors": true},
-  {"name": "ch.qos.logback.core.FileAppender", "allDeclaredMethods": true, "allDeclaredConstructors": true},
-  {"name": "ch.qos.logback.core.rolling.TimeBasedRollingPolicy", "allDeclaredMethods": true, "allDeclaredConstructors": true},
-  {"name": "ch.qos.logback.core.rolling.RollingPolicyBase", "allDeclaredMethods": true, "allDeclaredConstructors": true},
-  {"name": "ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy", "allDeclaredMethods": true, "allDeclaredConstructors": true},
-  {"name": "ch.qos.logback.core.rolling.helper.TimeBasedArchiveRemover", "allDeclaredMethods": true, "allDeclaredConstructors": true},
-  {"name": "ch.qos.logback.core.rolling.DefaultTimeBasedFileNamingAndTriggeringPolicy", "allDeclaredMethods": true, "allDeclaredConstructors": true},
-  {"name": "ch.qos.logback.core.rolling.TimeBasedFileNamingAndTriggeringPolicyBase", "allDeclaredMethods": true, "allDeclaredConstructors": true},
-  {"name": "ch.qos.logback.core.OutputStreamAppender", "allDeclaredMethods": true, "allDeclaredConstructors": true},
-  {"name": "ch.qos.logback.core.encoder.Encoder", "methods": [{"name": "valueOf", "parameterTypes": ["java.lang.String"]}]},
-  {"name": "ch.qos.logback.core.encoder.LayoutWrappingEncoder", "methods": [{"name": "setParent", "parameterTypes": ["ch.qos.logback.core.spi.ContextAware"]}]},
-  {"name": "ch.qos.logback.core.pattern.PatternLayoutEncoderBase", "methods": [{"name": "setPattern", "parameterTypes": ["java.lang.String"]}]},
-  {"name": "ch.qos.logback.core.spi.ContextAware", "methods": [{"name": "valueOf", "parameterTypes": ["java.lang.String"]}]},
-  {"name": "com.sun.management.GarbageCollectionNotificationInfo"},
-  {"name": "com.sun.management.GcInfo", "fields": [{"name": "builder"}, {"name": "extAttributes"}], "methods": [{"name": "getMemoryUsageBeforeGc", "parameterTypes": []}]},
-  {"name": "com.sun.management.OperatingSystemMXBean", "methods": [{"name": "getCpuLoad", "parameterTypes": []}, {"name": "getProcessCpuLoad", "parameterTypes": []}, {"name": "getProcessCpuTime", "parameterTypes": []}]},
-  {"name": "com.sun.org.apache.xerces.internal.jaxp.SAXParserFactoryImpl", "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "com.zaxxer.hikari.HikariConfig", "allDeclaredFields": true},
-  {"name": "com.zaxxer.hikari.pool.PoolBase", "fields": [{"name": "catalog"}]},
-  {"name": "com.zaxxer.hikari.pool.PoolEntry", "fields": [{"name": "state"}]},
-  {"name": "io.ktor.client.HttpClient", "fields": [{"name": "closed"}]},
-  {"name": "io.ktor.client.HttpClient$execute$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.HttpClientConfig"},
-  {"name": "io.ktor.client.call.HttpClientCall", "fields": [{"name": "received"}]},
-  {"name": "io.ktor.client.content.ProgressListener"},
-  {"name": "io.ktor.client.engine.HttpClientEngine$executeWithinCallContext$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.engine.HttpClientEngine$executeWithinCallContext$2", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.engine.HttpClientEngine$install$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.engine.HttpClientEngineBase", "fields": [{"name": "closed"}]},
-  {"name": "io.ktor.client.engine.HttpClientEngineCapability"},
-  {"name": "io.ktor.client.engine.HttpClientEngineConfig"},
-  {"name": "io.ktor.client.engine.cio.CIOEngine$execute$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.engine.cio.Endpoint", "fields": [{"name": "connections"}]},
-  {"name": "io.ktor.client.engine.cio.Endpoint$connect$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.engine.cio.Endpoint$execute$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.engine.cio.Endpoint$makeDedicatedRequest$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.engine.cio.Endpoint$timeout$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.engine.cio.EndpointKt$setupTimeout$timeoutJob$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.plugins.HttpCallValidatorKt$HttpCallValidator$2$2", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.plugins.HttpRedirectKt$HttpRedirect$2$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.plugins.HttpRequestLifecycleKt$HttpRequestLifecycle$1$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.plugins.HttpRetryDelayContext"},
-  {"name": "io.ktor.client.plugins.HttpRetryModifyRequestContext"},
-  {"name": "io.ktor.client.plugins.HttpRetryShouldRetryContext"},
-  {"name": "io.ktor.client.plugins.HttpSend"},
-  {"name": "io.ktor.client.plugins.HttpSend$DefaultSender$execute$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.plugins.HttpSend$Plugin$install$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.plugins.HttpTimeoutConfig"},
-  {"name": "io.ktor.client.plugins.RequestError$install$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.plugins.SetupRequestContext$install$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.plugins.api.ClientPluginImpl"},
-  {"name": "io.ktor.client.plugins.api.ClientPluginInstance"},
-  {"name": "io.ktor.client.plugins.api.Send$install$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.plugins.sse.AfterRender$install$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.plugins.sse.BuildersKt$serverSentEventsSession-i8z2VEo$$inlined$processSession-rp2poPw$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.client.plugins.sse.ClientSSESession"},
-  {"name": "io.ktor.client.plugins.sse.SSEBufferPolicy"},
-  {"name": "io.ktor.client.plugins.sse.SSEClientException", "allDeclaredFields": true},
-  {"name": "io.ktor.client.request.HttpRequest"},
-  {"name": "io.ktor.client.request.HttpRequestBuilder"},
-  {"name": "io.ktor.client.request.ResponseAdapter"},
-  {"name": "io.ktor.client.statement.HttpResponse"},
-  {"name": "io.ktor.client.statement.HttpStatement$fetchStreamingResponse$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.http.ContentType"},
-  {"name": "io.ktor.http.HttpStatusCode", "fields": [{"name": "description"}, {"name": "value"}], "methods": [{"name": "getDescription", "parameterTypes": []}, {"name": "getValue", "parameterTypes": []}]},
-  {"name": "io.ktor.http.HttpStatusCode$Companion"},
-  {"name": "io.ktor.http.content.OutputStreamContent"},
-  {"name": "io.ktor.http.content.TextContent"},
-  {"name": "io.ktor.network.selector.InterestSuspensionsMap", "fields": [{"name": "acceptHandlerReference"}, {"name": "connectHandlerReference"}, {"name": "readHandlerReference"}, {"name": "writeHandlerReference"}]},
-  {"name": "io.ktor.network.selector.LockFreeMPSCQueue", "fields": [{"name": "curRef"}]},
-  {"name": "io.ktor.network.selector.LockFreeMPSCQueueCore", "fields": [{"name": "nextRef"}, {"name": "stateRef"}]},
-  {"name": "io.ktor.network.selector.SelectableBase", "fields": [{"name": "_interestedOps"}]},
-  {"name": "io.ktor.network.sockets.CIOReaderKt$attachForReadingDirectImpl$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.network.sockets.CIOWriterKt$attachForWritingDirectImpl$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.network.sockets.SocketBase", "fields": [{"name": "actualCloseFlag"}, {"name": "closeFlag"}, {"name": "readerJob"}, {"name": "writerJob"}]},
-  {"name": "io.ktor.server.application.PluginInstance"},
-  {"name": "io.ktor.server.engine.BaseApplicationEngineKt$installDefaultTransformationChecker$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.server.engine.BaseApplicationResponse"},
-  {"name": "io.ktor.server.engine.BaseApplicationResponse$Companion$setupFallbackResponse$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.server.metrics.micrometer.CallMeasure"},
-  {"name": "io.ktor.server.plugins.MutableOriginConnectionPoint"},
-  {"name": "io.ktor.server.plugins.calllogging.KtorMDCProvider"},
-  {"name": "io.ktor.server.plugins.di.DependencyInitializer$Explicit", "fields": [{"name": "deferred"}]},
-  {"name": "io.ktor.server.plugins.di.DependencyRegistry"},
-  {"name": "io.ktor.server.request.DoubleReceivePreventionToken"},
-  {"name": "io.ktor.server.routing.RoutingCall"},
-  {"name": "io.ktor.server.routing.RoutingNode$buildPipeline$1$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.server.routing.RoutingRoot"},
-  {"name": "io.ktor.server.routing.RoutingRoot$Plugin$install$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.server.routing.RoutingRoot$executeResult$$inlined$execute$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.server.routing.RoutingRoot$executeResult$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.server.routing.RoutingRoot$interceptor$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.server.testing.TestApplication", "fields": [{"name": "state"}]},
-  {"name": "io.ktor.server.testing.TestApplicationEngine$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.server.testing.TestApplicationEngine$2", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.server.testing.TestApplicationEngine$2$invokeSuspend$$inlined$execute$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.server.testing.TestApplicationEngine$handleRequest$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.server.testing.TestApplicationEngine$handleRequest$2", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.server.testing.TestApplicationEngine$handleRequest$2$invokeSuspend$$inlined$execute$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.server.testing.TestApplicationResponse", "fields": [{"name": "writeContentChannel$internal"}]},
-  {"name": "io.ktor.server.testing.client.DelegatingTestClientEngine$execute$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.server.testing.client.TestHttpClientEngine$execute$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.util.Attributes"},
-  {"name": "io.ktor.util.collections.CopyOnWriteHashMap", "fields": [{"name": "current"}]},
-  {"name": "io.ktor.util.internal.LockFreeLinkedListNode", "fields": [{"name": "_next"}, {"name": "_prev"}, {"name": "removedRef"}]},
-  {"name": "io.ktor.util.pipeline.DebugPipelineContext$proceedLoop$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.util.reflect.TypeInfo"},
-  {"name": "io.ktor.utils.io.ByteChannel", "fields": [{"name": "_closedCause"}, {"name": "suspensionSlot"}]},
-  {"name": "io.ktor.utils.io.ByteChannel$awaitContent$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.utils.io.ByteReadChannel"},
-  {"name": "io.ktor.utils.io.ByteReadChannelOperationsKt$reader$job$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.utils.io.ByteWriteChannelOperationsKt$writer$job$1", "fields": [{"name": "label"}]},
-  {"name": "io.ktor.utils.io.jvm.javaio.PollersKt"},
-  {"name": "io.ktor.utils.io.pool.DefaultPool", "fields": [{"name": "top"}]},
-  {"name": "io.micrometer.core.instrument.distribution.AbstractTimeWindowHistogram", "fields": [{"name": "rotating"}]},
-  {"name": "io.micrometer.core.instrument.distribution.TimeWindowMax", "fields": [{"name": "rotating"}]},
-  {"name": "io.modelcontextprotocol.kotlin.sdk.server.FeatureRegistry", "fields": [{"name": "registry"}]},
-  {"name": "io.modelcontextprotocol.kotlin.sdk.server.Server", "fields": [{"name": "sessions"}]},
-  {"name": "io.prometheus.metrics.expositionformats.internal.PrometheusProtobufWriterImpl", "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "java.beans.Introspector"},
-  {"name": "java.io.File"},
-  {"name": "java.io.IOException", "allDeclaredFields": true},
-  {"name": "java.io.ObjectInputStream"},
-  {"name": "java.io.Serializable", "allDeclaredFields": true, "allDeclaredClasses": true, "queryAllDeclaredMethods": true, "queryAllPublicMethods": true, "queryAllDeclaredConstructors": true},
-  {"name": "java.lang.Boolean", "fields": [{"name": "TYPE"}]},
-  {"name": "java.lang.Byte", "fields": [{"name": "TYPE"}]},
-  {"name": "java.lang.CharSequence", "queryAllDeclaredMethods": true, "methods": [{"name": "isEmpty", "parameterTypes": []}]},
-  {"name": "java.lang.Character", "fields": [{"name": "TYPE"}]},
-  {"name": "java.lang.Class", "methods": [{"name": "getAnnotatedInterfaces", "parameterTypes": []}, {"name": "getAnnotatedSuperclass", "parameterTypes": []}, {"name": "getDeclaredMethod", "parameterTypes": ["java.lang.String", "java.lang.Class[]"]}, {"name": "getMethod", "parameterTypes": ["java.lang.String", "java.lang.Class[]"]}, {"name": "getModule", "parameterTypes": []}, {"name": "getNestHost", "parameterTypes": []}, {"name": "getNestMembers", "parameterTypes": []}, {"name": "getPermittedSubclasses", "parameterTypes": []}, {"name": "getRecordComponents", "parameterTypes": []}, {"name": "isNestmateOf", "parameterTypes": ["java.lang.Class"]}, {"name": "isRecord", "parameterTypes": []}, {"name": "isSealed", "parameterTypes": []}]},
-  {"name": "java.lang.ClassLoader", "methods": [{"name": "getDefinedPackage", "parameterTypes": ["java.lang.String"]}, {"name": "getUnnamedModule", "parameterTypes": []}, {"name": "registerAsParallelCapable", "parameterTypes": []}]},
-  {"name": "java.lang.ClassValue"},
-  {"name": "java.lang.Cloneable", "queryAllDeclaredMethods": true},
-  {"name": "java.lang.Comparable", "allDeclaredFields": true, "allDeclaredClasses": true, "queryAllDeclaredMethods": true, "queryAllDeclaredConstructors": true},
-  {"name": "java.lang.Deprecated", "queryAllDeclaredMethods": true, "methods": [{"name": "forRemoval", "parameterTypes": []}, {"name": "since", "parameterTypes": []}]},
-  {"name": "java.lang.Double", "fields": [{"name": "TYPE"}]},
-  {"name": "java.lang.Enum", "allDeclaredFields": true, "allDeclaredClasses": true, "queryAllDeclaredMethods": true, "queryAllDeclaredConstructors": true, "methods": [{"name": "clone", "parameterTypes": []}, {"name": "compareTo", "parameterTypes": ["java.lang.Enum"]}, {"name": "equals", "parameterTypes": ["java.lang.Object"]}, {"name": "hashCode", "parameterTypes": []}, {"name": "name", "parameterTypes": []}, {"name": "toString", "parameterTypes": []}]},
-  {"name": "java.lang.Enum$EnumDesc"},
-  {"name": "java.lang.Exception", "allDeclaredFields": true, "allDeclaredClasses": true, "queryAllDeclaredMethods": true, "queryAllPublicMethods": true},
-  {"name": "java.lang.Float", "fields": [{"name": "TYPE"}]},
-  {"name": "java.lang.IllegalArgumentException", "allDeclaredFields": true, "queryAllPublicConstructors": true, "methods": [{"name": "<init>", "parameterTypes": ["java.lang.String", "java.lang.Throwable"]}]},
-  {"name": "java.lang.IllegalStateException", "allDeclaredFields": true, "queryAllPublicConstructors": true, "methods": [{"name": "<init>", "parameterTypes": ["java.lang.String", "java.lang.Throwable"]}]},
-  {"name": "java.lang.Integer", "fields": [{"name": "TYPE"}]},
-  {"name": "java.lang.Iterable", "allDeclaredFields": true, "allDeclaredClasses": true, "queryAllDeclaredMethods": true, "queryAllDeclaredConstructors": true, "methods": [{"name": "forEach", "parameterTypes": ["java.util.function.Consumer"]}]},
-  {"name": "java.lang.Long", "fields": [{"name": "TYPE"}]},
-  {"name": "java.lang.Module", "methods": [{"name": "addExports", "parameterTypes": ["java.lang.String", "java.lang.Module"]}, {"name": "canRead", "parameterTypes": ["java.lang.Module"]}, {"name": "getClassLoader", "parameterTypes": []}, {"name": "getDescriptor", "parameterTypes": []}, {"name": "getName", "parameterTypes": []}, {"name": "getPackages", "parameterTypes": []}, {"name": "getResourceAsStream", "parameterTypes": ["java.lang.String"]}, {"name": "isExported", "parameterTypes": ["java.lang.String"]}, {"name": "isExported", "parameterTypes": ["java.lang.String", "java.lang.Module"]}, {"name": "isNamed", "parameterTypes": []}, {"name": "isOpen", "parameterTypes": ["java.lang.String", "java.lang.Module"]}]},
-  {"name": "java.lang.Object", "allDeclaredFields": true, "allDeclaredClasses": true, "queryAllDeclaredMethods": true, "queryAllDeclaredConstructors": true, "methods": [{"name": "<init>", "parameterTypes": []}, {"name": "clone", "parameterTypes": []}, {"name": "equals", "parameterTypes": ["java.lang.Object"]}, {"name": "hashCode", "parameterTypes": []}, {"name": "toString", "parameterTypes": []}]},
-  {"name": "java.lang.ProcessHandle", "methods": [{"name": "current", "parameterTypes": []}, {"name": "pid", "parameterTypes": []}]},
-  {"name": "java.lang.Runtime", "methods": [{"name": "version", "parameterTypes": []}]},
-  {"name": "java.lang.Runtime$Version", "methods": [{"name": "feature", "parameterTypes": []}]},
-  {"name": "java.lang.RuntimeException", "allDeclaredFields": true, "queryAllPublicConstructors": true, "methods": [{"name": "<init>", "parameterTypes": ["java.lang.String", "java.lang.Throwable"]}]},
-  {"name": "java.lang.SecurityManager", "methods": [{"name": "checkPermission", "parameterTypes": ["java.security.Permission"]}]},
-  {"name": "java.lang.Short", "fields": [{"name": "TYPE"}]},
-  {"name": "java.lang.String", "allDeclaredClasses": true, "queryAllDeclaredMethods": true, "fields": [{"name": "Companion"}, {"name": "TYPE"}]},
-  {"name": "java.lang.System", "methods": [{"name": "getSecurityManager", "parameterTypes": []}]},
-  {"name": "java.lang.Thread", "fields": [{"name": "threadLocalRandomProbe"}]},
-  {"name": "java.lang.Throwable", "allDeclaredFields": true, "allDeclaredClasses": true, "queryAllDeclaredMethods": true, "queryAllPublicMethods": true},
-  {"name": "java.lang.Void", "fields": [{"name": "TYPE"}]},
-  {"name": "java.lang.WeakPairMap"},
-  {"name": "java.lang.WeakPairMap$Pair"},
-  {"name": "java.lang.WeakPairMap$Pair$Lookup"},
-  {"name": "java.lang.WeakPairMap$Pair$Weak"},
-  {"name": "java.lang.WeakPairMap$Pair$Weak$1"},
-  {"name": "java.lang.WeakPairMap$WeakRefPeer"},
-  {"name": "java.lang.instrument.Instrumentation", "methods": [{"name": "addTransformer", "parameterTypes": ["java.lang.instrument.ClassFileTransformer", "boolean"]}]},
-  {"name": "java.lang.management.MemoryUsage", "queryAllPublicMethods": true, "methods": [{"name": "from", "parameterTypes": ["javax.management.openmbean.CompositeData"]}]},
-  {"name": "java.lang.module.ModuleDescriptor", "methods": [{"name": "name", "parameterTypes": []}]},
-  {"name": "java.math.BigDecimal"},
-  {"name": "java.math.BigInteger"},
-  {"name": "java.net.ConnectException", "allDeclaredFields": true, "queryAllPublicConstructors": true, "methods": [{"name": "<init>", "parameterTypes": ["java.lang.String"]}]},
-  {"name": "java.net.SocketException", "allDeclaredFields": true},
-  {"name": "java.net.StandardSocketOptions"},
-  {"name": "java.nio.file.Path"},
-  {"name": "java.security.AccessController", "methods": [{"name": "doPrivileged", "parameterTypes": ["java.security.PrivilegedAction"]}, {"name": "doPrivileged", "parameterTypes": ["java.security.PrivilegedExceptionAction"]}]},
-  {"name": "java.security.SecureRandomParameters"},
-  {"name": "java.sql.Date"},
-  {"name": "java.sql.SQLException", "allDeclaredFields": true, "fields": [{"name": "next"}]},
-  {"name": "java.sql.Timestamp"},
-  {"name": "java.time.Instant"},
-  {"name": "java.util.AbstractMap", "allDeclaredFields": true, "queryAllDeclaredMethods": true},
-  {"name": "java.util.Arrays", "allDeclaredClasses": true},
-  {"name": "java.util.Arrays$ArrayList"},
-  {"name": "java.util.Collection", "allDeclaredFields": true, "allDeclaredClasses": true, "queryAllDeclaredMethods": true, "queryAllDeclaredConstructors": true, "methods": [{"name": "parallelStream", "parameterTypes": []}, {"name": "removeIf", "parameterTypes": ["java.util.function.Predicate"]}, {"name": "stream", "parameterTypes": []}, {"name": "toArray", "parameterTypes": ["java.util.function.IntFunction"]}]},
-  {"name": "java.util.Collections", "allDeclaredClasses": true},
-  {"name": "java.util.Collections$EmptyMap", "queryAllDeclaredMethods": true},
-  {"name": "java.util.Collections$SingletonList"},
-  {"name": "java.util.Date"},
-  {"name": "java.util.HashMap", "allDeclaredFields": true, "queryAllDeclaredMethods": true},
-  {"name": "java.util.HashSet"},
-  {"name": "java.util.LinkedHashMap", "allDeclaredFields": true, "queryAllDeclaredMethods": true},
-  {"name": "java.util.LinkedHashSet"},
-  {"name": "java.util.List", "allDeclaredFields": true, "allDeclaredClasses": true, "queryAllDeclaredMethods": true, "queryAllDeclaredConstructors": true, "methods": [{"name": "add", "parameterTypes": ["int", "java.lang.Object"]}, {"name": "add", "parameterTypes": ["java.lang.Object"]}, {"name": "addAll", "parameterTypes": ["int", "java.util.Collection"]}, {"name": "addAll", "parameterTypes": ["java.util.Collection"]}, {"name": "addFirst", "parameterTypes": ["java.lang.Object"]}, {"name": "addLast", "parameterTypes": ["java.lang.Object"]}, {"name": "clear", "parameterTypes": []}, {"name": "contains", "parameterTypes": ["java.lang.Object"]}, {"name": "containsAll", "parameterTypes": ["java.util.Collection"]}, {"name": "get", "parameterTypes": ["int"]}, {"name": "getFirst", "parameterTypes": []}, {"name": "getLast", "parameterTypes": []}, {"name": "indexOf", "parameterTypes": ["java.lang.Object"]}, {"name": "isEmpty", "parameterTypes": []}, {"name": "iterator", "parameterTypes": []}, {"name": "lastIndexOf", "parameterTypes": ["java.lang.Object"]}, {"name": "listIterator", "parameterTypes": []}, {"name": "listIterator", "parameterTypes": ["int"]}, {"name": "remove", "parameterTypes": ["int"]}, {"name": "remove", "parameterTypes": ["java.lang.Object"]}, {"name": "removeAll", "parameterTypes": ["java.util.Collection"]}, {"name": "removeFirst", "parameterTypes": []}, {"name": "removeLast", "parameterTypes": []}, {"name": "replaceAll", "parameterTypes": ["java.util.function.UnaryOperator"]}, {"name": "retainAll", "parameterTypes": ["java.util.Collection"]}, {"name": "reversed", "parameterTypes": []}, {"name": "set", "parameterTypes": ["int", "java.lang.Object"]}, {"name": "size", "parameterTypes": []}, {"name": "sort", "parameterTypes": ["java.util.Comparator"]}, {"name": "spliterator", "parameterTypes": []}, {"name": "subList", "parameterTypes": ["int", "int"]}, {"name": "toArray", "parameterTypes": []}, {"name": "toArray", "parameterTypes": ["java.lang.Object[]"]}]},
-  {"name": "java.util.Map", "queryAllDeclaredMethods": true, "methods": [{"name": "isEmpty", "parameterTypes": []}, {"name": "size", "parameterTypes": []}]},
-  {"name": "java.util.Optional"},
-  {"name": "java.util.SequencedCollection", "allDeclaredFields": true, "allDeclaredClasses": true, "queryAllDeclaredMethods": true, "queryAllDeclaredConstructors": true},
-  {"name": "java.util.SequencedMap", "queryAllDeclaredMethods": true},
-  {"name": "java.util.Set", "allDeclaredFields": true, "allDeclaredClasses": true, "queryAllDeclaredMethods": true, "queryAllDeclaredConstructors": true, "methods": [{"name": "add", "parameterTypes": ["java.lang.Object"]}, {"name": "addAll", "parameterTypes": ["java.util.Collection"]}, {"name": "clear", "parameterTypes": []}, {"name": "contains", "parameterTypes": ["java.lang.Object"]}, {"name": "containsAll", "parameterTypes": ["java.util.Collection"]}, {"name": "isEmpty", "parameterTypes": []}, {"name": "iterator", "parameterTypes": []}, {"name": "remove", "parameterTypes": ["java.lang.Object"]}, {"name": "removeAll", "parameterTypes": ["java.util.Collection"]}, {"name": "retainAll", "parameterTypes": ["java.util.Collection"]}, {"name": "size", "parameterTypes": []}, {"name": "spliterator", "parameterTypes": []}, {"name": "toArray", "parameterTypes": []}, {"name": "toArray", "parameterTypes": ["java.lang.Object[]"]}]},
-  {"name": "java.util.UUID", "allDeclaredFields": true, "queryAllDeclaredMethods": true, "queryAllDeclaredConstructors": true},
-  {"name": "java.util.concurrent.ArrayBlockingQueue"},
-  {"name": "java.util.concurrent.CancellationException", "allDeclaredFields": true, "queryAllPublicConstructors": true, "methods": [{"name": "<init>", "parameterTypes": ["java.lang.String"]}]},
-  {"name": "java.util.concurrent.ForkJoinPool", "methods": [{"name": "<init>", "parameterTypes": ["int", "java.util.concurrent.ForkJoinPool$ForkJoinWorkerThreadFactory", "java.lang.Thread$UncaughtExceptionHandler", "boolean", "int", "int", "int", "java.util.function.Predicate", "long", "java.util.concurrent.TimeUnit"]}]},
-  {"name": "java.util.concurrent.ForkJoinTask", "fields": [{"name": "aux"}, {"name": "status"}]},
-  {"name": "java.util.concurrent.ScheduledThreadPoolExecutor", "methods": [{"name": "setRemoveOnCancelPolicy", "parameterTypes": ["boolean"]}]},
-  {"name": "java.util.concurrent.atomic.AtomicBoolean", "fields": [{"name": "value"}]},
-  {"name": "java.util.concurrent.atomic.AtomicReference", "fields": [{"name": "value"}]},
-  {"name": "java.util.concurrent.atomic.Striped64", "fields": [{"name": "base"}, {"name": "cellsBusy"}]},
-  {"name": "java.util.concurrent.locks.AbstractOwnableSynchronizer"},
-  {"name": "java.util.concurrent.locks.AbstractQueuedSynchronizer"},
-  {"name": "java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject"},
-  {"name": "java.util.concurrent.locks.ReentrantLock"},
-  {"name": "java.util.concurrent.locks.ReentrantLock$NonfairSync"},
-  {"name": "java.util.concurrent.locks.ReentrantLock$Sync"},
-  {"name": "javax.management.ObjectName"},
-  {"name": "jdk.internal.ValueBased"},
-  {"name": "jdk.internal.misc.Unsafe"},
-  {"name": "kotlin.Any"},
-  {"name": "kotlin.Array"},
-  {"name": "kotlin.Boolean"},
-  {"name": "kotlin.Comparable"},
-  {"name": "kotlin.Deprecated"},
-  {"name": "kotlin.Enum"},
-  {"name": "kotlin.ExtensionFunctionType"},
-  {"name": "kotlin.Function", "queryAllDeclaredMethods": true, "queryAllDeclaredConstructors": true},
-  {"name": "kotlin.Function1"},
-  {"name": "kotlin.Function2"},
-  {"name": "kotlin.Function3"},
-  {"name": "kotlin.Int"},
-  {"name": "kotlin.Long"},
-  {"name": "kotlin.Metadata", "queryAllDeclaredMethods": true, "queryAllDeclaredConstructors": true, "methods": [{"name": "bv", "parameterTypes": []}, {"name": "d1", "parameterTypes": []}, {"name": "d2", "parameterTypes": []}, {"name": "k", "parameterTypes": []}, {"name": "mv", "parameterTypes": []}, {"name": "pn", "parameterTypes": []}, {"name": "xi", "parameterTypes": []}, {"name": "xs", "parameterTypes": []}]},
-  {"name": "kotlin.Pair"},
-  {"name": "kotlin.SafePublicationLazyImpl", "fields": [{"name": "_value"}]},
-  {"name": "kotlin.String"},
-  {"name": "kotlin.Throwable"},
-  {"name": "kotlin.Unit", "allDeclaredFields": true, "allDeclaredClasses": true, "queryAllDeclaredMethods": true, "queryAllDeclaredConstructors": true},
-  {"name": "kotlin.annotation.AnnotationTarget"},
-  {"name": "kotlin.annotation.MustBeDocumented", "queryAllDeclaredMethods": true},
-  {"name": "kotlin.annotation.Target", "queryAllDeclaredMethods": true, "methods": [{"name": "allowedTargets", "parameterTypes": []}]},
-  {"name": "kotlin.collections.EmptyList"},
-  {"name": "kotlin.collections.List"},
-  {"name": "kotlin.collections.Map"},
-  {"name": "kotlin.collections.MutableMap"},
-  {"name": "kotlin.collections.Set"},
-  {"name": "kotlin.coroutines.Continuation"},
-  {"name": "kotlin.coroutines.SuspendFunction0"},
-  {"name": "kotlin.coroutines.jvm.internal.BaseContinuationImpl"},
-  {"name": "kotlin.jvm.functions.Function1", "queryAllDeclaredMethods": true, "queryAllDeclaredConstructors": true},
-  {"name": "kotlin.jvm.functions.Function1$Subclass1"},
-  {"name": "kotlin.jvm.internal.DefaultConstructorMarker"},
-  {"name": "kotlin.reflect.jvm.internal.ReflectionFactoryImpl", "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "kotlin.reflect.jvm.internal.impl.resolve.scopes.DescriptorKindFilter", "allPublicFields": true},
-  {"name": "kotlin.time.Duration"},
-  {"name": "kotlinx.coroutines.AwaitAll", "fields": [{"name": "notCompletedCount$volatile"}]},
-  {"name": "kotlinx.coroutines.AwaitAll$AwaitAllNode", "fields": [{"name": "_disposer$volatile"}]},
-  {"name": "kotlinx.coroutines.CancellableContinuationImpl", "fields": [{"name": "_decisionAndIndex$volatile"}, {"name": "_parentHandle$volatile"}, {"name": "_state$volatile"}]},
-  {"name": "kotlinx.coroutines.CancelledContinuation", "fields": [{"name": "_resumed$volatile"}]},
-  {"name": "kotlinx.coroutines.CompletedExceptionally", "fields": [{"name": "_handled$volatile"}]},
-  {"name": "kotlinx.coroutines.DispatchedCoroutine", "fields": [{"name": "_decision$volatile"}]},
-  {"name": "kotlinx.coroutines.EventLoopImplBase", "fields": [{"name": "_delayed$volatile"}, {"name": "_isCompleted$volatile"}, {"name": "_queue$volatile"}]},
-  {"name": "kotlinx.coroutines.InvokeOnCancelling", "fields": [{"name": "_invoked$volatile"}]},
-  {"name": "kotlinx.coroutines.JobSupport", "fields": [{"name": "_parentHandle$volatile"}, {"name": "_state$volatile"}]},
-  {"name": "kotlinx.coroutines.JobSupport$Finishing", "fields": [{"name": "_exceptionsHolder$volatile"}, {"name": "_isCompleting$volatile"}, {"name": "_rootCause$volatile"}]},
-  {"name": "kotlinx.coroutines.TimeoutKt$withTimeoutOrNull$1", "fields": [{"name": "label"}]},
-  {"name": "kotlinx.coroutines.channels.BufferedChannel", "fields": [{"name": "_closeCause$volatile"}, {"name": "bufferEnd$volatile"}, {"name": "bufferEndSegment$volatile"}, {"name": "closeHandler$volatile"}, {"name": "completedExpandBuffersAndPauseFlag$volatile"}, {"name": "receiveSegment$volatile"}, {"name": "receivers$volatile"}, {"name": "sendSegment$volatile"}, {"name": "sendersAndCloseStatus$volatile"}]},
-  {"name": "kotlinx.coroutines.internal.ConcurrentLinkedListNode", "fields": [{"name": "_next$volatile"}, {"name": "_prev$volatile"}]},
-  {"name": "kotlinx.coroutines.internal.DispatchedContinuation", "fields": [{"name": "_reusableCancellableContinuation$volatile"}]},
-  {"name": "kotlinx.coroutines.internal.LimitedDispatcher", "fields": [{"name": "runningWorkers$volatile"}]},
-  {"name": "kotlinx.coroutines.internal.LockFreeLinkedListNode", "fields": [{"name": "_next$volatile"}, {"name": "_prev$volatile"}, {"name": "_removedRef$volatile"}]},
-  {"name": "kotlinx.coroutines.internal.LockFreeTaskQueue", "fields": [{"name": "_cur$volatile"}]},
-  {"name": "kotlinx.coroutines.internal.LockFreeTaskQueueCore", "fields": [{"name": "_next$volatile"}, {"name": "_state$volatile"}]},
-  {"name": "kotlinx.coroutines.internal.Segment", "fields": [{"name": "cleanedAndPointers$volatile"}]},
-  {"name": "kotlinx.coroutines.internal.StackTraceRecoveryKt"},
-  {"name": "kotlinx.coroutines.internal.ThreadSafeHeap", "fields": [{"name": "_size$volatile"}]},
-  {"name": "kotlinx.coroutines.scheduling.CoroutineScheduler", "fields": [{"name": "_isTerminated$volatile"}, {"name": "controlState$volatile"}, {"name": "parkedWorkersStack$volatile"}]},
-  {"name": "kotlinx.coroutines.scheduling.CoroutineScheduler$Worker", "fields": [{"name": "workerCtl$volatile"}]},
-  {"name": "kotlinx.coroutines.scheduling.WorkQueue", "fields": [{"name": "blockingTasksInBuffer$volatile"}, {"name": "consumerIndex$volatile"}, {"name": "lastScheduledTask$volatile"}, {"name": "producerIndex$volatile"}]},
-  {"name": "kotlinx.coroutines.sync.MutexImpl", "fields": [{"name": "owner$volatile"}]},
-  {"name": "kotlinx.coroutines.sync.SemaphoreAndMutexImpl", "fields": [{"name": "_availablePermits$volatile"}, {"name": "deqIdx$volatile"}, {"name": "enqIdx$volatile"}, {"name": "head$volatile"}, {"name": "tail$volatile"}]},
-  {"name": "kotlinx.datetime.Instant", "allDeclaredFields": true, "allDeclaredClasses": true, "queryAllDeclaredMethods": true, "queryAllDeclaredConstructors": true, "methods": [{"name": "toString", "parameterTypes": []}]},
-  {"name": "kotlinx.datetime.Instant$Companion"},
-  {"name": "kotlinx.io.RefCountingCopyTracker", "fields": [{"name": "copyCount"}]},
-  {"name": "kotlinx.io.Source"},
-  {"name": "kotlinx.kover.jvmagent.KoverJvmAgentPremain", "methods": [{"name": "premain", "parameterTypes": ["java.lang.String", "java.lang.instrument.Instrumentation"]}]},
-  {"name": "kotlinx.serialization.DeserializationStrategy", "allDeclaredClasses": true, "queryAllPublicMethods": true},
-  {"name": "kotlinx.serialization.KSerializer", "allDeclaredClasses": true, "queryAllPublicMethods": true},
-  {"name": "kotlinx.serialization.SerializationStrategy", "allDeclaredClasses": true, "queryAllPublicMethods": true},
-  {"name": "kotlinx.serialization.descriptors.SerialDescriptor"},
-  {"name": "kotlinx.serialization.encoding.CompositeEncoder"},
-  {"name": "kotlinx.serialization.internal.GeneratedSerializer", "allDeclaredClasses": true, "queryAllPublicMethods": true},
-  {"name": "kotlinx.serialization.internal.SerializationConstructorMarker"},
-  {"name": "kotlinx.serialization.json.Json"},
-  {"name": "org.HdrHistogram.AbstractHistogram", "fields": [{"name": "maxValue"}, {"name": "minNonZeroValue"}]},
-  {"name": "org.HdrHistogram.ConcurrentHistogram", "fields": [{"name": "totalCount"}], "methods": [{"name": "<init>", "parameterTypes": ["long", "long", "int"]}, {"name": "<init>", "parameterTypes": ["org.HdrHistogram.AbstractHistogram"]}]},
-  {"name": "org.HdrHistogram.Histogram", "methods": [{"name": "<init>", "parameterTypes": ["long", "long", "int"]}]},
-  {"name": "org.HdrHistogram.WriterReaderPhaser", "fields": [{"name": "evenEndEpoch"}, {"name": "oddEndEpoch"}, {"name": "startEpoch"}]},
-  {"name": "org.h2.Driver", "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "org.h2.mvstore.MVStore$TxCounter", "fields": [{"name": "counter"}]},
-  {"name": "org.h2.mvstore.Page", "fields": [{"name": "pos"}]},
-  {"name": "org.h2.mvstore.db.LobStorageMap$BlobMeta$Type", "fields": [{"name": "INSTANCE"}]},
-  {"name": "org.h2.mvstore.db.LobStorageMap$BlobReference$Type", "fields": [{"name": "INSTANCE"}]},
-  {"name": "org.h2.mvstore.db.NullValueDataType", "fields": [{"name": "INSTANCE"}]},
-  {"name": "org.h2.mvstore.db.RowDataType$Factory", "fields": [{"name": "INSTANCE"}], "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "org.h2.mvstore.tx.VersionedValueType$Factory", "fields": [{"name": "INSTANCE"}], "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "org.h2.mvstore.type.ByteArrayDataType", "fields": [{"name": "INSTANCE"}]},
-  {"name": "org.h2.mvstore.type.LongDataType", "fields": [{"name": "INSTANCE"}]},
-  {"name": "org.h2.store.fs.async.FilePathAsync", "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "org.h2.store.fs.mem.FilePathMem", "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "org.h2.store.fs.mem.FilePathMemLZF", "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "org.h2.store.fs.niomapped.FilePathNioMapped", "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "org.h2.store.fs.niomem.FilePathNioMem", "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "org.h2.store.fs.niomem.FilePathNioMemLZF", "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "org.h2.store.fs.retry.FilePathRetryOnInterrupt", "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "org.h2.store.fs.split.FilePathSplit", "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "org.h2.store.fs.zip.FilePathZip", "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "org.jetbrains.exposed.exceptions.ExposedSQLException", "allDeclaredFields": true},
-  {"name": "org.jetbrains.exposed.sql.Column"},
-  {"name": "org.jetbrains.exposed.sql.ColumnSet", "allDeclaredClasses": true, "queryAllDeclaredMethods": true, "queryAllPublicMethods": true},
-  {"name": "org.jetbrains.exposed.sql.Database"},
-  {"name": "org.jetbrains.exposed.sql.DdlAware", "allDeclaredClasses": true, "queryAllPublicMethods": true},
-  {"name": "org.jetbrains.exposed.sql.Expression"},
-  {"name": "org.jetbrains.exposed.sql.FieldSet", "allDeclaredClasses": true, "queryAllPublicMethods": true},
-  {"name": "org.jetbrains.exposed.sql.Op"},
-  {"name": "org.jetbrains.exposed.sql.ResultRow"},
-  {"name": "org.jetbrains.exposed.sql.SortOrder"},
-  {"name": "org.jetbrains.exposed.sql.SqlExpressionBuilder"},
-  {"name": "org.jetbrains.exposed.sql.Table", "allDeclaredClasses": true, "queryAllDeclaredMethods": true, "queryAllPublicMethods": true},
-  {"name": "org.jetbrains.exposed.sql.Table$PrimaryKey", "allDeclaredClasses": true, "queryAllDeclaredMethods": true, "queryAllPublicMethods": true},
-  {"name": "org.jetbrains.exposed.sql.Table$WhenMappings", "allDeclaredClasses": true, "queryAllDeclaredMethods": true, "queryAllPublicMethods": true},
-  {"name": "org.jetbrains.exposed.sql.transactions.experimental.SuspendedKt$newSuspendedTransaction$2", "fields": [{"name": "label"}]},
-  {"name": "org.locationtech.jts.geom.Geometry"},
-  {"name": "org.yaml.snakeyaml.LoaderOptions", "methods": [{"name": "getMaxAliasesForCollections", "parameterTypes": []}, {"name": "setAllowDuplicateKeys", "parameterTypes": ["boolean"]}, {"name": "setAllowRecursiveKeys", "parameterTypes": ["boolean"]}, {"name": "setCodePointLimit", "parameterTypes": ["int"]}, {"name": "setMaxAliasesForCollections", "parameterTypes": ["int"]}]},
-  {"name": "sun.reflect.ReflectionFactory", "methods": [{"name": "getReflectionFactory", "parameterTypes": []}, {"name": "newConstructorForSerialization", "parameterTypes": ["java.lang.Class", "java.lang.reflect.Constructor"]}]},
-  {"name": "sun.security.provider.NativePRNG", "methods": [{"name": "<init>", "parameterTypes": []}, {"name": "<init>", "parameterTypes": ["java.security.SecureRandomParameters"]}]},
-  {"name": "sun.security.provider.SHA", "methods": [{"name": "<init>", "parameterTypes": []}]},
-  {"name": "sun.security.provider.SecureRandom", "methods": [{"name": "<init>", "parameterTypes": []}, {"name": "<init>", "parameterTypes": ["java.security.SecureRandomParameters"]}]}
+  {
+    "name": "[B"
+  },
+  {
+    "name": "[Lcom.zaxxer.hikari.util.ConcurrentBag$IConcurrentBagEntry;"
+  },
+  {
+    "name": "[Lio.ktor.network.selector.SelectInterest;"
+  },
+  {
+    "name": "[Ljava.lang.Comparable;"
+  },
+  {
+    "name": "[Ljava.lang.Object;"
+  },
+  {
+    "name": "[Ljava.sql.Statement;"
+  },
+  {
+    "name": "[Ljava.util.HashMap$Node;"
+  },
+  {
+    "name": "[Lorg.HdrHistogram.DoubleRecorder;"
+  },
+  {
+    "name": "ch.qos.logback.classic.AsyncAppender",
+    "allDeclaredMethods": true,
+    "allDeclaredConstructors": true
+  },
+  {
+    "name": "ch.qos.logback.classic.PatternLayout",
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "ch.qos.logback.classic.encoder.PatternLayoutEncoder",
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "ch.qos.logback.classic.filter.LevelFilter",
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "ch.qos.logback.classic.filter.ThresholdFilter",
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "ch.qos.logback.classic.joran.SerializedModelConfigurator",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "ch.qos.logback.classic.util.DefaultJoranConfigurator",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "ch.qos.logback.core.AsyncAppenderBase",
+    "allDeclaredMethods": true,
+    "allDeclaredConstructors": true
+  },
+  {
+    "name": "ch.qos.logback.core.ConsoleAppender",
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "ch.qos.logback.core.FileAppender",
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "ch.qos.logback.core.OutputStreamAppender",
+    "allDeclaredMethods": true,
+    "allDeclaredConstructors": true
+  },
+  {
+    "name": "ch.qos.logback.core.encoder.Encoder",
+    "methods": [
+      {
+        "name": "valueOf",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "ch.qos.logback.core.encoder.LayoutWrappingEncoder",
+    "methods": [
+      {
+        "name": "setParent",
+        "parameterTypes": [
+          "ch.qos.logback.core.spi.ContextAware"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "ch.qos.logback.core.pattern.PatternLayoutEncoderBase",
+    "methods": [
+      {
+        "name": "setPattern",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "ch.qos.logback.core.rolling.DefaultTimeBasedFileNamingAndTriggeringPolicy",
+    "allDeclaredMethods": true,
+    "allDeclaredConstructors": true
+  },
+  {
+    "name": "ch.qos.logback.core.rolling.RollingFileAppender",
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "ch.qos.logback.core.rolling.RollingPolicyBase",
+    "allDeclaredMethods": true,
+    "allDeclaredConstructors": true
+  },
+  {
+    "name": "ch.qos.logback.core.rolling.SizeAndTimeBasedFileNamingAndTriggeringPolicy",
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy",
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "ch.qos.logback.core.rolling.TimeBasedFileNamingAndTriggeringPolicyBase",
+    "allDeclaredMethods": true,
+    "allDeclaredConstructors": true
+  },
+  {
+    "name": "ch.qos.logback.core.rolling.TimeBasedRollingPolicy",
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "ch.qos.logback.core.rolling.helper.TimeBasedArchiveRemover",
+    "allDeclaredMethods": true,
+    "allDeclaredConstructors": true
+  },
+  {
+    "name": "ch.qos.logback.core.spi.ContextAware",
+    "methods": [
+      {
+        "name": "valueOf",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "ch.qos.logback.core.util.Duration",
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "ch.qos.logback.core.util.FileSize",
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "com.sun.management.GarbageCollectionNotificationInfo"
+  },
+  {
+    "name": "com.sun.management.GcInfo",
+    "fields": [
+      {
+        "name": "builder"
+      },
+      {
+        "name": "extAttributes"
+      }
+    ],
+    "methods": [
+      {
+        "name": "getMemoryUsageBeforeGc",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "com.sun.management.OperatingSystemMXBean",
+    "methods": [
+      {
+        "name": "getCpuLoad",
+        "parameterTypes": []
+      },
+      {
+        "name": "getProcessCpuLoad",
+        "parameterTypes": []
+      },
+      {
+        "name": "getProcessCpuTime",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "com.sun.org.apache.xerces.internal.jaxp.SAXParserFactoryImpl",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "com.zaxxer.hikari.HikariConfig",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "com.zaxxer.hikari.pool.PoolBase",
+    "fields": [
+      {
+        "name": "catalog"
+      }
+    ]
+  },
+  {
+    "name": "com.zaxxer.hikari.pool.PoolEntry",
+    "fields": [
+      {
+        "name": "state"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.HttpClient",
+    "fields": [
+      {
+        "name": "closed"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.HttpClient$execute$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.HttpClientConfig"
+  },
+  {
+    "name": "io.ktor.client.call.HttpClientCall",
+    "fields": [
+      {
+        "name": "received"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.content.ProgressListener"
+  },
+  {
+    "name": "io.ktor.client.engine.HttpClientEngine$executeWithinCallContext$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.engine.HttpClientEngine$executeWithinCallContext$2",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.engine.HttpClientEngine$install$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.engine.HttpClientEngineBase",
+    "fields": [
+      {
+        "name": "closed"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.engine.HttpClientEngineCapability"
+  },
+  {
+    "name": "io.ktor.client.engine.HttpClientEngineConfig"
+  },
+  {
+    "name": "io.ktor.client.engine.cio.CIOEngine$execute$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.engine.cio.Endpoint",
+    "fields": [
+      {
+        "name": "connections"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.engine.cio.Endpoint$connect$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.engine.cio.Endpoint$execute$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.engine.cio.Endpoint$makeDedicatedRequest$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.engine.cio.Endpoint$timeout$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.engine.cio.EndpointKt$setupTimeout$timeoutJob$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.plugins.HttpCallValidatorKt$HttpCallValidator$2$2",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.plugins.HttpRedirectKt$HttpRedirect$2$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.plugins.HttpRequestLifecycleKt$HttpRequestLifecycle$1$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.plugins.HttpRetryDelayContext"
+  },
+  {
+    "name": "io.ktor.client.plugins.HttpRetryModifyRequestContext"
+  },
+  {
+    "name": "io.ktor.client.plugins.HttpRetryShouldRetryContext"
+  },
+  {
+    "name": "io.ktor.client.plugins.HttpSend"
+  },
+  {
+    "name": "io.ktor.client.plugins.HttpSend$DefaultSender$execute$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.plugins.HttpSend$Plugin$install$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.plugins.HttpTimeoutConfig"
+  },
+  {
+    "name": "io.ktor.client.plugins.RequestError$install$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.plugins.SetupRequestContext$install$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.plugins.api.ClientPluginImpl"
+  },
+  {
+    "name": "io.ktor.client.plugins.api.ClientPluginInstance"
+  },
+  {
+    "name": "io.ktor.client.plugins.api.Send$install$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.plugins.sse.AfterRender$install$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.plugins.sse.BuildersKt$serverSentEventsSession-i8z2VEo$$inlined$processSession-rp2poPw$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.client.plugins.sse.ClientSSESession"
+  },
+  {
+    "name": "io.ktor.client.plugins.sse.SSEBufferPolicy"
+  },
+  {
+    "name": "io.ktor.client.plugins.sse.SSEClientException",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.ktor.client.request.HttpRequest"
+  },
+  {
+    "name": "io.ktor.client.request.HttpRequestBuilder"
+  },
+  {
+    "name": "io.ktor.client.request.ResponseAdapter"
+  },
+  {
+    "name": "io.ktor.client.statement.HttpResponse"
+  },
+  {
+    "name": "io.ktor.client.statement.HttpStatement$fetchStreamingResponse$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.http.ContentType"
+  },
+  {
+    "name": "io.ktor.http.HttpStatusCode",
+    "fields": [
+      {
+        "name": "description"
+      },
+      {
+        "name": "value"
+      }
+    ],
+    "methods": [
+      {
+        "name": "getDescription",
+        "parameterTypes": []
+      },
+      {
+        "name": "getValue",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.http.HttpStatusCode$Companion"
+  },
+  {
+    "name": "io.ktor.http.content.OutputStreamContent"
+  },
+  {
+    "name": "io.ktor.http.content.TextContent"
+  },
+  {
+    "name": "io.ktor.network.selector.InterestSuspensionsMap",
+    "fields": [
+      {
+        "name": "acceptHandlerReference"
+      },
+      {
+        "name": "connectHandlerReference"
+      },
+      {
+        "name": "readHandlerReference"
+      },
+      {
+        "name": "writeHandlerReference"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.network.selector.LockFreeMPSCQueue",
+    "fields": [
+      {
+        "name": "curRef"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.network.selector.LockFreeMPSCQueueCore",
+    "fields": [
+      {
+        "name": "nextRef"
+      },
+      {
+        "name": "stateRef"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.network.selector.SelectableBase",
+    "fields": [
+      {
+        "name": "_interestedOps"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.network.sockets.CIOReaderKt$attachForReadingDirectImpl$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.network.sockets.CIOWriterKt$attachForWritingDirectImpl$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.network.sockets.SocketBase",
+    "fields": [
+      {
+        "name": "actualCloseFlag"
+      },
+      {
+        "name": "closeFlag"
+      },
+      {
+        "name": "readerJob"
+      },
+      {
+        "name": "writerJob"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.server.application.PluginInstance"
+  },
+  {
+    "name": "io.ktor.server.engine.BaseApplicationEngineKt$installDefaultTransformationChecker$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.server.engine.BaseApplicationResponse"
+  },
+  {
+    "name": "io.ktor.server.engine.BaseApplicationResponse$Companion$setupFallbackResponse$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.server.metrics.micrometer.CallMeasure"
+  },
+  {
+    "name": "io.ktor.server.plugins.MutableOriginConnectionPoint"
+  },
+  {
+    "name": "io.ktor.server.plugins.calllogging.KtorMDCProvider"
+  },
+  {
+    "name": "io.ktor.server.plugins.di.DependencyInitializer$Explicit",
+    "fields": [
+      {
+        "name": "deferred"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.server.plugins.di.DependencyRegistry"
+  },
+  {
+    "name": "io.ktor.server.request.DoubleReceivePreventionToken"
+  },
+  {
+    "name": "io.ktor.server.routing.RoutingCall"
+  },
+  {
+    "name": "io.ktor.server.routing.RoutingNode$buildPipeline$1$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.server.routing.RoutingRoot"
+  },
+  {
+    "name": "io.ktor.server.routing.RoutingRoot$Plugin$install$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.server.routing.RoutingRoot$executeResult$$inlined$execute$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.server.routing.RoutingRoot$executeResult$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.server.routing.RoutingRoot$interceptor$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.util.Attributes"
+  },
+  {
+    "name": "io.ktor.util.collections.CopyOnWriteHashMap",
+    "fields": [
+      {
+        "name": "current"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.util.internal.LockFreeLinkedListNode",
+    "fields": [
+      {
+        "name": "_next"
+      },
+      {
+        "name": "_prev"
+      },
+      {
+        "name": "removedRef"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.util.pipeline.DebugPipelineContext$proceedLoop$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.util.reflect.TypeInfo"
+  },
+  {
+    "name": "io.ktor.utils.io.ByteChannel",
+    "fields": [
+      {
+        "name": "_closedCause"
+      },
+      {
+        "name": "suspensionSlot"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.utils.io.ByteChannel$awaitContent$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.utils.io.ByteReadChannel"
+  },
+  {
+    "name": "io.ktor.utils.io.ByteReadChannelOperationsKt$reader$job$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.utils.io.ByteWriteChannelOperationsKt$writer$job$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "io.ktor.utils.io.jvm.javaio.PollersKt"
+  },
+  {
+    "name": "io.ktor.utils.io.pool.DefaultPool",
+    "fields": [
+      {
+        "name": "top"
+      }
+    ]
+  },
+  {
+    "name": "io.micrometer.core.instrument.distribution.AbstractTimeWindowHistogram",
+    "fields": [
+      {
+        "name": "rotating"
+      }
+    ]
+  },
+  {
+    "name": "io.micrometer.core.instrument.distribution.TimeWindowMax",
+    "fields": [
+      {
+        "name": "rotating"
+      }
+    ]
+  },
+  {
+    "name": "io.modelcontextprotocol.kotlin.sdk.server.FeatureRegistry",
+    "fields": [
+      {
+        "name": "registry"
+      }
+    ]
+  },
+  {
+    "name": "io.modelcontextprotocol.kotlin.sdk.server.Server",
+    "fields": [
+      {
+        "name": "sessions"
+      }
+    ]
+  },
+  {
+    "name": "io.prometheus.metrics.expositionformats.internal.PrometheusProtobufWriterImpl",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "java.beans.Introspector"
+  },
+  {
+    "name": "java.io.File"
+  },
+  {
+    "name": "java.io.IOException",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "java.io.ObjectInputStream"
+  },
+  {
+    "name": "java.io.Serializable",
+    "allDeclaredFields": true,
+    "allDeclaredClasses": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllPublicMethods": true,
+    "queryAllDeclaredConstructors": true
+  },
+  {
+    "name": "java.lang.Boolean",
+    "fields": [
+      {
+        "name": "TYPE"
+      }
+    ]
+  },
+  {
+    "name": "java.lang.Byte",
+    "fields": [
+      {
+        "name": "TYPE"
+      }
+    ]
+  },
+  {
+    "name": "java.lang.CharSequence",
+    "queryAllDeclaredMethods": true,
+    "methods": [
+      {
+        "name": "isEmpty",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "java.lang.Character",
+    "fields": [
+      {
+        "name": "TYPE"
+      }
+    ]
+  },
+  {
+    "name": "java.lang.Class",
+    "methods": [
+      {
+        "name": "getAnnotatedInterfaces",
+        "parameterTypes": []
+      },
+      {
+        "name": "getAnnotatedSuperclass",
+        "parameterTypes": []
+      },
+      {
+        "name": "getDeclaredMethod",
+        "parameterTypes": [
+          "java.lang.String",
+          "java.lang.Class[]"
+        ]
+      },
+      {
+        "name": "getMethod",
+        "parameterTypes": [
+          "java.lang.String",
+          "java.lang.Class[]"
+        ]
+      },
+      {
+        "name": "getModule",
+        "parameterTypes": []
+      },
+      {
+        "name": "getNestHost",
+        "parameterTypes": []
+      },
+      {
+        "name": "getNestMembers",
+        "parameterTypes": []
+      },
+      {
+        "name": "getPermittedSubclasses",
+        "parameterTypes": []
+      },
+      {
+        "name": "getRecordComponents",
+        "parameterTypes": []
+      },
+      {
+        "name": "isNestmateOf",
+        "parameterTypes": [
+          "java.lang.Class"
+        ]
+      },
+      {
+        "name": "isRecord",
+        "parameterTypes": []
+      },
+      {
+        "name": "isSealed",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "java.lang.ClassLoader",
+    "methods": [
+      {
+        "name": "getDefinedPackage",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "getUnnamedModule",
+        "parameterTypes": []
+      },
+      {
+        "name": "registerAsParallelCapable",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "java.lang.ClassValue"
+  },
+  {
+    "name": "java.lang.Cloneable",
+    "queryAllDeclaredMethods": true
+  },
+  {
+    "name": "java.lang.Comparable",
+    "allDeclaredFields": true,
+    "allDeclaredClasses": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllDeclaredConstructors": true
+  },
+  {
+    "name": "java.lang.Deprecated",
+    "queryAllDeclaredMethods": true,
+    "methods": [
+      {
+        "name": "forRemoval",
+        "parameterTypes": []
+      },
+      {
+        "name": "since",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "java.lang.Double",
+    "fields": [
+      {
+        "name": "TYPE"
+      }
+    ]
+  },
+  {
+    "name": "java.lang.Enum",
+    "allDeclaredFields": true,
+    "allDeclaredClasses": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllDeclaredConstructors": true,
+    "methods": [
+      {
+        "name": "clone",
+        "parameterTypes": []
+      },
+      {
+        "name": "compareTo",
+        "parameterTypes": [
+          "java.lang.Enum"
+        ]
+      },
+      {
+        "name": "equals",
+        "parameterTypes": [
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "hashCode",
+        "parameterTypes": []
+      },
+      {
+        "name": "name",
+        "parameterTypes": []
+      },
+      {
+        "name": "toString",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "java.lang.Enum$EnumDesc"
+  },
+  {
+    "name": "java.lang.Exception",
+    "allDeclaredFields": true,
+    "allDeclaredClasses": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllPublicMethods": true
+  },
+  {
+    "name": "java.lang.Float",
+    "fields": [
+      {
+        "name": "TYPE"
+      }
+    ]
+  },
+  {
+    "name": "java.lang.IllegalArgumentException",
+    "allDeclaredFields": true,
+    "queryAllPublicConstructors": true,
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.String",
+          "java.lang.Throwable"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "java.lang.IllegalStateException",
+    "allDeclaredFields": true,
+    "queryAllPublicConstructors": true,
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.String",
+          "java.lang.Throwable"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "java.lang.Integer",
+    "fields": [
+      {
+        "name": "TYPE"
+      }
+    ]
+  },
+  {
+    "name": "java.lang.Iterable",
+    "allDeclaredFields": true,
+    "allDeclaredClasses": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllDeclaredConstructors": true,
+    "methods": [
+      {
+        "name": "forEach",
+        "parameterTypes": [
+          "java.util.function.Consumer"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "java.lang.Long",
+    "fields": [
+      {
+        "name": "TYPE"
+      }
+    ]
+  },
+  {
+    "name": "java.lang.Module",
+    "methods": [
+      {
+        "name": "addExports",
+        "parameterTypes": [
+          "java.lang.String",
+          "java.lang.Module"
+        ]
+      },
+      {
+        "name": "canRead",
+        "parameterTypes": [
+          "java.lang.Module"
+        ]
+      },
+      {
+        "name": "getClassLoader",
+        "parameterTypes": []
+      },
+      {
+        "name": "getDescriptor",
+        "parameterTypes": []
+      },
+      {
+        "name": "getName",
+        "parameterTypes": []
+      },
+      {
+        "name": "getPackages",
+        "parameterTypes": []
+      },
+      {
+        "name": "getResourceAsStream",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "isExported",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "isExported",
+        "parameterTypes": [
+          "java.lang.String",
+          "java.lang.Module"
+        ]
+      },
+      {
+        "name": "isNamed",
+        "parameterTypes": []
+      },
+      {
+        "name": "isOpen",
+        "parameterTypes": [
+          "java.lang.String",
+          "java.lang.Module"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "java.lang.Object",
+    "allDeclaredFields": true,
+    "allDeclaredClasses": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllDeclaredConstructors": true,
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      },
+      {
+        "name": "clone",
+        "parameterTypes": []
+      },
+      {
+        "name": "equals",
+        "parameterTypes": [
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "hashCode",
+        "parameterTypes": []
+      },
+      {
+        "name": "toString",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "java.lang.ProcessHandle",
+    "methods": [
+      {
+        "name": "current",
+        "parameterTypes": []
+      },
+      {
+        "name": "pid",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "java.lang.Runtime",
+    "methods": [
+      {
+        "name": "version",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "java.lang.Runtime$Version",
+    "methods": [
+      {
+        "name": "feature",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "java.lang.RuntimeException",
+    "allDeclaredFields": true,
+    "queryAllPublicConstructors": true,
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.String",
+          "java.lang.Throwable"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "java.lang.SecurityManager",
+    "methods": [
+      {
+        "name": "checkPermission",
+        "parameterTypes": [
+          "java.security.Permission"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "java.lang.Short",
+    "fields": [
+      {
+        "name": "TYPE"
+      }
+    ]
+  },
+  {
+    "name": "java.lang.String",
+    "allDeclaredClasses": true,
+    "queryAllDeclaredMethods": true,
+    "fields": [
+      {
+        "name": "Companion"
+      },
+      {
+        "name": "TYPE"
+      }
+    ]
+  },
+  {
+    "name": "java.lang.System",
+    "methods": [
+      {
+        "name": "getSecurityManager",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "java.lang.Thread",
+    "fields": [
+      {
+        "name": "threadLocalRandomProbe"
+      }
+    ]
+  },
+  {
+    "name": "java.lang.Throwable",
+    "allDeclaredFields": true,
+    "allDeclaredClasses": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllPublicMethods": true
+  },
+  {
+    "name": "java.lang.Void",
+    "fields": [
+      {
+        "name": "TYPE"
+      }
+    ]
+  },
+  {
+    "name": "java.lang.WeakPairMap"
+  },
+  {
+    "name": "java.lang.WeakPairMap$Pair"
+  },
+  {
+    "name": "java.lang.WeakPairMap$Pair$Lookup"
+  },
+  {
+    "name": "java.lang.WeakPairMap$Pair$Weak"
+  },
+  {
+    "name": "java.lang.WeakPairMap$Pair$Weak$1"
+  },
+  {
+    "name": "java.lang.WeakPairMap$WeakRefPeer"
+  },
+  {
+    "name": "java.lang.instrument.Instrumentation",
+    "methods": [
+      {
+        "name": "addTransformer",
+        "parameterTypes": [
+          "java.lang.instrument.ClassFileTransformer",
+          "boolean"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "java.lang.management.MemoryUsage",
+    "queryAllPublicMethods": true,
+    "methods": [
+      {
+        "name": "from",
+        "parameterTypes": [
+          "javax.management.openmbean.CompositeData"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "java.lang.module.ModuleDescriptor",
+    "methods": [
+      {
+        "name": "name",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "java.math.BigDecimal"
+  },
+  {
+    "name": "java.math.BigInteger"
+  },
+  {
+    "name": "java.net.ConnectException",
+    "allDeclaredFields": true,
+    "queryAllPublicConstructors": true,
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "java.net.SocketException",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "java.net.StandardSocketOptions"
+  },
+  {
+    "name": "java.nio.file.Path"
+  },
+  {
+    "name": "java.security.AccessController",
+    "methods": [
+      {
+        "name": "doPrivileged",
+        "parameterTypes": [
+          "java.security.PrivilegedAction"
+        ]
+      },
+      {
+        "name": "doPrivileged",
+        "parameterTypes": [
+          "java.security.PrivilegedExceptionAction"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "java.security.SecureRandomParameters"
+  },
+  {
+    "name": "java.sql.Date"
+  },
+  {
+    "name": "java.sql.SQLException",
+    "allDeclaredFields": true,
+    "fields": [
+      {
+        "name": "next"
+      }
+    ]
+  },
+  {
+    "name": "java.sql.Timestamp"
+  },
+  {
+    "name": "java.time.Instant"
+  },
+  {
+    "name": "java.util.AbstractMap",
+    "allDeclaredFields": true,
+    "queryAllDeclaredMethods": true
+  },
+  {
+    "name": "java.util.Arrays",
+    "allDeclaredClasses": true
+  },
+  {
+    "name": "java.util.Arrays$ArrayList"
+  },
+  {
+    "name": "java.util.Collection",
+    "allDeclaredFields": true,
+    "allDeclaredClasses": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllDeclaredConstructors": true,
+    "methods": [
+      {
+        "name": "parallelStream",
+        "parameterTypes": []
+      },
+      {
+        "name": "removeIf",
+        "parameterTypes": [
+          "java.util.function.Predicate"
+        ]
+      },
+      {
+        "name": "stream",
+        "parameterTypes": []
+      },
+      {
+        "name": "toArray",
+        "parameterTypes": [
+          "java.util.function.IntFunction"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "java.util.Collections",
+    "allDeclaredClasses": true
+  },
+  {
+    "name": "java.util.Collections$EmptyMap",
+    "queryAllDeclaredMethods": true
+  },
+  {
+    "name": "java.util.Collections$SingletonList"
+  },
+  {
+    "name": "java.util.Date"
+  },
+  {
+    "name": "java.util.HashMap",
+    "allDeclaredFields": true,
+    "queryAllDeclaredMethods": true
+  },
+  {
+    "name": "java.util.HashSet"
+  },
+  {
+    "name": "java.util.LinkedHashMap",
+    "allDeclaredFields": true,
+    "queryAllDeclaredMethods": true
+  },
+  {
+    "name": "java.util.LinkedHashSet"
+  },
+  {
+    "name": "java.util.List",
+    "allDeclaredFields": true,
+    "allDeclaredClasses": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllDeclaredConstructors": true,
+    "methods": [
+      {
+        "name": "add",
+        "parameterTypes": [
+          "int",
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "add",
+        "parameterTypes": [
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "addAll",
+        "parameterTypes": [
+          "int",
+          "java.util.Collection"
+        ]
+      },
+      {
+        "name": "addAll",
+        "parameterTypes": [
+          "java.util.Collection"
+        ]
+      },
+      {
+        "name": "addFirst",
+        "parameterTypes": [
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "addLast",
+        "parameterTypes": [
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "clear",
+        "parameterTypes": []
+      },
+      {
+        "name": "contains",
+        "parameterTypes": [
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "containsAll",
+        "parameterTypes": [
+          "java.util.Collection"
+        ]
+      },
+      {
+        "name": "get",
+        "parameterTypes": [
+          "int"
+        ]
+      },
+      {
+        "name": "getFirst",
+        "parameterTypes": []
+      },
+      {
+        "name": "getLast",
+        "parameterTypes": []
+      },
+      {
+        "name": "indexOf",
+        "parameterTypes": [
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "isEmpty",
+        "parameterTypes": []
+      },
+      {
+        "name": "iterator",
+        "parameterTypes": []
+      },
+      {
+        "name": "lastIndexOf",
+        "parameterTypes": [
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "listIterator",
+        "parameterTypes": []
+      },
+      {
+        "name": "listIterator",
+        "parameterTypes": [
+          "int"
+        ]
+      },
+      {
+        "name": "remove",
+        "parameterTypes": [
+          "int"
+        ]
+      },
+      {
+        "name": "remove",
+        "parameterTypes": [
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "removeAll",
+        "parameterTypes": [
+          "java.util.Collection"
+        ]
+      },
+      {
+        "name": "removeFirst",
+        "parameterTypes": []
+      },
+      {
+        "name": "removeLast",
+        "parameterTypes": []
+      },
+      {
+        "name": "replaceAll",
+        "parameterTypes": [
+          "java.util.function.UnaryOperator"
+        ]
+      },
+      {
+        "name": "retainAll",
+        "parameterTypes": [
+          "java.util.Collection"
+        ]
+      },
+      {
+        "name": "reversed",
+        "parameterTypes": []
+      },
+      {
+        "name": "set",
+        "parameterTypes": [
+          "int",
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "size",
+        "parameterTypes": []
+      },
+      {
+        "name": "sort",
+        "parameterTypes": [
+          "java.util.Comparator"
+        ]
+      },
+      {
+        "name": "spliterator",
+        "parameterTypes": []
+      },
+      {
+        "name": "subList",
+        "parameterTypes": [
+          "int",
+          "int"
+        ]
+      },
+      {
+        "name": "toArray",
+        "parameterTypes": []
+      },
+      {
+        "name": "toArray",
+        "parameterTypes": [
+          "java.lang.Object[]"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "java.util.Map",
+    "queryAllDeclaredMethods": true,
+    "methods": [
+      {
+        "name": "isEmpty",
+        "parameterTypes": []
+      },
+      {
+        "name": "size",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "java.util.Optional"
+  },
+  {
+    "name": "java.util.SequencedCollection",
+    "allDeclaredFields": true,
+    "allDeclaredClasses": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllDeclaredConstructors": true
+  },
+  {
+    "name": "java.util.SequencedMap",
+    "queryAllDeclaredMethods": true
+  },
+  {
+    "name": "java.util.Set",
+    "allDeclaredFields": true,
+    "allDeclaredClasses": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllDeclaredConstructors": true,
+    "methods": [
+      {
+        "name": "add",
+        "parameterTypes": [
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "addAll",
+        "parameterTypes": [
+          "java.util.Collection"
+        ]
+      },
+      {
+        "name": "clear",
+        "parameterTypes": []
+      },
+      {
+        "name": "contains",
+        "parameterTypes": [
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "containsAll",
+        "parameterTypes": [
+          "java.util.Collection"
+        ]
+      },
+      {
+        "name": "isEmpty",
+        "parameterTypes": []
+      },
+      {
+        "name": "iterator",
+        "parameterTypes": []
+      },
+      {
+        "name": "remove",
+        "parameterTypes": [
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "removeAll",
+        "parameterTypes": [
+          "java.util.Collection"
+        ]
+      },
+      {
+        "name": "retainAll",
+        "parameterTypes": [
+          "java.util.Collection"
+        ]
+      },
+      {
+        "name": "size",
+        "parameterTypes": []
+      },
+      {
+        "name": "spliterator",
+        "parameterTypes": []
+      },
+      {
+        "name": "toArray",
+        "parameterTypes": []
+      },
+      {
+        "name": "toArray",
+        "parameterTypes": [
+          "java.lang.Object[]"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "java.util.UUID",
+    "allDeclaredFields": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllDeclaredConstructors": true
+  },
+  {
+    "name": "java.util.concurrent.ArrayBlockingQueue"
+  },
+  {
+    "name": "java.util.concurrent.CancellationException",
+    "allDeclaredFields": true,
+    "queryAllPublicConstructors": true,
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "java.util.concurrent.ForkJoinPool",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "int",
+          "java.util.concurrent.ForkJoinPool$ForkJoinWorkerThreadFactory",
+          "java.lang.Thread$UncaughtExceptionHandler",
+          "boolean",
+          "int",
+          "int",
+          "int",
+          "java.util.function.Predicate",
+          "long",
+          "java.util.concurrent.TimeUnit"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "java.util.concurrent.ForkJoinTask",
+    "fields": [
+      {
+        "name": "aux"
+      },
+      {
+        "name": "status"
+      }
+    ]
+  },
+  {
+    "name": "java.util.concurrent.ScheduledThreadPoolExecutor",
+    "methods": [
+      {
+        "name": "setRemoveOnCancelPolicy",
+        "parameterTypes": [
+          "boolean"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "java.util.concurrent.atomic.AtomicBoolean",
+    "fields": [
+      {
+        "name": "value"
+      }
+    ]
+  },
+  {
+    "name": "java.util.concurrent.atomic.AtomicReference",
+    "fields": [
+      {
+        "name": "value"
+      }
+    ]
+  },
+  {
+    "name": "java.util.concurrent.atomic.Striped64",
+    "fields": [
+      {
+        "name": "base"
+      },
+      {
+        "name": "cellsBusy"
+      }
+    ]
+  },
+  {
+    "name": "java.util.concurrent.locks.AbstractOwnableSynchronizer"
+  },
+  {
+    "name": "java.util.concurrent.locks.AbstractQueuedSynchronizer"
+  },
+  {
+    "name": "java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject"
+  },
+  {
+    "name": "java.util.concurrent.locks.ReentrantLock"
+  },
+  {
+    "name": "java.util.concurrent.locks.ReentrantLock$NonfairSync"
+  },
+  {
+    "name": "java.util.concurrent.locks.ReentrantLock$Sync"
+  },
+  {
+    "name": "javax.management.ObjectName"
+  },
+  {
+    "name": "jdk.internal.ValueBased"
+  },
+  {
+    "name": "jdk.internal.misc.Unsafe"
+  },
+  {
+    "name": "kotlin.Any"
+  },
+  {
+    "name": "kotlin.Array"
+  },
+  {
+    "name": "kotlin.Boolean"
+  },
+  {
+    "name": "kotlin.Comparable"
+  },
+  {
+    "name": "kotlin.Deprecated"
+  },
+  {
+    "name": "kotlin.Enum"
+  },
+  {
+    "name": "kotlin.ExtensionFunctionType"
+  },
+  {
+    "name": "kotlin.Function",
+    "queryAllDeclaredMethods": true,
+    "queryAllDeclaredConstructors": true
+  },
+  {
+    "name": "kotlin.Function1"
+  },
+  {
+    "name": "kotlin.Function2"
+  },
+  {
+    "name": "kotlin.Function3"
+  },
+  {
+    "name": "kotlin.Int"
+  },
+  {
+    "name": "kotlin.Long"
+  },
+  {
+    "name": "kotlin.Metadata",
+    "queryAllDeclaredMethods": true,
+    "queryAllDeclaredConstructors": true,
+    "methods": [
+      {
+        "name": "bv",
+        "parameterTypes": []
+      },
+      {
+        "name": "d1",
+        "parameterTypes": []
+      },
+      {
+        "name": "d2",
+        "parameterTypes": []
+      },
+      {
+        "name": "k",
+        "parameterTypes": []
+      },
+      {
+        "name": "mv",
+        "parameterTypes": []
+      },
+      {
+        "name": "pn",
+        "parameterTypes": []
+      },
+      {
+        "name": "xi",
+        "parameterTypes": []
+      },
+      {
+        "name": "xs",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "kotlin.Pair"
+  },
+  {
+    "name": "kotlin.SafePublicationLazyImpl",
+    "fields": [
+      {
+        "name": "_value"
+      }
+    ]
+  },
+  {
+    "name": "kotlin.String"
+  },
+  {
+    "name": "kotlin.Throwable"
+  },
+  {
+    "name": "kotlin.Unit",
+    "allDeclaredFields": true,
+    "allDeclaredClasses": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllDeclaredConstructors": true
+  },
+  {
+    "name": "kotlin.annotation.AnnotationTarget"
+  },
+  {
+    "name": "kotlin.annotation.MustBeDocumented",
+    "queryAllDeclaredMethods": true
+  },
+  {
+    "name": "kotlin.annotation.Target",
+    "queryAllDeclaredMethods": true,
+    "methods": [
+      {
+        "name": "allowedTargets",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "kotlin.collections.EmptyList"
+  },
+  {
+    "name": "kotlin.collections.List"
+  },
+  {
+    "name": "kotlin.collections.Map"
+  },
+  {
+    "name": "kotlin.collections.MutableMap"
+  },
+  {
+    "name": "kotlin.collections.Set"
+  },
+  {
+    "name": "kotlin.coroutines.Continuation"
+  },
+  {
+    "name": "kotlin.coroutines.SuspendFunction0"
+  },
+  {
+    "name": "kotlin.coroutines.jvm.internal.BaseContinuationImpl"
+  },
+  {
+    "name": "kotlin.jvm.functions.Function1",
+    "queryAllDeclaredMethods": true,
+    "queryAllDeclaredConstructors": true
+  },
+  {
+    "name": "kotlin.jvm.functions.Function1$Subclass1"
+  },
+  {
+    "name": "kotlin.jvm.internal.DefaultConstructorMarker"
+  },
+  {
+    "name": "kotlin.reflect.jvm.internal.ReflectionFactoryImpl",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "kotlin.reflect.jvm.internal.impl.resolve.scopes.DescriptorKindFilter",
+    "allPublicFields": true
+  },
+  {
+    "name": "kotlin.time.Duration"
+  },
+  {
+    "name": "kotlinx.coroutines.AwaitAll",
+    "fields": [
+      {
+        "name": "notCompletedCount$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.AwaitAll$AwaitAllNode",
+    "fields": [
+      {
+        "name": "_disposer$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.CancellableContinuationImpl",
+    "fields": [
+      {
+        "name": "_decisionAndIndex$volatile"
+      },
+      {
+        "name": "_parentHandle$volatile"
+      },
+      {
+        "name": "_state$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.CancelledContinuation",
+    "fields": [
+      {
+        "name": "_resumed$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.CompletedExceptionally",
+    "fields": [
+      {
+        "name": "_handled$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.DispatchedCoroutine",
+    "fields": [
+      {
+        "name": "_decision$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.EventLoopImplBase",
+    "fields": [
+      {
+        "name": "_delayed$volatile"
+      },
+      {
+        "name": "_isCompleted$volatile"
+      },
+      {
+        "name": "_queue$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.InvokeOnCancelling",
+    "fields": [
+      {
+        "name": "_invoked$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.JobSupport",
+    "fields": [
+      {
+        "name": "_parentHandle$volatile"
+      },
+      {
+        "name": "_state$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.JobSupport$Finishing",
+    "fields": [
+      {
+        "name": "_exceptionsHolder$volatile"
+      },
+      {
+        "name": "_isCompleting$volatile"
+      },
+      {
+        "name": "_rootCause$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.TimeoutKt$withTimeoutOrNull$1",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.channels.BufferedChannel",
+    "fields": [
+      {
+        "name": "_closeCause$volatile"
+      },
+      {
+        "name": "bufferEnd$volatile"
+      },
+      {
+        "name": "bufferEndSegment$volatile"
+      },
+      {
+        "name": "closeHandler$volatile"
+      },
+      {
+        "name": "completedExpandBuffersAndPauseFlag$volatile"
+      },
+      {
+        "name": "receiveSegment$volatile"
+      },
+      {
+        "name": "receivers$volatile"
+      },
+      {
+        "name": "sendSegment$volatile"
+      },
+      {
+        "name": "sendersAndCloseStatus$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.internal.ConcurrentLinkedListNode",
+    "fields": [
+      {
+        "name": "_next$volatile"
+      },
+      {
+        "name": "_prev$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.internal.DispatchedContinuation",
+    "fields": [
+      {
+        "name": "_reusableCancellableContinuation$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.internal.LimitedDispatcher",
+    "fields": [
+      {
+        "name": "runningWorkers$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.internal.LockFreeLinkedListNode",
+    "fields": [
+      {
+        "name": "_next$volatile"
+      },
+      {
+        "name": "_prev$volatile"
+      },
+      {
+        "name": "_removedRef$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.internal.LockFreeTaskQueue",
+    "fields": [
+      {
+        "name": "_cur$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.internal.LockFreeTaskQueueCore",
+    "fields": [
+      {
+        "name": "_next$volatile"
+      },
+      {
+        "name": "_state$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.internal.Segment",
+    "fields": [
+      {
+        "name": "cleanedAndPointers$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.internal.StackTraceRecoveryKt"
+  },
+  {
+    "name": "kotlinx.coroutines.internal.ThreadSafeHeap",
+    "fields": [
+      {
+        "name": "_size$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.scheduling.CoroutineScheduler",
+    "fields": [
+      {
+        "name": "_isTerminated$volatile"
+      },
+      {
+        "name": "controlState$volatile"
+      },
+      {
+        "name": "parkedWorkersStack$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.scheduling.CoroutineScheduler$Worker",
+    "fields": [
+      {
+        "name": "workerCtl$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.scheduling.WorkQueue",
+    "fields": [
+      {
+        "name": "blockingTasksInBuffer$volatile"
+      },
+      {
+        "name": "consumerIndex$volatile"
+      },
+      {
+        "name": "lastScheduledTask$volatile"
+      },
+      {
+        "name": "producerIndex$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.sync.MutexImpl",
+    "fields": [
+      {
+        "name": "owner$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.coroutines.sync.SemaphoreAndMutexImpl",
+    "fields": [
+      {
+        "name": "_availablePermits$volatile"
+      },
+      {
+        "name": "deqIdx$volatile"
+      },
+      {
+        "name": "enqIdx$volatile"
+      },
+      {
+        "name": "head$volatile"
+      },
+      {
+        "name": "tail$volatile"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.datetime.Instant",
+    "allDeclaredFields": true,
+    "allDeclaredClasses": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllDeclaredConstructors": true,
+    "methods": [
+      {
+        "name": "toString",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.datetime.Instant$Companion"
+  },
+  {
+    "name": "kotlinx.io.RefCountingCopyTracker",
+    "fields": [
+      {
+        "name": "copyCount"
+      }
+    ]
+  },
+  {
+    "name": "kotlinx.io.Source"
+  },
+  {
+    "name": "kotlinx.serialization.DeserializationStrategy",
+    "allDeclaredClasses": true,
+    "queryAllPublicMethods": true
+  },
+  {
+    "name": "kotlinx.serialization.KSerializer",
+    "allDeclaredClasses": true,
+    "queryAllPublicMethods": true
+  },
+  {
+    "name": "kotlinx.serialization.SerializationStrategy",
+    "allDeclaredClasses": true,
+    "queryAllPublicMethods": true
+  },
+  {
+    "name": "kotlinx.serialization.descriptors.SerialDescriptor"
+  },
+  {
+    "name": "kotlinx.serialization.encoding.CompositeEncoder"
+  },
+  {
+    "name": "kotlinx.serialization.internal.GeneratedSerializer",
+    "allDeclaredClasses": true,
+    "queryAllPublicMethods": true
+  },
+  {
+    "name": "kotlinx.serialization.internal.SerializationConstructorMarker"
+  },
+  {
+    "name": "kotlinx.serialization.json.Json"
+  },
+  {
+    "name": "org.HdrHistogram.AbstractHistogram",
+    "fields": [
+      {
+        "name": "maxValue"
+      },
+      {
+        "name": "minNonZeroValue"
+      }
+    ]
+  },
+  {
+    "name": "org.HdrHistogram.ConcurrentHistogram",
+    "fields": [
+      {
+        "name": "totalCount"
+      }
+    ],
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "long",
+          "long",
+          "int"
+        ]
+      },
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "org.HdrHistogram.AbstractHistogram"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "org.HdrHistogram.Histogram",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "long",
+          "long",
+          "int"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "org.HdrHistogram.WriterReaderPhaser",
+    "fields": [
+      {
+        "name": "evenEndEpoch"
+      },
+      {
+        "name": "oddEndEpoch"
+      },
+      {
+        "name": "startEpoch"
+      }
+    ]
+  },
+  {
+    "name": "org.h2.Driver",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "org.h2.mvstore.MVStore$TxCounter",
+    "fields": [
+      {
+        "name": "counter"
+      }
+    ]
+  },
+  {
+    "name": "org.h2.mvstore.Page",
+    "fields": [
+      {
+        "name": "pos"
+      }
+    ]
+  },
+  {
+    "name": "org.h2.mvstore.db.LobStorageMap$BlobMeta$Type",
+    "fields": [
+      {
+        "name": "INSTANCE"
+      }
+    ]
+  },
+  {
+    "name": "org.h2.mvstore.db.LobStorageMap$BlobReference$Type",
+    "fields": [
+      {
+        "name": "INSTANCE"
+      }
+    ]
+  },
+  {
+    "name": "org.h2.mvstore.db.NullValueDataType",
+    "fields": [
+      {
+        "name": "INSTANCE"
+      }
+    ]
+  },
+  {
+    "name": "org.h2.mvstore.db.RowDataType$Factory",
+    "fields": [
+      {
+        "name": "INSTANCE"
+      }
+    ],
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "org.h2.mvstore.tx.VersionedValueType$Factory",
+    "fields": [
+      {
+        "name": "INSTANCE"
+      }
+    ],
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "org.h2.mvstore.type.ByteArrayDataType",
+    "fields": [
+      {
+        "name": "INSTANCE"
+      }
+    ]
+  },
+  {
+    "name": "org.h2.mvstore.type.LongDataType",
+    "fields": [
+      {
+        "name": "INSTANCE"
+      }
+    ]
+  },
+  {
+    "name": "org.h2.store.fs.async.FilePathAsync",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "org.h2.store.fs.mem.FilePathMem",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "org.h2.store.fs.mem.FilePathMemLZF",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "org.h2.store.fs.niomapped.FilePathNioMapped",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "org.h2.store.fs.niomem.FilePathNioMem",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "org.h2.store.fs.niomem.FilePathNioMemLZF",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "org.h2.store.fs.retry.FilePathRetryOnInterrupt",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "org.h2.store.fs.split.FilePathSplit",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "org.h2.store.fs.zip.FilePathZip",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "org.jetbrains.exposed.exceptions.ExposedSQLException",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "org.jetbrains.exposed.sql.Column"
+  },
+  {
+    "name": "org.jetbrains.exposed.sql.ColumnSet",
+    "allDeclaredClasses": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllPublicMethods": true
+  },
+  {
+    "name": "org.jetbrains.exposed.sql.Database"
+  },
+  {
+    "name": "org.jetbrains.exposed.sql.DdlAware",
+    "allDeclaredClasses": true,
+    "queryAllPublicMethods": true
+  },
+  {
+    "name": "org.jetbrains.exposed.sql.Expression"
+  },
+  {
+    "name": "org.jetbrains.exposed.sql.FieldSet",
+    "allDeclaredClasses": true,
+    "queryAllPublicMethods": true
+  },
+  {
+    "name": "org.jetbrains.exposed.sql.Op"
+  },
+  {
+    "name": "org.jetbrains.exposed.sql.ResultRow"
+  },
+  {
+    "name": "org.jetbrains.exposed.sql.SortOrder"
+  },
+  {
+    "name": "org.jetbrains.exposed.sql.SqlExpressionBuilder"
+  },
+  {
+    "name": "org.jetbrains.exposed.sql.Table",
+    "allDeclaredClasses": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllPublicMethods": true
+  },
+  {
+    "name": "org.jetbrains.exposed.sql.Table$PrimaryKey",
+    "allDeclaredClasses": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllPublicMethods": true
+  },
+  {
+    "name": "org.jetbrains.exposed.sql.Table$WhenMappings",
+    "allDeclaredClasses": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllPublicMethods": true
+  },
+  {
+    "name": "org.jetbrains.exposed.sql.transactions.experimental.SuspendedKt$newSuspendedTransaction$2",
+    "fields": [
+      {
+        "name": "label"
+      }
+    ]
+  },
+  {
+    "name": "org.locationtech.jts.geom.Geometry"
+  },
+  {
+    "name": "org.yaml.snakeyaml.LoaderOptions",
+    "methods": [
+      {
+        "name": "getMaxAliasesForCollections",
+        "parameterTypes": []
+      },
+      {
+        "name": "setAllowDuplicateKeys",
+        "parameterTypes": [
+          "boolean"
+        ]
+      },
+      {
+        "name": "setAllowRecursiveKeys",
+        "parameterTypes": [
+          "boolean"
+        ]
+      },
+      {
+        "name": "setCodePointLimit",
+        "parameterTypes": [
+          "int"
+        ]
+      },
+      {
+        "name": "setMaxAliasesForCollections",
+        "parameterTypes": [
+          "int"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "sun.reflect.ReflectionFactory",
+    "methods": [
+      {
+        "name": "getReflectionFactory",
+        "parameterTypes": []
+      },
+      {
+        "name": "newConstructorForSerialization",
+        "parameterTypes": [
+          "java.lang.Class",
+          "java.lang.reflect.Constructor"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "sun.security.provider.NativePRNG",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      },
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.security.SecureRandomParameters"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "sun.security.provider.SHA",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "sun.security.provider.SecureRandom",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      },
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.security.SecureRandomParameters"
+        ]
+      }
+    ]
+  }
 ]

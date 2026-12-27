@@ -2,6 +2,7 @@
 # Checks that all documents have required metadata fields
 
 set -e
+cd "$(dirname "$0")/../.."
 
 DOCS_DIR="docs"
 REQUIRED_FIELDS=("title" "type" "domain" "description" "keywords")
@@ -9,7 +10,7 @@ ERRORS=0
 
 echo "🔍 Checking required metadata fields..."
 
-find "$DOCS_DIR" -name "*.md" -not -path "*/archive/*" -not -path "*/.templates/*" | while read -r file; do
+while read -r file; do
     # Skip files without frontmatter
     if ! head -n 1 "$file" | grep -q "^---$"; then
         continue
@@ -21,10 +22,10 @@ find "$DOCS_DIR" -name "*.md" -not -path "*/archive/*" -not -path "*/.templates/
     for field in "${REQUIRED_FIELDS[@]}"; do
         if ! echo "$frontmatter" | grep -q "^$field:"; then
             echo "❌ $file: Missing required field '$field'"
-            ((ERRORS++))
+            ERRORS=$((ERRORS + 1))
         fi
     done
-done
+done < <(find "$DOCS_DIR" -name "*.md" -not -path "*/archive/*" -not -path "*/.templates/*")
 
 if [ $ERRORS -eq 0 ]; then
     echo "✅ All required fields present"

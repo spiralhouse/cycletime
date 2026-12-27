@@ -41,6 +41,20 @@ class DefaultProjectToolProvider(
                 compact("key" to project.key, "id" to project.id.value, "name" to project.name)
             },
             tool(
+                "link_folder",
+                "Link folder",
+                "Link this folder to an existing project.",
+                listOf(requiredProject),
+                workspaces,
+                ToolHints(idempotent = true)
+            ) { args ->
+                val project = workspaces.resolve(args.required("project"))
+                if (!workspaces.bind(project.id)) {
+                    throw ValidationException("This request names no folder, so there is nothing to link")
+                }
+                compact("linked" to (project.key ?: project.id.value), "name" to project.name)
+            },
+            tool(
                 "get_project",
                 "Project details",
                 "Show one project.",
@@ -113,14 +127,20 @@ class DefaultProjectToolProvider(
             tool(
                 "restore_project",
                 "Restore project",
-                "Undo deleting a project. Restore its issues separately.",
+                "Undo deleting a project, with the issues deleted along with it.",
                 listOf(requiredProject),
                 workspaces,
                 ToolHints(idempotent = true)
             ) { args ->
                 val ref = args.required("project")
-                val id = workspaces.find(ref)?.id ?: deletedProject(ref).id
-                summary(projectService.restoreProject(id))
+                val live = workspaces.find(ref)
+                val project = projectService.restoreProject(live?.id ?: deletedProject(ref).id)
+                val restored = if (live != null) {
+                    null
+                } else {
+                    issueService.board().graph.byId.values.count { it.projectId == project.id }
+                }
+                compact("key" to project.key, "name" to project.name, "restoredIssues" to restored)
             }
         )
     }
@@ -158,12 +178,15 @@ class DefaultProjectToolProvider(
         val graph = board.graph
         val tasks = graph.byId.values.filter { it.projectId == project.id && graph.isLeaf(it) }
         val open = tasks.filter { !it.isFinished }
+        val held = issueService.heldElsewhere(open)
+        val ready = open.filter { it.id !in held && graph.isReady(it) }
         val blocked = open.filter { !graph.isReady(it) && it.status != IssueStatus.IN_REVIEW }
         return compact(
             "project" to project.key,
             "name" to project.name,
             "done" to "${tasks.size - open.size}/${tasks.size}",
-            "ready" to open.count { graph.isReady(it) },
+            "ready" to ready.size,
+            "heldElsewhere" to held.size.takeIf { it > 0 },
             "waiting" to blocked.size,
             "inProgress" to open.filter { it.status == IssueStatus.IN_PROGRESS }.take(MAX_SHOWN)
                 .map { brief(board, it) },

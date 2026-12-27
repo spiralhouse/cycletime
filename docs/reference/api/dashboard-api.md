@@ -4,7 +4,7 @@ type: reference
 domain: [api, dashboard]
 description: "REST API endpoints for dashboard data retrieval with intelligent caching"
 dependencies: []
-related: [reference/definition-of-done.md, architecture/overview.md]
+related: [../../architecture/overview.md, rest-api-reference.md]
 keywords: [api, rest, dashboard, endpoints, caching, hierarchy]
 last_updated: 2025-10-26
 ---
@@ -25,12 +25,12 @@ The Dashboard API provides read-only access to project hierarchies and system he
 ## Base URL
 
 ```
-http://localhost:8080/api/v1/dashboard
+http://127.0.0.1:47821/api/v1/dashboard
 ```
 
 ## Authentication
 
-Currently unauthenticated. Future versions will require API key or JWT token.
+Every call except `/health` needs the access token: `Authorization: Bearer $TOKEN`. For a local server, set `TOKEN=$(cat ~/.cycletime/token)`. `cycletime status` shows the address if it is not the usual one.
 
 ## Common Response Headers
 
@@ -51,7 +51,7 @@ Retrieves all projects with summary statistics.
 
 **Request**:
 ```bash
-curl http://localhost:8080/api/v1/dashboard
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/dashboard
 ```
 
 **Response**: `200 OK`
@@ -109,7 +109,7 @@ Retrieves complete project hierarchy with Epic → Story → Subtask relationshi
 
 **Request**:
 ```bash
-curl http://localhost:8080/api/v1/dashboard/projects/550e8400-e29b-41d4-a716-446655440000
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/dashboard/projects/550e8400-e29b-41d4-a716-446655440000
 ```
 
 **Response**: `200 OK`
@@ -273,7 +273,7 @@ Lazy-loads subtasks for a specific story.
 
 **Request**:
 ```bash
-curl http://localhost:8080/api/v1/dashboard/stories/story-001/subtasks
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/dashboard/stories/story-001/subtasks
 ```
 
 **Response**: `200 OK`
@@ -414,17 +414,17 @@ All endpoints follow consistent error response format:
 ### JavaScript/TypeScript
 ```typescript
 // Fetch all projects
-const projects = await fetch('http://localhost:8080/api/v1/dashboard')
+const projects = await fetch('http://127.0.0.1:47821/api/v1/dashboard')
   .then(res => res.json());
 
 // Get project hierarchy
 const hierarchy = await fetch(
-  `http://localhost:8080/api/v1/dashboard/projects/${projectId}`
+  `http://127.0.0.1:47821/api/v1/dashboard/projects/${projectId}`
 ).then(res => res.json());
 
 // Lazy load story subtasks
 const subtasks = await fetch(
-  `http://localhost:8080/api/v1/dashboard/stories/${storyId}/subtasks`
+  `http://127.0.0.1:47821/api/v1/dashboard/stories/${storyId}/subtasks`
 ).then(res => res.json());
 ```
 
@@ -433,18 +433,18 @@ const subtasks = await fetch(
 import requests
 
 # Fetch all projects
-response = requests.get('http://localhost:8080/api/v1/dashboard')
+response = requests.get('http://127.0.0.1:47821/api/v1/dashboard')
 projects = response.json()
 
 # Get project hierarchy
 response = requests.get(
-    f'http://localhost:8080/api/v1/dashboard/projects/{project_id}'
+    f'http://127.0.0.1:47821/api/v1/dashboard/projects/{project_id}'
 )
 hierarchy = response.json()
 
 # Lazy load story subtasks
 response = requests.get(
-    f'http://localhost:8080/api/v1/dashboard/stories/{story_id}/subtasks'
+    f'http://127.0.0.1:47821/api/v1/dashboard/stories/{story_id}/subtasks'
 )
 subtasks = response.json()
 ```
@@ -452,14 +452,14 @@ subtasks = response.json()
 ### cURL
 ```bash
 # Fetch all projects
-curl http://localhost:8080/api/v1/dashboard
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/dashboard
 
 # Get project hierarchy (formatted)
-curl http://localhost:8080/api/v1/dashboard/projects/550e8400-e29b-41d4-a716-446655440000 \
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/dashboard/projects/550e8400-e29b-41d4-a716-446655440000 \
   | jq '.'
 
 # Lazy load story subtasks
-curl http://localhost:8080/api/v1/dashboard/stories/story-001/subtasks
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/dashboard/stories/story-001/subtasks
 ```
 
 ## Testing
@@ -480,9 +480,9 @@ See `/src/integrationTest/kotlin/io/spiralhouse/cycletime/integration/dashboard/
 ./gradlew run
 
 # Test endpoints
-curl http://localhost:8080/api/v1/dashboard
-curl http://localhost:8080/api/v1/dashboard/projects/{project-id}
-curl http://localhost:8080/api/v1/dashboard/stories/{story-id}/subtasks
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/dashboard
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/dashboard/projects/{project-id}
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/dashboard/stories/{story-id}/subtasks
 ```
 
 ## Related Documentation
@@ -490,4 +490,3 @@ curl http://localhost:8080/api/v1/dashboard/stories/{story-id}/subtasks
 - [Architecture Overview](../../architecture/overview.md) - System design and patterns
 - [ADR-0007: Cache Implementation](../adr/0007-dashboard-cache-implementation.md) - Caching architecture
 - [Definition of Done](../definition-of-done.md) - Quality criteria
-- [Testing Standards](../../guides/testing/testing-standards.md) - Test strategy

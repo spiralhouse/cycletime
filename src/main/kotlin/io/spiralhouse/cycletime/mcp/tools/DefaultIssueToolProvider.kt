@@ -193,14 +193,14 @@ class DefaultIssueToolProvider(
         tool(
             "complete_issue",
             "Finish task",
-            "Mark a task done. Returns what it unblocked and the next task.",
+            "Mark a task done. Returns what it unblocked and a preview of the next task.",
             listOf(idParam) + forceParams,
             workspaces,
             ToolHints(idempotent = true)
         ) { args ->
             val result = issueService.completeIssue(id(args), args.flag("force"), args.text("reason"))
             val board = result.board
-            val next = result.issue.projectId?.let { describeNext(nextTasks, issueService, it) }
+            val next = result.issue.projectId?.let { describeNext(nextTasks, issueService, it, claim = false) }
             compact(
                 "done" to board.key(result.issue),
                 "parentsDone" to board.keys(result.parentsDone),
@@ -334,6 +334,7 @@ class DefaultIssueToolProvider(
         val board = issueService.board()
         val graph = board.graph
         val issue: Issue = graph.byId[id] ?: throw ValidationException("That issue is deleted")
+        val heldNote = issueService.heldElsewhere(listOf(issue))[issue.id]
         return compact(
             "key" to board.key(issue),
             "id" to issue.id.value,
@@ -351,7 +352,8 @@ class DefaultIssueToolProvider(
             "blocked" to issue.blockedReason,
             "blocks" to board.keys(graph.blocking(issue).sortedWith(TaskGraph.projectOrder)),
             "children" to graph.children(issue).sortedWith(TaskGraph.projectOrder).map { brief(board, it) },
-            "ready" to graph.isReady(issue).takeIf { it }
+            "claim" to heldNote,
+            "ready" to (heldNote == null && graph.isReady(issue)).takeIf { it }
         )
     }
 
