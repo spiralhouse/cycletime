@@ -38,7 +38,10 @@ def record_answers(program, folder):
             hello = ask(1, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                           "clientInfo": {"name": "claude-code", "version": "2"}})
             bridge.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
-            answers = {"initialize": hello, "tools_list": ask(2, "tools/list", {})}
+            answers = {"initialize": hello}
+            offered = [kind for kind in ("tools", "resources", "prompts") if kind in hello["capabilities"]]
+            for number, kind in enumerate(offered, start=2):
+                answers[f"{kind}_list"] = ask(number, f"{kind}/list", {})
         finally:
             timer.cancel()
             bridge.stdin.close()
