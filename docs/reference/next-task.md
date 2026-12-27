@@ -1,0 +1,65 @@
+---
+title: "The next-task rule"
+type: reference
+domain: [mcp, tasks]
+description: "How CycleTime decides which task to work on next, who holds a task, and what blocks it"
+dependencies: []
+related: [mcp-tools.md, ../architecture/decisions/ADR-010-launch-architecture.md]
+keywords: [next-task, ready, blocked-by, priority, claim, dependencies]
+last_updated: 2026-12-27
+---
+
+# The next-task rule
+
+When an agent asks what to do next (`session_get_next_task`), CycleTime applies the rule
+below to the project of the folder the agent works in. The same data always gives the same
+answer.
+
+## When a task is ready
+
+A task is ready when all of these hold:
+
+- it has no subtasks of its own (you work on the subtasks, not on their parent);
+- its status is backlog, to do or in progress;
+- it is not marked blocked;
+- every task it is blocked by is done or canceled;
+- the same is true of its parent, and the parent's parent: they are not marked blocked or
+  canceled, and their blockers are finished.
+
+## Which ready task comes first
+
+1. A task you already have in progress. Finish it before starting something new.
+2. The most urgent one: urgent, high, medium, low, none. A task also counts as being as
+   urgent as the most urgent unfinished task that is waiting for it, so the groundwork for
+   something urgent is done first.
+3. Position in the project: tasks with an explicit `position` first (lowest first), then the
+   rest in the order they were created.
+
+The answer says why the task was chosen. If nothing is ready, it lists what each unfinished
+task is waiting for.
+
+## Who holds a task
+
+- Asking for the next task reserves it for your session. Starting a task does too.
+- Another session is not offered a task you hold, and `ready` is not shown for it.
+- The preview of the next task that comes back when you finish one reserves nothing.
+- A reservation ends when you finish, block or release the task, when your session ends, or
+  after your session has been silent for 30 minutes. A task that was in progress is then
+  offered again as "resume".
+
+## "Blocked by"
+
+There is one relationship between tasks besides parent and subtask: **A is blocked by B**
+means A cannot start until B is done or canceled.
+
+CycleTime refuses anything that would make a task wait for itself, including through
+parents: a task cannot be blocked by its own parent or subtask, directly or through other
+tasks.
+
+Finishing a task whose blockers are still open is refused unless you force it and say why;
+the reason is added to the task's description.
+
+## Parents
+
+A parent goes in progress when one of its subtasks starts, is done when its last subtask is
+finished, and opens again when a subtask is added or reopened.
