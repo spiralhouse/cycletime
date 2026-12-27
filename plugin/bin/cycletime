@@ -88,11 +88,8 @@ fetch() { # url file
     if have curl; then
         set -- -fL --retry 3 --connect-timeout 20 --speed-limit 1000 --speed-time 30 -o "$2" "$1"
         if [ -t 2 ]; then curl --progress-bar "$@"; else curl -sS "$@"; fi
-    elif have wget; then
-        wget -q -T 30 -O "$2" "$1"
     else
-        say "neither curl nor wget is installed"
-        return 1
+        wget -q -T 30 -O "$2" "$1"
     fi
 }
 
@@ -118,9 +115,14 @@ install_program() {
         }
     fi
 
+    if [ $name = cycletime ] && ! have gzip; then fail "gzip is not installed; install it and try again"; return 1; fi
+
     tmp=$dir/.$name.$$
     if [ -f "$root/release/$asset" ]; then
         cp "$root/release/$asset" "$tmp.part" || { fail "cannot write to $dir"; return 1; }
+    elif ! have curl && ! have wget; then
+        fail "neither curl nor wget is installed; install one of them and try again"
+        return 1
     else
         say "downloading CycleTime $version (first run only)"
         if ! fetch "$base/$asset" "$tmp.part"; then
@@ -167,7 +169,11 @@ ensure() {
         holder=$(cat "$lock/pid" 2>/dev/null)
         # No pid yet means the holder has only just started; give it a moment
         [ -n "$holder" ] || { sleep 1; holder=$(cat "$lock/pid" 2>/dev/null); }
-        if [ -z "$holder" ] || ! kill -0 "$holder" 2>/dev/null; then rm -rf "$lock"; continue; fi
+        if [ -z "$holder" ] || ! kill -0 "$holder" 2>/dev/null; then
+            rm -rf "$lock" && continue
+            fail "cannot remove $lock, left by a session that was killed"
+            return 1
+        fi
         sleep 1
     done
     echo $$ >"$lock/pid"

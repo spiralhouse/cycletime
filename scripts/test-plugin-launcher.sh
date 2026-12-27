@@ -121,7 +121,6 @@ check "and does not fetch" "$(cat "$work/calls")" ""
 
 fresh mcp
 SLOW=3; export SLOW
-start=$(date +%s)
 { printf '%s\n' '{"jsonrpc":"2.0","id":"p","method":"server/discover"}' "$init" "$initialized" "$list"; sleep 1; echo mark >"$work/mark"
   printf '%s\n' "$call"; sleep 4; printf '%s\n' '{"jsonrpc":"2.0","id":3,"method":"later"}'; } |
     launch mcp 2>/dev/null >"$work/mcp.out" &
