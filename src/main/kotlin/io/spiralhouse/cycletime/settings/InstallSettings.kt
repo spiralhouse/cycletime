@@ -48,12 +48,10 @@ fun Application.installSettings() {
 /** At the start, because a local server rarely runs for a whole day, and then daily. */
 private fun Application.startCleanUp(job: RetentionJob, teamMode: Boolean) = launch {
     while (isActive) {
-        val owners = if (teamMode) {
-            teamDirectory?.teamIds().orEmpty().map { SharedOwner.Team(it, it) }
-        } else {
-            listOf(SharedOwner.Local)
+        job.run {
+            if (teamMode) teamDirectory?.teamIds().orEmpty().map { SharedOwner.Team(it, it) }
+            else listOf(SharedOwner.Local)
         }
-        job.run(owners)
         delay(CLEAN_UP_EVERY)
     }
 }

@@ -193,11 +193,11 @@ class SettingsTest : StringSpec({
             val job = RetentionJob(service, retention)
             suspend fun left() = asAgent { issues.listDeletedIssues() }.issues.map { it.title }
 
-            job.run(listOf(SharedOwner.Local))
+            job.run { listOf(SharedOwner.Local) }
             left() shouldContainExactly listOf("Deleted 10 days ago")
 
             send(API, """{"retentionDays":5,"confirm":true}""").status shouldBe HttpStatusCode.OK
-            job.run(listOf(SharedOwner.Local))
+            job.run { listOf(SharedOwner.Local) }
             left().shouldBeEmpty()
         }
     }

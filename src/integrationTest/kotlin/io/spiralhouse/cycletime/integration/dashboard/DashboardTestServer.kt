@@ -40,7 +40,7 @@ class DashboardServer(val application: Application, val browser: HttpClient, val
         withContext(RequestContext(Principal.local, clientSession = session)) { block() }
 
     suspend fun project(name: String = "Alpha", key: String = "ALPHA"): ProjectDto =
-        asAgent { projects.createProject(CreateProjectCommand(name = name, key = key)) }
+        asAgent { projects.createProject(CreateProjectCommand(name = name, description = null, key = key)) }
 
     suspend fun story(project: ProjectDto, title: String, change: (CreateIssueCommand) -> CreateIssueCommand = { it }): IssueDto =
         asAgent { issues.createIssue(change(CreateIssueCommand(title, type = IssueType.STORY, projectId = project.id))) }
