@@ -49,6 +49,13 @@ task is waiting for.
 - A reservation ends when you finish, block or release the task, when your session ends, or
   after your session has been silent for 30 minutes.
 
+## Which project
+
+A folder belongs to the project it was linked to: `project_create_project` links the folder
+you are in, and `project_link_folder` links it to an existing project. Subfolders and git
+worktrees count as the same folder. In a folder that is not linked, tools ask you to link it
+or to name a project; they never assume another folder's project.
+
 ## "Blocked by"
 
 There is one relationship between tasks besides parent and subtask: **A is blocked by B**

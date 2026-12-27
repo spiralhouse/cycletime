@@ -54,7 +54,8 @@ import kotlin.time.Duration.Companion.minutes
 class DashboardCache(
     private val maxSize: Int = 100,
     private val defaultTTL: Duration = 5.minutes,
-    private val timeProvider: TimeProvider
+    private val timeProvider: TimeProvider,
+    private val enabled: Boolean = true
 ) {
     /**
      * Represents the result of a cache lookup to distinguish between
@@ -136,6 +137,8 @@ class DashboardCache(
         ttl: Duration? = null,
         valueSupplier: suspend () -> T
     ): T {
+        if (!enabled) return valueSupplier()
+
         val now = timeProvider.now()
 
         // Check if value exists and is valid under lock

@@ -14,8 +14,8 @@ last_updated: 2026-12-27
 Conventions:
 
 - `id`, `parent`, `blockedBy` and `by` take an issue key such as `ACME-12`, or an id.
-- `project` takes a project key, name or id. Leave it out to use the folder's project, or
-  the only project there is.
+- `project` takes a project key, name or id. Leave it out to use the project the folder is
+  linked to.
 - `type`: epic, story, subtask (default: one level below the parent, else story).
 - `priority`: urgent, high, medium, low, none.
 - `status`: backlog, todo, in_progress, in_review, done, canceled.
@@ -63,6 +63,7 @@ numbered, and so ordered, as given.
 | Tool | Arguments | What it does |
 |------|-----------|--------------|
 | `project_create_project` | name*, description, key | New project, linked to this folder |
+| `project_link_folder` | project* | Links this folder to an existing project |
 | `project_get_status` | project | Progress, what is in progress or blocked, and what is next; reserves nothing |
 | `project_get_project` | project | One project |
 | `project_list_projects` | deleted, includeDeleted | All projects |

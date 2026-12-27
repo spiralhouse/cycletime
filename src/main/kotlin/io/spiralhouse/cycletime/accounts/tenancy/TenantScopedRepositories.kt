@@ -1,0 +1,171 @@
+package io.spiralhouse.cycletime.accounts.tenancy
+
+import io.spiralhouse.cycletime.domain.entities.AuditLog
+import io.spiralhouse.cycletime.domain.entities.Session
+import io.spiralhouse.cycletime.domain.entities.Workflow
+import io.spiralhouse.cycletime.domain.exceptions.ProjectNotFoundException
+import io.spiralhouse.cycletime.domain.exceptions.SessionNotFoundException
+import io.spiralhouse.cycletime.domain.exceptions.ValidationException
+import io.spiralhouse.cycletime.domain.repositories.AgentStateRepository
+import io.spiralhouse.cycletime.domain.repositories.AuditLogRepository
+import io.spiralhouse.cycletime.domain.repositories.SessionRepository
+import io.spiralhouse.cycletime.domain.repositories.WorkflowRepository
+import io.spiralhouse.cycletime.domain.valueobjects.AuditLogId
+import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
+import io.spiralhouse.cycletime.domain.valueobjects.SessionKey
+import io.spiralhouse.cycletime.domain.valueobjects.WorkflowId
+import io.spiralhouse.cycletime.application.context.currentRequestContext
+import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
+import io.spiralhouse.cycletime.infrastructure.database.SessionStatesTable
+import kotlinx.datetime.Instant
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.update
+
+/**
+ * Sessions carry the team they were created in, because an agent connection's session has no
+ * project. Expiry clean-up runs with no caller and may delete any expired session.
+ */
+class TenantScopedSessionRepository(
+    private val inner: SessionRepository,
+    private val tenancy: Tenancy
+) : SessionRepository {
+
+    private suspend fun visibleKeys(): Set<String> {
+        val teams = tenancy.teams()
+        if (teams.isEmpty()) return emptySet()
+        return tenancy.tx {
+            SessionStatesTable.select(SessionStatesTable.sessionKey)
+                .where { SessionStatesTable.teamId inList teams }
+                .mapTo(HashSet()) { it[SessionStatesTable.sessionKey] }
+        }
+    }
+
+    private suspend fun List<Session>.visible(): List<Session> {
+        val mine = visibleKeys()
+        return filter { it.sessionKey.value in mine }
+    }
+
+    private suspend fun background() = currentRequestContext() == null
+
+    override suspend fun findByKey(sessionKey: SessionKey) =
+        inner.findByKey(sessionKey)?.takeIf { sessionKey.value in visibleKeys() }
+
+    override suspend fun exists(sessionKey: SessionKey) = findByKey(sessionKey) != null
+    override suspend fun findByProject(projectId: ProjectId) = inner.findByProject(projectId).visible()
+    override suspend fun findRecentSessions(since: Instant) = inner.findRecentSessions(since).visible()
+    override suspend fun findAll() = inner.findAll().visible()
+    override suspend fun count() = visibleKeys().size
+
+    override suspend fun findExpiredSessions(before: Instant) =
+        inner.findExpiredSessions(before).let { if (background()) it else it.visible() }
+
+    override suspend fun save(session: Session) = tenancy.tx {
+        val key = session.sessionKey.value
+        val stored = SessionStatesTable.selectAll().where { SessionStatesTable.sessionKey eq key }.singleOrNull()
+        val teams = tenancy.teams()
+        val team = if (stored != null) stored[SessionStatesTable.teamId] else teams.firstOrNull()
+        if (team == null || team !in teams) throw SessionNotFoundException(key)
+        session.projectId?.let {
+            if (tenancy.projects()[it.value] != team) throw ProjectNotFoundException(it.value)
+        }
+        inner.save(session)
+        SessionStatesTable.update({ SessionStatesTable.sessionKey eq key }) { it[teamId] = team }
+        Unit
+    }
+
+    override suspend fun delete(sessionKey: SessionKey) {
+        if (sessionKey.value in visibleKeys()) inner.delete(sessionKey)
+    }
+
+    override suspend fun deleteExpiredSessions(before: Instant): Int {
+        if (background()) return inner.deleteExpiredSessions(before)
+        val expired = inner.findExpiredSessions(before).visible()
+        expired.forEach { inner.delete(it.sessionKey) }
+        return expired.size
+    }
+}
+
+/**
+ * Folder bindings are kept per person, so two people with the same folder path do not share one.
+ * Session activity is kept per team, so teammates' claims can be seen to be alive and nobody else's.
+ */
+class TenantScopedAgentStateRepository(
+    private val inner: AgentStateRepository,
+    private val tenancy: Tenancy
+) : AgentStateRepository {
+
+    private suspend fun userKey(path: String): String? {
+        val user = currentRequestContext()?.principal?.userId
+        return if (user == null || tenancy.teams().isEmpty()) null else "$user:$path"
+    }
+
+    override suspend fun projectForWorkspace(path: String): ProjectId? =
+        userKey(path)?.let { inner.projectForWorkspace(it) }?.takeIf { it.value in tenancy.projects() }
+
+    override suspend fun bindWorkspace(path: String, projectId: ProjectId, at: Instant) {
+        val key = userKey(path)
+        if (key == null || projectId.value !in tenancy.projects()) throw ProjectNotFoundException(projectId.value)
+        inner.bindWorkspace(key, projectId, at)
+    }
+
+    override suspend fun recordActivity(clientSession: String, at: Instant) {
+        tenancy.teams().forEach { inner.recordActivity("$it/$clientSession", at) }
+    }
+
+    override suspend fun lastActivity(clientSessions: Collection<String>): Map<String, Instant> {
+        val keys = tenancy.teams().flatMap { team -> clientSessions.map { "$team/$it" to it } }.toMap()
+        val seen = mutableMapOf<String, Instant>()
+        inner.lastActivity(keys.keys).forEach { (key, at) ->
+            val session = keys.getValue(key)
+            if (seen[session]?.let { at > it } != false) seen[session] = at
+        }
+        return seen
+    }
+}
+
+/**
+ * Workflows are server-wide records with no owner, so a team server has none: showing them would
+ * show one team's names to another.
+ */
+class TenantScopedWorkflowRepository : WorkflowRepository {
+    private fun refuse(): Nothing = throw ValidationException("Custom workflows are not available on a team server")
+
+    override suspend fun save(workflow: Workflow): Workflow = refuse()
+    override suspend fun update(workflow: Workflow): Workflow = refuse()
+    override suspend fun softDelete(id: WorkflowId): Unit = refuse()
+    override suspend fun restore(id: WorkflowId): Unit = refuse()
+    override suspend fun purge(id: WorkflowId): Unit = refuse()
+    override suspend fun delete(id: WorkflowId) = false
+    override suspend fun findById(id: WorkflowId): Workflow? = null
+    override suspend fun findIncludingDeleted(id: WorkflowId): Workflow? = null
+    override suspend fun findAll(includeDeleted: Boolean) = emptyList<Workflow>()
+    override suspend fun findDeleted() = emptyList<Workflow>()
+    override suspend fun findDeletedBefore(cutoffDate: Instant) = emptyList<Workflow>()
+    override suspend fun existsById(id: WorkflowId) = false
+    override suspend fun purgeDeletedBefore(cutoffDate: Instant) = 0
+}
+
+/** Audit entries are readable only for the projects and issues the caller can see. */
+class TenantScopedAuditLogRepository(
+    private val inner: AuditLogRepository,
+    private val tenancy: Tenancy
+) : AuditLogRepository {
+
+    private suspend fun List<AuditLog>.visible(): List<AuditLog> {
+        if (isEmpty()) return this
+        val projects = tenancy.projects().keys
+        if (projects.isEmpty()) return emptyList()
+        val issues = tenancy.tx {
+            IssuesTable.select(IssuesTable.id)
+                .where { IssuesTable.projectId inList projects }
+                .mapTo(HashSet()) { it[IssuesTable.id].value }
+        }
+        return filter { it.entityId in projects || it.entityId in issues }
+    }
+
+    override suspend fun create(auditLog: AuditLog) = inner.create(auditLog)
+    override suspend fun findByEntityId(entityId: String) = inner.findByEntityId(entityId).visible()
+    override suspend fun findById(id: AuditLogId) = listOfNotNull(inner.findById(id)).visible().firstOrNull()
+    override suspend fun findAll(limit: Int) = inner.findAll(limit).visible()
+}

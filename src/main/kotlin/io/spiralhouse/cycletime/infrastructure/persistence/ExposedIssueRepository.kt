@@ -273,7 +273,7 @@ class ExposedIssueRepository(
             val idsToDelete = listOf(id.value) + allDescendants
 
             val updateCount = IssuesTable.update({
-                IssuesTable.id inList idsToDelete
+                (IssuesTable.id inList idsToDelete) and IssuesTable.deletedAt.isNull()
             }) {
                 it[deletedAt] = now
             }
@@ -624,6 +624,7 @@ class ExposedIssueRepository(
             }
 
             IssueLabelsTable.deleteWhere { IssueLabelsTable.issueId eq id.value }
+            IssuesTable.update({ IssuesTable.parentId eq id.value }) { it[parentId] = null }
 
             // Then hard delete the issue itself
             IssuesTable.deleteWhere { IssuesTable.id eq id.value }
@@ -673,7 +674,10 @@ class ExposedIssueRepository(
         // Delete labels associated with this issue
         IssueLabelsTable.deleteWhere { IssueLabelsTable.issueId eq issue.id.value }
 
-        // Delete the issue itself (children already deleted due to sort order)
+        // A child that outlives this purge is detached
+        IssuesTable.update({ IssuesTable.parentId eq issue.id.value }) { it[parentId] = null }
+
+        // Delete the issue itself
         IssuesTable.deleteWhere { IssuesTable.id eq issue.id.value }
     }
 
