@@ -8,7 +8,7 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.server.testing.*
-import io.spiralhouse.cycletime.module
+import io.spiralhouse.cycletime.test.utils.testModule
 
 /**
  * Integration tests for the /metrics endpoint.
@@ -21,7 +21,7 @@ class MetricsEndpointIntegrationTest : StringSpec({
     "should return Prometheus format on GET /metrics" {
         testApplication {
             application {
-                module()
+                testModule()
             }
 
             val response = client.get("/metrics")
@@ -40,7 +40,7 @@ class MetricsEndpointIntegrationTest : StringSpec({
     "should include JVM memory metrics" {
         testApplication {
             application {
-                module()
+                testModule()
             }
 
             val response = client.get("/metrics")
@@ -55,7 +55,7 @@ class MetricsEndpointIntegrationTest : StringSpec({
     "should include JVM GC metrics" {
         testApplication {
             application {
-                module()
+                testModule()
             }
 
             val response = client.get("/metrics")
@@ -69,7 +69,7 @@ class MetricsEndpointIntegrationTest : StringSpec({
     "should include JVM thread metrics" {
         testApplication {
             application {
-                module()
+                testModule()
             }
 
             val response = client.get("/metrics")
@@ -83,7 +83,7 @@ class MetricsEndpointIntegrationTest : StringSpec({
     "should include processor metrics" {
         testApplication {
             application {
-                module()
+                testModule()
             }
 
             val response = client.get("/metrics")
@@ -97,7 +97,7 @@ class MetricsEndpointIntegrationTest : StringSpec({
     "should return correct content type" {
         testApplication {
             application {
-                module()
+                testModule()
             }
 
             val response = client.get("/metrics")
@@ -122,7 +122,7 @@ class MetricsEndpointIntegrationTest : StringSpec({
     "should not include sensitive information in metrics" {
         testApplication {
             application {
-                module()
+                testModule()
             }
 
             val response = client.get("/metrics")
@@ -138,7 +138,7 @@ class MetricsEndpointIntegrationTest : StringSpec({
     "should include custom CycleTime metrics gauges" {
         testApplication {
             application {
-                module()
+                testModule()
             }
 
             val response = client.get("/metrics")

@@ -1,106 +1,138 @@
 ---
-title: "Installation Guide"
+title: "Install CycleTime"
 type: guide
-domain: [getting-started]
-description: "Step-by-step installation of CycleTime for local development"
+domain: [getting-started, plugin]
+description: "Install, update, move and remove the CycleTime plugin for Claude Code, and where its data lives"
 dependencies: []
-related: [quick-start-guide.md, configuration-guide.md, development-setup.md]
-keywords: [installation, setup, prerequisites, java, docker]
-estimated_time: 10 minutes
+related: [quick-start-guide.md, troubleshooting.md, configuration-guide.md, ../../../plugin/README.md]
+keywords: [install, plugin, claude-code, update, uninstall, backup, restore, move]
+estimated_time: 5 minutes
 difficulty: beginner
-last_updated: 2025-10-19
+last_updated: 2026-12-27
 ---
 
-# Installation Guide
+# Install CycleTime
 
-This guide walks through installing CycleTime for local development. Choose between traditional JVM installation with Java 21 or containerized deployment with Docker.
+> **Not released yet.** The command below works once the first plugin release is published. Until then, [build the plugin yourself](#install-before-the-release).
 
-## Installation Process
+## What you need
 
-```mermaid
-flowchart LR
-    A[Choose Installation Method] --> B{Method?}
-    B -->|JVM| C[Install Java 21]
-    B -->|Docker| D[Install Docker]
+- Claude Code
+- macOS (Apple or Intel), or Linux with glibc 2.31 or newer (x86_64 or arm64). Debian 11 and Ubuntu 20.04 are new enough.
+- `curl` or `wget`, and access to github.com for the first start
 
-    C --> E[Clone Repository]
-    D --> F[Pull/Build Image]
+On Alpine Linux and on other processors, CycleTime needs Java 21 or newer. On Windows, install it inside WSL.
 
-    E --> G[Run devSetup]
-    F --> H[Run Container]
+## Install
 
-    G --> I[Build Project]
-    H --> J[Verify Health]
-    I --> J
-
-    J --> K[Ready for Development]
-
-    style C fill:#d4edda
-    style D fill:#cfe2ff
-    style K fill:#d1ecf1
-```
-
-## Prerequisites
-
-### Java 21
-CycleTime requires Java 21 or later. We recommend using SDKMAN for managing Java versions.
+In a terminal:
 
 ```bash
-# Install SDKMAN (if not already installed)
-curl -s "https://get.sdkman.io" | bash
-
-# Install Java 21
-sdk install java 21.0.5-tem
-
-# Verify installation
-java -version
+claude plugin install cycletime --marketplace spiralhouse/cycletime
 ```
 
-### Alternative: GraalVM
-For native image experiments:
+or in Claude Code, with a slash in front:
+
+```
+/plugin install cycletime --marketplace spiralhouse/cycletime
+```
+
+Start a new Claude Code session. The first one downloads the CycleTime program from the GitHub release and compares it with the checksum in the plugin. If they differ, the download is deleted and not run. You can use Claude while this happens.
+
+An older Claude Code may not know `--marketplace`. The [plugin README](../../../plugin/README.md#install) has the two commands to use instead.
+
+## Check that it works
+
+Start a session, give the download a minute, and run this in a terminal:
 
 ```bash
-# Install GraalVM
-sdk install java 21.0.8-graal
-
-# Verify installation
-java -version
+~/.cycletime/bin/cycletime status
 ```
 
-## Clone Repository
+It shows the version and the address of the server. If the file does not exist, the download is not finished or has failed; `/mcp` in Claude Code shows why. `claude mcp list` is not enough as a check: it can say "connected" while the download is still running.
+
+You can also ask Claude "what should I work on next?". In a folder without a project it says so and offers to plan one.
+
+Next: [your first project](quick-start-guide.md).
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `~/.cycletime/data/cycletime.mv.db` | The database with your projects and tasks |
+| `~/.cycletime/backups/` | Backups |
+| `~/.cycletime/logs/` | Logs |
+| `~/.cycletime/token` | The key programs on your machine use to reach the server. Do not share it. |
+| `~/.cycletime/bin/` | The program itself. `~/.cycletime/bin/cycletime` is always the current one. |
+
+All your projects share one database. CycleTime writes nothing into your project folders.
+
+One background server serves all your Claude Code sessions. It starts when a session needs it and stops after an hour without requests. It listens on `127.0.0.1` only.
+
+## Commands in a terminal
+
+The program is not on your `PATH`. Use its full path, or make an alias:
+
+```bash
+alias cycletime=~/.cycletime/bin/cycletime
+```
+
+| Command | What it does |
+|---|---|
+| `cycletime status` | Shows whether the server runs, its address and its data folder |
+| `cycletime stop` | Stops the server. The next session starts it again. |
+| `cycletime dashboard` | Prints a sign-in link for the dashboard and opens it. The link works once, for five minutes. |
+| `cycletime backup [file]` | Saves a copy of all data. Without a file name it goes to `~/.cycletime/backups`. |
+| `cycletime restore <file> --stop` | Stops the server and puts a backup back. The present data is saved first. |
+| `cycletime version` | Prints the version |
+
+## Update
+
+```bash
+claude plugin marketplace update spiralhouse
+claude plugin update cycletime@spiralhouse
+```
+
+Then start a new session. The new version replaces a running older server by itself. If the database needs a change, CycleTime makes a backup first.
+
+## Back up
+
+CycleTime makes a backup when the server starts and the last daily one is a day old. It keeps seven. Copies on the same disk do not help when the disk fails, so save one elsewhere from time to time:
+
+```bash
+~/.cycletime/bin/cycletime backup /path/to/other/disk/cycletime.zip
+```
+
+`backup` works while CycleTime is in use. It does not overwrite a file that exists.
+
+## Move to another machine
+
+1. On the old machine: `~/.cycletime/bin/cycletime backup ~/cycletime.zip`
+2. Copy the file to the new machine and install the plugin there. Start one session, so that the program is downloaded.
+3. On the new machine: `~/.cycletime/bin/cycletime restore ~/cycletime.zip --stop`
+
+A project is linked to the path of its folder. If the folder has another path on the new machine, tell Claude once which project it is, for example "use the project Demo shop here".
+
+## Remove
+
+```bash
+claude plugin uninstall cycletime
+~/.cycletime/bin/cycletime stop
+```
+
+This leaves your data in place. To delete it as well, delete the folder `~/.cycletime`. That also deletes the backups in it and cannot be undone.
+
+## Install before the release
+
+You need Java 21 and Python 3. From a copy of the repository:
 
 ```bash
 git clone https://github.com/spiralhouse/cycletime.git
 cd cycletime
-
-# Make Gradle wrapper executable
-chmod +x gradlew
+scripts/build-test-plugin.sh --jar
+claude plugin install cycletime --marketplace "$PWD/build/test-plugin"
 ```
 
-## Initial Setup
+The program is inside this plugin, so nothing is downloaded from a release. With `GRAALVM_HOME` set to a GraalVM 21, leave out `--jar` to build a program that runs without Java.
 
-```bash
-# One-time development environment setup
-./gradlew devSetup
-
-# Build the project
-./gradlew build
-```
-
-## Docker Installation
-
-If you prefer using Docker:
-
-```bash
-# Build container
-docker build -t cycletime .
-
-# Run container
-docker run -p 8080:8080 cycletime
-```
-
-## Next Steps
-
-- [Quick Start Guide](quick-start-guide.md)
-- [Configuration](configuration-guide.md)
-- [Development Setup](../development/development-setup.md)
+A plugin built with `--jar` does not create `~/.cycletime/bin/cycletime`. Use `build/test-plugin/plugin/bin/cycletime` for the terminal commands instead.

@@ -106,17 +106,20 @@ start src/main/resources/static/mockups/design-system.html
    cd /path/to/cycletime
    ./gradlew run
    ```
+   Use your own data folder and port for this, as in [Development setup](../development/development-setup.md#run-your-build).
 
 2. **Wait for server startup** (look for):
    ```
    Application started in X ms
-   Listening on http://127.0.0.1:8080
+   Listening on http://127.0.0.1:47821
    ```
 
-3. **Navigate to mockup**:
+3. **Sign in**: run `cycletime dashboard` and open its link. Without it the server answers `401`.
+
+4. **Navigate to mockup**:
    ```
-   http://localhost:8080/mockups/design-system.html
-   http://localhost:8080/mockups/layout-template.html
+   http://127.0.0.1:47821/mockups/design-system.html
+   http://127.0.0.1:47821/mockups/layout-template.html
    ```
 
 **Pros**:
@@ -423,7 +426,7 @@ document.querySelector('[aria-expanded]').getAttribute('aria-expanded')
 
 ### Issue: Mockup Looks Different in Browser vs. Server
 
-**Symptom**: Colors, fonts, or layout differ when viewing via `file://` vs. `http://localhost:8080`
+**Symptom**: Colors, fonts, or layout differ when viewing via `file://` vs. `http://127.0.0.1:47821`
 
 **Causes**:
 - Font loading restrictions (CORS)
@@ -624,7 +627,7 @@ open src/main/resources/static/mockups/design-system.html
 ./gradlew run
 
 # View via server
-open http://localhost:8080/mockups/design-system.html
+open http://127.0.0.1:47821/mockups/design-system.html
 
 # Find all mockups
 ls src/main/resources/static/mockups/

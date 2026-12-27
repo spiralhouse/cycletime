@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "cycletime": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/cycletime",
+      "args": ["mcp"]
+    }
+  }
+}

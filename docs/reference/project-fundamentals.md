@@ -232,14 +232,14 @@ Tests are organized by Gradle source set:
 
 ### Database Configuration
 
-- **Development**: H2 file-based database (`cycletime-ce.db`)
+- **Local**: H2 file `~/.cycletime/data/cycletime.mv.db`
 - **Testing**: H2 in-memory databases (isolated per test)
-- **Schema**: Auto-created on first run via Exposed ORM
+- **Schema**: Numbered migrations, with a backup before each
 
 ### MCP Configuration
 
-- **Server Port**: 8080 (default)
-- **Transport**: SSE (Server-Sent Events) with JSON-RPC
+- **Server Port**: 47821 on `127.0.0.1`, or a free one if that is in use
+- **Transport**: stdio through the bridge `cycletime mcp`; HTTP with an access token behind it
 - **Session Timeout**: Configurable (default varies by environment)
 
 ## Documentation Structure

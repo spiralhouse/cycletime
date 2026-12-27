@@ -1,220 +1,63 @@
 ---
-title: "CI/CD Pipeline Concept"
+title: "CI/CD pipeline"
 type: concept
-domain: [cicd, pipeline]
-description: "Understanding CycleTime's CI/CD pipeline architecture, stages, and workflow"
+domain: [cicd, devops]
+description: "Which GitHub Actions workflows exist, what starts them, what they check, and why none of them publishes on its own"
 dependencies: []
-related: [../../guides/operations/release-process-guide.md, ../../reference/cicd/concurrency-control-spec.md]
-keywords: [cicd, pipeline, workflow, architecture]
-last_updated: 2025-10-19
+related: [../../guides/operations/release-process-guide.md, ../testing/testing-strategy.md, ../../guides/testing/parallel-testing-guide.md]
+keywords: [cicd, github-actions, workflows, build, test, release, approval]
+last_updated: 2026-12-27
 ---
 
-# CI/CD Pipeline Architecture
+# CI/CD pipeline
 
-## What is Our CI/CD Pipeline?
+Testing is automatic. Publishing is not: a person starts a release and a reviewer approves it. A merge to `main` publishes nothing.
 
-CycleTime employs a CI/CD pipeline with compile-first architecture, caching, parallel execution, and build skipping to reduce feedback time and resource consumption. The pipeline validates every commit through automated quality gates before deployment.
+| Workflow | Starts | Does | Publishes |
+|---|---|---|---|
+| `cicd.yml` | Pull request to `main` or `develop`, push to them, or by hand | Compiles, tests and builds | Nothing. Its token can only read. |
+| `native-test.yml` | By hand | Builds the native programs and installs the plugin on clean machines | Nothing |
+| `native-build.yml` | Called by `native-test.yml` and `release.yml` | The build itself | Nothing |
+| `release.yml` | By hand, from `main` | Builds, waits for approval, then publishes | GitHub release; container image if asked |
+| `promote.yml` | By hand | Moves a container tag to an image that exists | A container tag |
+| `claude.yml`, `claude-code-review.yml` | Comments and pull requests | Runs Claude Code when `@claude` is mentioned, and reviews pull requests. Can push to a branch. | Nothing |
 
-## Pipeline Philosophy
-
-Our CI/CD system is built on several core principles:
-
-1. **Compile-First Architecture**: Separate compilation from execution to enable artifact reuse
-2. **Build Skipping**: Skip unnecessary work when only documentation changes
-3. **Caching Strategy**: Multi-layer caching across dependencies, compilation, and test results
-4. **Parallel Execution**: Job parallelization for throughput
-5. **Fail-Fast Strategy**: Quick feedback on critical issues while preserving test coverage
-
-## Why This Approach?
-
-### Continuous Delivery Benefits
-
-- **Fast Feedback**: 10-20 minutes from commit to deployment readiness
-- **Quality Gates**: All changes validated before reaching users
-- **Zero Manual Steps**: Fully automated from commit to dev deployment
-- **Rollback Capability**: Every version immutably tagged for instant rollback
-
-### Resource Optimization
-
-- **Smart Change Detection**: Skip builds for documentation-only changes
-- **Artifact Reuse**: Compile once, use across all test suites
-- **Parallel Testing**: Unit, integration, and system tests run simultaneously
-- **Layer Caching**: Docker builds reuse unchanged layers
-
-## Pipeline Flow
-
-### High-Level Workflow
-
-```mermaid
-graph TD
-    A[Git Push] --> B{Change Detection}
-    B -->|Code Changes| C[Compile]
-    B -->|Docs Only| D[Quality Only]
-    
-    C --> E[Unit Tests]
-    C --> F[Integration Tests]
-    C --> G[System Tests]
-    C --> H[Quality Analysis]
-    
-    E --> I[Build Application]
-    F --> I
-    G --> I
-    H --> I
-    
-    I --> J[Containerization]
-    J --> K[Container Tests]
-    K --> L[Security Scan]
-    
-    L --> M{Branch?}
-    M -->|Main| N[Push to Registry]
-    M -->|Feature| O[Dry Run]
-    
-    N --> P[Tag as 'dev']
-    P --> Q[External CD Deploys]
-    
-    style C fill:#1e40af,stroke:#3b82f6,color:#f3f4f6
-    style E fill:#7c3aed,stroke:#a78bfa,color:#f3f4f6
-    style F fill:#7c3aed,stroke:#a78bfa,color:#f3f4f6
-    style G fill:#7c3aed,stroke:#a78bfa,color:#f3f4f6
-    style I fill:#16a34a,stroke:#4ade80,color:#f3f4f6
-    style J fill:#0891b2,stroke:#06b6d4,color:#f3f4f6
-    style N fill:#059669,stroke:#10b981,color:#f3f4f6
-```
-
-### Pipeline Stages
-
-1. **Compile Stage**: Build all source and test code once
-2. **Test Stage**: Parallel execution of unit, integration, and system tests
-3. **Quality Stage**: Static analysis and code quality checks
-4. **Build Stage**: Create deployable application artifacts
-5. **Container Stage**: Build and test container image
-6. **Security Stage**: Vulnerability scanning
-7. **Deploy Stage**: Publish and deploy to environments
-
-## Artifact Flow
+## What a pull request goes through
 
 ```mermaid
 graph LR
-    A[Source Code] --> B[Compilation]
-    B --> C[Compiled Artifacts]
-    
-    C --> D[Test Execution]
-    C --> E[Application Build]
-    
-    E --> F[Container Build]
-    F --> G[Container Artifact]
-    
-    G --> H[Registry Push]
-    H --> I[External Deployment]
-    
-    style B fill:#1e40af,stroke:#3b82f6,color:#f3f4f6
-    style C fill:#0891b2,stroke:#06b6d4,color:#f3f4f6
-    style E fill:#16a34a,stroke:#4ade80,color:#f3f4f6
-    style G fill:#7c3aed,stroke:#a78bfa,color:#f3f4f6
-    style H fill:#059669,stroke:#10b981,color:#f3f4f6
+    V[version] --> C[compile]
+    C --> U[unit tests]
+    C --> I[integration tests]
+    C --> S[system tests]
+    Q[detekt]
+    U --> B[build jar]
+    I --> B
+    S --> B
+    Q --> B
+    B --> R[validate]
+    D[dependency scan] --> R
 ```
 
-**Build Once, Use Everywhere**: 
-- Compilation happens once in the compile job
-- Compiled artifacts uploaded to GitHub Actions
-- All subsequent jobs download and reuse artifacts
-- Container built once, tested, then published
+- The three test jobs run at the same time after compiling.
+- The detekt step and the dependency scan report findings but do not fail the run at the moment.
+- `build` runs on `main` only. It makes the fat jar and the distribution, which are kept as artifacts of the run and are not released.
+- A change that touches only documentation (`**.md`, `docs/**`, `.claude/**`) does not start this workflow.
 
-## Key Concepts
+A new push to the same branch or pull request cancels the run before it. Releases and promotions are never cancelled this way; a second one waits.
 
-### Smart Change Detection
+## Versions
 
-The pipeline analyzes changed files to determine if testing is needed:
-- **Documentation changes**: Skip compilation and tests
-- **Code changes**: Full pipeline execution
-- **Configuration changes**: Full pipeline with cache invalidation
+The build works out a version from the git tags and the commit messages (`./gradlew printCleanVersion`). This is the version of CI builds. The version of a release is the one typed into `release.yml`.
 
-### Multi-Layer Caching
+## Why publishing is manual
 
-```mermaid
-graph TD
-    A[GitHub Actions Cache] --> B[Dependencies]
-    A --> C[Compilation]
-    A --> D[Test Results]
-    
-    E[Gradle Build Cache] --> F[Task Outputs]
-    E --> G[Incremental Compilation]
-    
-    H[Docker BuildKit] --> I[Layer Cache]
-    H --> J[Multi-Stage Builds]
-    
-    style A fill:#4b5563,stroke:#9ca3af,color:#f3f4f6
-    style E fill:#1e40af,stroke:#3b82f6,color:#f3f4f6
-    style H fill:#0891b2,stroke:#06b6d4,color:#f3f4f6
-```
+The plugin runs a program on people's machines. So each release is built on every platform, installed from scratch there, checked against its checksums, and looked at by a person before it goes out. See the [release guide](../../guides/operations/release-process-guide.md).
 
-1. **GitHub Actions Cache**: Persistent across workflow runs
-2. **Gradle Build Cache**: Task output and compilation cache
-3. **Docker BuildKit**: Container layer caching
+## When a run fails
 
-### Parallel Test Execution
+- **A test fails only sometimes.** Find the cause; do not just run it again. Queries without an `ORDER BY` and tests that share a database have been the usual ones.
+- **The version looks wrong.** The `version` job falls back to `git describe` if Gradle does not answer. It needs the full history and the tags. Look at the log of that job.
+- **The coverage upload fails.** This does not fail the run.
 
-Tests run in parallel with specialized configurations:
-
-| Test Type | Runtime Target | Parallelization | Memory | Coverage |
-|-----------|---------------|-----------------|--------|----------|
-| **Unit** | < 2 min | Max CPU | 512MB | Yes (separate) |
-| **Integration** | < 5 min | Conservative (2 threads) | 1GB | Yes (separate) |
-| **System** | < 10 min | Sequential | 2GB | No |
-
-Coverage reports are collected separately and merged by Codecov.
-
-### Fail-Fast Strategy
-
-- **Critical failures**: Cancel dependent jobs immediately
-- **Test failures**: Continue other test suites for complete feedback
-- **Security failures**: Block deployment but show all issues
-- **Quality failures**: Warning only, doesn't block
-
-## Environment Deployment
-
-### Automatic Dev Deployment
-
-Every successful main branch build:
-1. Tagged with mutable `dev` tag
-2. Pushed to GitHub Container Registry
-3. External CD system detects tag change
-4. Automatically deploys to dev environment
-
-### Manual Promotions
-
-- **Staging**: Manual promotion from dev using workflow
-- **Production**: Manual approval after staging validation
-
-## Success Criteria
-
-The pipeline considers a build successful when:
-
-- ✅ All test suites pass
-- ✅ Code quality checks pass
-- ✅ Security scan passes (CVSS < 7.0)
-- ✅ Container builds and passes smoke tests
-- ✅ All artifacts created and validated
-
-## Performance Characteristics
-
-### Build Time Targets
-
-- **Documentation-only changes**: < 2 minutes (skipped testing)
-- **Code changes with cache hits**: 10-15 minutes
-- **Full builds (cache miss)**: 15-25 minutes
-- **Average PR feedback time**: < 12 minutes
-
-### Resource Utilization
-
-- **Parallel job execution**: Up to 5 concurrent jobs
-- **GitHub Actions runners**: 2 CPU cores, 7GB RAM per job
-- **Artifact storage**: 7-day retention for container images
-- **Cache efficiency**: ~60% cache hit rate on average
-
-## Related Documentation
-
-- [Release Process Guide](../../guides/operations/release-process-guide.md) - How releases are created
-- [Environment Concept](./environment-concept.md) - Understanding deployment environments
-- [Concurrency Control Spec](../../reference/cicd/concurrency-control-spec.md) - Pipeline concurrency rules
-- [Container Tagging Spec](../../reference/cicd/container-tagging-spec.md) - How containers are tagged
+You can run the same checks on your machine: `./gradlew check`.

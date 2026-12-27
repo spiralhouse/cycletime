@@ -128,7 +128,7 @@ span(classes = "text-gray-200")   // --text-primary
 span(classes = "text-gray-400")   // --text-secondary
 ```
 
-**Live Demo**: See the [Color Palette in Action](../../../../src/main/resources/static/mockups/design-system.html#color-palette) with interactive swatches.
+**Live Demo**: See the [Color Palette in Action](../../../src/main/resources/static/mockups/design-system.html#color-palette) with interactive swatches.
 
 ### Spacing Scale
 
@@ -153,7 +153,7 @@ div(classes = "p-6 bg-gray-900 rounded-lg") {  // 24px padding
 }
 ```
 
-**Live Demo**: See the [Spacing Scale Examples](../../../../src/main/resources/static/mockups/design-system.html#spacing) demonstrating consistent spacing patterns.
+**Live Demo**: See the [Spacing Scale Examples](../../../src/main/resources/static/mockups/design-system.html#spacing) demonstrating consistent spacing patterns.
 
 ### Typography Scale
 
@@ -185,7 +185,7 @@ div(classes = "space-y-4") {
 }
 ```
 
-**Live Demo**: See the [Typography Scale in Action](../../../../src/main/resources/static/mockups/design-system.html#typography) with font specimens.
+**Live Demo**: See the [Typography Scale in Action](../../../src/main/resources/static/mockups/design-system.html#typography) with font specimens.
 
 ### Responsive Breakpoints
 
@@ -211,7 +211,7 @@ div(classes = "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4") {
 }
 ```
 
-**Live Demo**: Resize your browser to see [Responsive Breakpoints](../../../../src/main/resources/static/mockups/design-system.html#main-content) in action.
+**Live Demo**: Resize your browser to see [Responsive Breakpoints](../../../src/main/resources/static/mockups/design-system.html#main-content) in action.
 
 ## Component Patterns
 
@@ -266,7 +266,7 @@ fun FlowContent.projectCard(project: ProjectViewDTO) {
 - `transition-colors`: Smooth color transitions
 
 #### Live Demo
-See this pattern implemented: [Card Components](../../../../src/main/resources/static/mockups/design-system.html#cards)
+See this pattern implemented: [Card Components](../../../src/main/resources/static/mockups/design-system.html#cards)
 
 For working code examples: [Card Component Examples](../../examples/ui/card-component-examples.md)
 
@@ -301,7 +301,7 @@ fun FlowContent.statusBadge(status: String) {
 - Dynamic colors: Background and text color based on status type
 
 #### Live Demo
-See badge variations: [Status Badges](../../../../src/main/resources/static/mockups/design-system.html#badges)
+See badge variations: [Status Badges](../../../src/main/resources/static/mockups/design-system.html#badges)
 
 For working code examples: [Badge & Navigation Examples](../../examples/ui/badge-navigation-examples.md)
 
@@ -334,7 +334,7 @@ fun FlowContent.loadingSpinner(message: String = "Loading...") {
 - `border-b-2 border-blue-400`: Bottom border creates spinner effect
 
 #### Live Demo
-See spinner animation: [Loading States](../../../../src/main/resources/static/mockups/design-system.html#component-library)
+See spinner animation: [Loading States](../../../src/main/resources/static/mockups/design-system.html#component-library)
 
 For working code examples: [Icon & Loading Examples](../../examples/ui/icon-loading-examples.md)
 
@@ -385,7 +385,7 @@ fun FlowContent.emptyState(
 - `inline-block`: Makes link styled like button
 
 #### Live Demo
-See empty state patterns: [Component Library](../../../../src/main/resources/static/mockups/design-system.html#component-library)
+See empty state patterns: [Component Library](../../../src/main/resources/static/mockups/design-system.html#component-library)
 
 For working code examples: [Card Component Examples](../../examples/ui/card-component-examples.md)
 
@@ -438,7 +438,7 @@ fun FlowContent.storyNode(story: IssueHierarchyNode) {
 - Icon differentiation: 📚 Epic, 📖 Story, 📝 Subtask
 
 #### Live Demo
-See hierarchy patterns: [Component Library](../../../../src/main/resources/static/mockups/design-system.html#component-library)
+See hierarchy patterns: [Component Library](../../../src/main/resources/static/mockups/design-system.html#component-library)
 
 For working code examples: [Card Component Examples](../../examples/ui/card-component-examples.md)
 
@@ -692,7 +692,7 @@ div(classes = "p-6 bg-gray-900 rounded-lg") {
 
 ### Foundations
 - [Design Tokens Reference](../../reference/ui/design-tokens.md) - Complete token specifications
-- [Live Design System Demo](../../../../src/main/resources/static/mockups/design-system.html) - Interactive component showcase
+- [Live Design System Demo](../../../src/main/resources/static/mockups/design-system.html) - Interactive component showcase
 
 ### Patterns
 - [HTMX Patterns](htmx-patterns.md) - Server-driven interactivity patterns

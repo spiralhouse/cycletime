@@ -160,7 +160,6 @@ When Context Engineer prepares documentation for specialized agents, it should:
 - **Decision Document**: [SPI-912 Plugin Repositioning Decision](SPI-912-plugin-repositioning-decision.md)
 - **Architecture Concepts**: [Plugin Marketplace Architecture](../concepts/plugins/plugin-marketplace-architecture.md)
 - **Implementation Backlog**: [SPI-912 Implementation Backlog](SPI-912-implementation-backlog.md)
-- **DAG Architecture Principles**: [SPI-722 Documentation DAG](../guides/documentation/dag-architecture.md) (if exists)
 
 ---
 

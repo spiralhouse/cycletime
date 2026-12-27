@@ -115,7 +115,7 @@ fun FlowContent.buttonSizeExamples() {
 
 ### Live Demo
 
-See this component: [Button Variants - Primary](../../../../src/main/resources/static/mockups/design-system.html#buttons-variants)
+See this component: [Button Variants - Primary](../../../src/main/resources/static/mockups/design-system.html#buttons-variants)
 
 ## Example 2: Secondary Button
 
@@ -182,7 +182,7 @@ fun FlowContent.buttonGroupExample() {
 
 ### Live Demo
 
-See this component: [Button Variants - Secondary](../../../../src/main/resources/static/mockups/design-system.html#buttons-variants)
+See this component: [Button Variants - Secondary](../../../src/main/resources/static/mockups/design-system.html#buttons-variants)
 
 ## Example 3: Ghost Button (Outline Style)
 
@@ -240,7 +240,7 @@ fun FlowContent.ghostButton(
 
 ### Live Demo
 
-See this component: [Button Variants - Ghost](../../../../src/main/resources/static/mockups/design-system.html#buttons-variants)
+See this component: [Button Variants - Ghost](../../../src/main/resources/static/mockups/design-system.html#buttons-variants)
 
 ## Example 4: Danger Button
 
@@ -307,7 +307,7 @@ fun FlowContent.deleteProjectButton(projectId: String) {
 
 ### Live Demo
 
-See this component: [Button Variants - Danger](../../../../src/main/resources/static/mockups/design-system.html#buttons-variants)
+See this component: [Button Variants - Danger](../../../src/main/resources/static/mockups/design-system.html#buttons-variants)
 
 ## Example 5: Loading State Button
 
@@ -385,7 +385,7 @@ fun FlowContent.submitFormButton(isSubmitting: Boolean) {
 
 ### Live Demo
 
-See this component: [Button States - Loading](../../../../src/main/resources/static/mockups/design-system.html#buttons-states)
+See this component: [Button States - Loading](../../../src/main/resources/static/mockups/design-system.html#buttons-states)
 
 ## Example 6: Icon Buttons
 
@@ -503,7 +503,7 @@ fun FlowContent.editIconButton() {
 
 ### Live Demo
 
-See this component: [Button Enhancements - Icon Buttons](../../../../src/main/resources/static/mockups/design-system.html#buttons-states)
+See this component: [Button Enhancements - Icon Buttons](../../../src/main/resources/static/mockups/design-system.html#buttons-states)
 
 ## Example 7: Button Groups
 
@@ -615,7 +615,7 @@ fun FlowContent.viewModeControl() {
 
 ### Live Demo
 
-See this component: [Button Enhancements - Button Groups](../../../../src/main/resources/static/mockups/design-system.html#buttons-states)
+See this component: [Button Enhancements - Button Groups](../../../src/main/resources/static/mockups/design-system.html#buttons-states)
 
 ## Best Practices
 

@@ -3,7 +3,7 @@ title: "JSON-RPC Pattern for MCP"
 type: pattern
 domain: [mcp, json-rpc, protocol, messaging]
 description: "Implementing JSON-RPC 2.0 message handling for MCP requests and responses"
-dependencies: [mcp-protocol-concepts.md]
+dependencies: [../../concepts/mcp/mcp-protocol-concepts.md]
 related: [streamable-http-transport-pattern.md, session-integration-pattern.md]
 keywords: [mcp, json-rpc, protocol, request, response, error, validation]
 audience: [developers]
@@ -615,7 +615,7 @@ catch (e: Exception) {
 
 ## Troubleshooting
 
-See [Protocol Validation Issues](../../../guides/troubleshooting/mcp/protocol-validation-issues.md) for common JSON-RPC format and validation issues.
+See [Error messages](../../guides/troubleshooting/mcp/error-codes.md) for what each error means.
 
 ## Related Patterns
 

@@ -231,9 +231,9 @@ Well-defined + Batch operation + Background execution
 This decision guide integrates with:
 - [Agent Reference](agents.md) - Agent capabilities and selection
 - [Worktree Operations](worktree-operations.md) - Worktree setup and management
-- [Single Feature Workflow](../development/single-feature-workflow.md) - Single feature process
-- [Parallel Development](../testing/parallel-development.md) - Multi-feature coordination
-- [Linear Integration](../development/linear-branch-integration.md) - Issue tracking
+- [Single Feature Workflow](../guides/development/feature-workflow.md) - Single feature process
+- [Parallel Development](../guides/testing/parallel-testing-guide.md) - Multi-feature coordination
+- [Linear Integration](../guides/development/linear-integration.md) - Issue tracking
 
 ## Quick Decision Checklist
 

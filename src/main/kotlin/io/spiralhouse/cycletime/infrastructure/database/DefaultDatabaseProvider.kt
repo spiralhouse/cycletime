@@ -4,11 +4,11 @@ import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import io.spiralhouse.cycletime.infrastructure.logging.ExceptionLogger
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.SchemaUtils
-import org.jetbrains.exposed.sql.StdOutSqlLogger
-import org.jetbrains.exposed.sql.addLogger
-import org.jetbrains.exposed.sql.transactions.transaction
 import org.slf4j.LoggerFactory
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
+import javax.sql.DataSource
 
 /**
  * Production database provider with HikariCP connection pooling.
@@ -19,7 +19,7 @@ import org.slf4j.LoggerFactory
  *
  * ## Key Features
  * - HikariCP connection pooling with production-ready configuration
- * - Automatic schema creation and validation
+ * - Numbered schema migrations, with a backup before changing existing data
  * - Proper resource cleanup on shutdown
  * - Thread-safe initialization without synchronization overhead
  *
@@ -50,6 +50,7 @@ class DefaultDatabaseProvider(
         // Validate configuration before attempting connection
         validateConfiguration()
 
+        var opened: HikariDataSource? = null
         try {
             // Configure HikariCP with production settings
             val hikariConfig = HikariConfig().apply {
@@ -84,13 +85,18 @@ class DefaultDatabaseProvider(
 
             // Create data source and database connection
             dataSource = HikariDataSource(hikariConfig)
+            opened = dataSource
             database = Database.connect(dataSource)
 
             // Initialize schema
             initializeSchema()
 
             logger.info("Database provider initialized successfully with pool size ${config.minPoolSize}-${config.maxPoolSize}")
+        } catch (e: NewerDatabaseException) {
+            opened?.close()
+            throw e
         } catch (e: Exception) {
+            opened?.close()
             ExceptionLogger.logException(
                 logger,
                 e,
@@ -107,36 +113,40 @@ class DefaultDatabaseProvider(
     }
 
     /**
-     * Initialize database schema using the centralized table registry.
+     * Bring the schema up to date. A database with data in it is backed up first, and put back
+     * as it was if a migration fails.
      */
     private fun initializeSchema() {
-        transaction(database) {
-            if (config.enableLogging) {
-                addLogger(StdOutSqlLogger)
-            }
+        TableRegistry.validate()
+        val runner = MigrationRunner(database)
+        val pending = runner.pending()
+        if (pending.isEmpty()) return
 
-            try {
-                // Validate registry first
-                TableRegistry.validate()
+        val directory = config.backupDirectory
+        val backup = if (directory != null && runner.hasExistingData()) {
+            DatabaseBackups(directory, config.timeProvider).create(dataSource, BackupKind.PRE_MIGRATION)
+                .also { logger.info("Saved a backup before upgrading the database: $it") }
+        } else {
+            null
+        }
+        try {
+            runner.migrate()
+        } catch (e: Exception) {
+            if (backup != null) restoreAfterFailedMigration(backup)
+            throw e
+        }
+    }
 
-                // Create missing tables and columns (safe for concurrent startup)
-                SchemaUtils.createMissingTablesAndColumns(
-                    *TableRegistry.ALL_TABLES.toTypedArray()
-                )
-
-                logger.debug("Database schema initialized with ${TableRegistry.ALL_TABLES.size} tables")
-            } catch (e: Exception) {
-                ExceptionLogger.logException(
-                    logger,
-                    e,
-                    "Failed to create database schema",
-                    mapOf(
-                        "tables" to TableRegistry.ALL_TABLES.map { it.tableName },
-                        "jdbcUrl" to config.jdbcUrl
-                    )
-                )
-                throw e // Re-throw to ensure proper error handling
-            }
+    private fun restoreAfterFailedMigration(backup: Path) {
+        val file = databaseFile(config.jdbcUrl) ?: return
+        dataSource.close()
+        val extracted = backup.resolveSibling("${backup.fileName}.restoring")
+        try {
+            DatabaseBackups.extract(backup, extracted)
+            DatabaseBackups.replace(file, extracted)
+            logger.error("The database upgrade failed; the database is as it was before. Backup: $backup")
+        } finally {
+            Files.deleteIfExists(extracted)
         }
     }
 
@@ -181,6 +191,8 @@ class DefaultDatabaseProvider(
         }
     }
 
+    fun dataSource(): DataSource = dataSource
+
     override fun getDatabase(): Database = database
 
     override fun close() {
@@ -201,4 +213,14 @@ class DefaultDatabaseProvider(
             false
         }
     }
+}
+
+/** The file behind an H2 file URL, or null for a database that is not a local file. */
+fun databaseFile(jdbcUrl: String): Path? {
+    if (!jdbcUrl.startsWith("jdbc:h2:")) return null
+    val location = jdbcUrl.removePrefix("jdbc:h2:").substringBefore(';')
+    val path = location.removePrefix("file:")
+    if (path.startsWith("mem:") || path.startsWith("tcp:") || path.startsWith("ssl:") || path.isEmpty()) return null
+    val expanded = if (path.startsWith("~")) (System.getenv("HOME")?.takeIf { it.isNotBlank() } ?: System.getProperty("user.home")) + path.drop(1) else path
+    return Paths.get("$expanded.mv.db").toAbsolutePath()
 }

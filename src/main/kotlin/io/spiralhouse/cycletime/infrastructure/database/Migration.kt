@@ -1,0 +1,22 @@
+package io.spiralhouse.cycletime.infrastructure.database
+
+import org.jetbrains.exposed.sql.Transaction
+
+/**
+ * One numbered schema change.
+ *
+ * H2 commits DDL on its own, so write [apply] so that running it again is harmless
+ * (`SchemaUtils.create`, `ADD COLUMN IF NOT EXISTS`). Ranges: 1-9 runtime, 10-19 core,
+ * 20-29 accounts, 30-39 sync, 40-49 billing, 50-59 settings and dashboard.
+ *
+ * A released migration is never edited; add a new one.
+ */
+class Migration(val version: Int, val name: String, val apply: Transaction.() -> Unit)
+
+/** Every migration the program knows. A feature adds one line per migration. */
+object Migrations {
+    val ALL: List<Migration> = listOf(
+        BaselineMigration,
+        Migration(10, "core tasks") { CoreMigrations.run(this) }
+    )
+}

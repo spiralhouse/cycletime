@@ -20,8 +20,8 @@ WORKDIR /app
 # This JAR is downloaded as an artifact from the previous build stage
 COPY --chown=cycletime:cycletime build/libs/cycletime-server.jar /app/cycletime-server.jar
 
-# Create directory for H2 database
-RUN mkdir -p /app/data && chown -R cycletime:cycletime /app/data
+# Everything that must outlive the container: database, access token and backups
+RUN mkdir -p /app/data && chown -R cycletime:cycletime /app/data && chmod 700 /app/data
 
 # Switch to non-root user
 USER cycletime
@@ -33,19 +33,21 @@ LABEL org.opencontainers.image.version="$VERSION"
 LABEL org.opencontainers.image.vendor="Spiral House"
 LABEL org.opencontainers.image.source="https://github.com/spiralhouse/cycletime"
 
-# Environment variables
-# Note: DB_CLOSE_DELAY=-1 removed - not needed for file-based H2 databases
-ENV DATABASE_URL="jdbc:h2:file:/app/data/cycletime;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE"
-ENV PORT=8080
+# Run with the port published to this machine only, and keep the data in a named volume:
+#   docker run -p 127.0.0.1:47821:47821 -v cycletime-data:/app/data ghcr.io/spiralhouse/cycletime
+#   docker exec <container> cat /app/data/token
+# HOST is set because a published port cannot reach the container's own loopback address.
+# Every path but /health still needs the token.
+ENV CYCLETIME_HOME=/app/data
+ENV CYCLETIME_PORT=47821
 ENV HOST=0.0.0.0
 ENV CYCLETIME_VERSION="$VERSION"
 
-# Expose MCP server port
-EXPOSE 8080
+VOLUME ["/app/data"]
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:8080/health || exit 1
+EXPOSE 47821
 
-# Run the JAR file
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+    CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:47821/health || exit 1
+
 ENTRYPOINT ["java", "-jar", "/app/cycletime-server.jar"]
