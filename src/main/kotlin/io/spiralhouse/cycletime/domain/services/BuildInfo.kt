@@ -6,7 +6,8 @@ package io.spiralhouse.cycletime.domain.services
  * Version is resolved in the following priority order:
  * 1. CYCLETIME_VERSION environment variable (set by CI/CD or runtime)
  * 2. cycletime.version system property (set by Gradle build)
- * 3. Default fallback version
+ * 3. cycletime-version.txt, written into the program by the build
+ * 4. Default fallback version
  */
 object BuildInfo {
     /**
@@ -18,10 +19,14 @@ object BuildInfo {
      * - Fallback to development version if neither is available
      */
     val version: String by lazy {
-        System.getenv("CYCLETIME_VERSION")
-            ?: System.getProperty("cycletime.version")
+        usable(System.getenv("CYCLETIME_VERSION"))
+            ?: usable(System.getProperty("cycletime.version"))
+            ?: usable(BuildInfo::class.java.getResource("/cycletime-version.txt")?.readText())
             ?: "0.1.0-SNAPSHOT-dev"
     }
+
+    private fun usable(value: String?): String? =
+        value?.trim()?.takeUnless { it.isEmpty() || it == "unknown" }
 
     /**
      * Gets the service name.

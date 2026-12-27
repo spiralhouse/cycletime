@@ -19,6 +19,16 @@ import java.util.UUID
  */
 object RequestLogging {
     private val logger = LoggerFactory.getLogger("HTTP")
+    private val SECRET_PARAMETERS = setOf("code", "state", "token", "return_to")
+    private val INVITE_PATH = Regex("(/invite/)[^/]+")
+
+    /** An invitation's code is part of its path. */
+    fun redactPath(path: String): String = INVITE_PATH.replace(path, "$1***")
+
+    fun redactParameters(parameters: Set<Map.Entry<String, List<String>>>): String =
+        parameters.joinToString(prefix = "[", postfix = "]") { (name, values) ->
+            "$name=" + if (name.lowercase() in SECRET_PARAMETERS) "***" else values.joinToString(",")
+        }
     
     /**
      * Install request logging plugins in the application.
@@ -62,13 +72,13 @@ object RequestLogging {
                 
                 buildString {
                     append("[$callId] ")
-                    append("$method $path ")
+                    append("$method ${redactPath(path)} ")
                     append("-> ${status?.value ?: "???"} ")
                     
                     // In development, also log query parameters
                     // Include query parameters if not empty
                     if (call.request.queryParameters.entries().isNotEmpty()) {
-                        append(" params=${call.request.queryParameters.entries()}")
+                        append(" params=${redactParameters(call.request.queryParameters.entries())}")
                     }
                 }
             }

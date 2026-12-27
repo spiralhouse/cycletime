@@ -1,0 +1,31 @@
+package io.spiralhouse.cycletime
+
+import io.ktor.server.application.Application
+import io.ktor.util.AttributeKey
+
+/**
+ * Where a feature package plugs into the running server: one line each.
+ *
+ * Called after dependency injection and security are set up, in both modes. A feature may add
+ * routes, open public paths with `security.allowPublicPrefix`, and start background work with
+ * `launch` (cancelled when the server stops) or `monitor.subscribe(ApplicationStopping)`.
+ */
+fun Application.installFeatures() {
+}
+
+/** What the server does for the agent bridge that only the task features know how to do. */
+interface AgentSessionHooks {
+    /** One line about the caller's workspace (from its request context), or null. */
+    suspend fun workspaceSummary(): String?
+
+    /** A session has ended: give up whatever it had claimed. */
+    suspend fun release(clientSession: String)
+}
+
+private val HooksKey = AttributeKey<AgentSessionHooks>("cycletime.agent-session-hooks")
+
+var Application.agentSessionHooks: AgentSessionHooks?
+    get() = attributes.getOrNull(HooksKey)
+    set(value) {
+        if (value == null) attributes.remove(HooksKey) else attributes.put(HooksKey, value)
+    }

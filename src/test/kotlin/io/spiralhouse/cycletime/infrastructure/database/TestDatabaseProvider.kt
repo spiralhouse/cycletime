@@ -1,7 +1,6 @@
 package io.spiralhouse.cycletime.infrastructure.database
 
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.StdOutSqlLogger
 import org.jetbrains.exposed.sql.addLogger
 import org.jetbrains.exposed.sql.transactions.transaction
@@ -76,15 +75,11 @@ class TestDatabaseProvider(
             driver = "org.h2.Driver"
         )
 
-        // Initialize schema using centralized registry
-        transaction(database) {
-            if (enableLogging) {
-                addLogger(StdOutSqlLogger)
-            }
-
-            // Validate and create schema
-            TableRegistry.validate()
-            SchemaUtils.create(*TableRegistry.ALL_TABLES.toTypedArray())
+        // The same migrations production runs, so tests see the real schema
+        TableRegistry.validate()
+        MigrationRunner(database).migrate()
+        if (enableLogging) {
+            transaction(database) { addLogger(StdOutSqlLogger) }
         }
     }
 

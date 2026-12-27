@@ -26,18 +26,26 @@ import kotlinx.coroutines.launch
 import io.spiralhouse.cycletime.infrastructure.di.configureDependencies
 import io.spiralhouse.cycletime.infrastructure.metrics.MetricsConfiguration
 import io.spiralhouse.cycletime.infrastructure.metrics.MetricsConfiguration.configureMetrics
-import io.spiralhouse.cycletime.infrastructure.auth.configureOAuth
-import io.spiralhouse.cycletime.infrastructure.auth.configureSessionAuth
+import io.spiralhouse.cycletime.infrastructure.auth.installDashboardSignIn
+import io.spiralhouse.cycletime.infrastructure.auth.installSecurity
+import io.spiralhouse.cycletime.infrastructure.auth.installTeamMode
+import io.spiralhouse.cycletime.infrastructure.auth.security
+import io.spiralhouse.cycletime.infrastructure.config.RunMode
+import io.spiralhouse.cycletime.infrastructure.config.RuntimeSettings
+import io.spiralhouse.cycletime.infrastructure.database.DatabaseBackups
+import io.spiralhouse.cycletime.infrastructure.database.databaseFile
+import io.spiralhouse.cycletime.api.routes.configureRuntimeRoutes
+import io.spiralhouse.cycletime.mcp.sdk.StreamableHttpConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import io.spiralhouse.cycletime.api.configuration.ApiConfiguration
 import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.application.*
-import io.ktor.server.cio.*
-import io.ktor.server.engine.*
 import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.server.plugins.di.*
 import io.ktor.server.plugins.di.DI
 import io.ktor.server.plugins.swagger.*
-import kotlin.time.Duration.Companion.seconds
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.server.sse.*
@@ -140,27 +148,13 @@ data class ErrorResponse(
     val timestamp: String
 )
 
-fun main() {
-    val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
-    val host = System.getenv("HOST") ?: "0.0.0.0"
-
-    embeddedServer(
-        CIO,
-        port = port,
-        host = host,
-        module = Application::module
-    ).start(wait = true)
-}
-
 /**
  * Build database configuration from environment variables and application config.
  * Single responsibility: configuration building only.
  */
-private fun Application.buildDatabaseConfig(): DbConfig {
+private fun Application.buildDatabaseConfig(settings: RuntimeSettings): DbConfig {
     val jdbcUrl = environment.config.propertyOrNull("database.url")?.getString()
-        ?: System.getProperty("DATABASE_URL")  // Check System property first (for tests)
-        ?: System.getenv("DATABASE_URL")       // Then check environment variable
-        ?: "jdbc:h2:file:./cycletime;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE"
+        ?: settings.jdbcUrl()
 
     val driver = environment.config.propertyOrNull("database.driver")?.getString()
         ?: System.getProperty("DATABASE_DRIVER")
@@ -187,7 +181,8 @@ private fun Application.buildDatabaseConfig(): DbConfig {
         driver = driver,
         enableLogging = enableLogging,
         maxPoolSize = maxPoolSize,
-        minPoolSize = minPoolSize
+        minPoolSize = minPoolSize,
+        backupDirectory = settings.home.backups
     )
 }
 
@@ -227,7 +222,7 @@ private fun initializeDatabase(
     config: DbConfig,
     logger: org.slf4j.Logger,
     performanceMetrics: MutableMap<String, Long>
-): DatabaseProvider {
+): DefaultDatabaseProvider {
     logger.info("Initializing database with URL: ${config.jdbcUrl}")
     val dbStartTime = System.currentTimeMillis()
     val databaseProvider = DefaultDatabaseProvider(config)
@@ -249,14 +244,6 @@ private fun validateDatabaseConfig(config: DbConfig) {
 
     require(config.jdbcUrl.startsWith("jdbc:")) {
         "Database URL must start with 'jdbc:'. Got: ${config.jdbcUrl}"
-    }
-
-    // Validate environment variable overrides don't break expected patterns
-    if (System.getenv("DATABASE_URL")?.isNotBlank() == true) {
-        val envUrl = System.getenv("DATABASE_URL")!!
-        require(envUrl.startsWith("jdbc:")) {
-            "Environment variable DATABASE_URL must be a valid JDBC URL. Got: $envUrl"
-        }
     }
 
     // Driver validation (basic check)
@@ -281,22 +268,22 @@ private fun validateDatabaseConfig(config: DbConfig) {
     }
 }
 
-fun Application.module() {
+/** The server as it runs in production, configured from the environment. */
+fun Application.module() = module(ServerContext.create(RuntimeSettings.fromEnvironment()))
+
+fun Application.module(context: ServerContext) {
     val logger = LoggerFactory.getLogger("Application")
     val moduleStartTime = System.currentTimeMillis()
     val performanceMetrics = mutableMapOf<String, Long>()
 
+    // The sign-in gate goes first: nothing below may answer before it has run
+    installSecurity(context.security)
+
     // Initialize database provider
-    val databaseProvider = configureDatabaseConnection(logger, performanceMetrics)
+    val databaseProvider = configureDatabaseConnection(context.settings, logger, performanceMetrics)
 
     // Install Ktor features
     configureKtorFeatures(logger, performanceMetrics)
-
-    // Configure OAuth authentication and sessions
-    configureOAuth()
-
-    // Configure session-based authentication for protected routes
-    configureSessionAuth()
 
     // Configure OpenAPI documentation generation and Swagger UI
     configureOpenAPI(logger, performanceMetrics)
@@ -307,6 +294,10 @@ fun Application.module() {
     // Configure API routes (requires DI to be configured first)
     val timeProvider: TimeProvider by dependencies
     ApiConfiguration.configure(this, timeProvider)
+
+    val backups = DatabaseBackups(context.settings.home.backups, timeProvider)
+    configureRuntimeRoutes(backups, databaseProvider.dataSource())
+    startDailyBackups(context.settings, backups, databaseProvider, logger)
 
     // Configure routing
     routing {
@@ -328,8 +319,7 @@ fun Application.module() {
             )
         }
 
-        // OpenAPI specification and Swagger UI (Ktor 3.3.0 compatible)
-        // Only serve documentation if enabled and specification file exists
+        // Swagger UI over the static specification
         val openApiEnabled = System.getenv("OPENAPI_ENABLED")?.toBoolean() ?:
                             (System.getProperty("openapi.enabled")?.toBoolean() ?: true)
 
@@ -339,57 +329,27 @@ fun Application.module() {
                 logger.info("OpenAPI documentation available at /swagger")
             } catch (e: Exception) {
                 logger.warn("Failed to configure OpenAPI documentation: ${e.message}")
-                logger.info("OpenAPI documentation will not be available")
             }
-        } else {
-            logger.info("OpenAPI documentation disabled by configuration")
         }
 
-        // MCP Server endpoints
-        configureMCP()
+        // MCP Server endpoints. Callers are signed in, so many parallel agents are normal.
+        configureMCP(
+            StreamableHttpConfig(
+                sessionCreationMaxPerWindow =
+                    if (context.settings.mode == RunMode.LOCAL) Int.MAX_VALUE else TEAM_SESSIONS_PER_MINUTE
+            )
+        )
     }
-    
+
+    context.dashboardSignIn?.let { installDashboardSignIn(it) }
+    if (context.settings.mode == RunMode.TEAM) installTeamMode(context.security)
+    installFeatures()
+
     // Setup graceful shutdown
     configureShutdownHooks(mcpIntegrationService, logger)
     
     // Log final performance summary
     logPerformanceSummary(moduleStartTime, performanceMetrics, mcpIntegrationService, logger)
-}
-
-/**
- * Validates database configuration parameters early in startup.
- * 
- * @param jdbcUrl The JDBC URL to validate
- * @param driver The driver class name to validate
- * @throws IllegalArgumentException if configuration is invalid
- */
-private fun validateDatabaseConfiguration(jdbcUrl: String, driver: String) {
-    // Basic JDBC URL validation
-    require(jdbcUrl.isNotBlank()) {
-        "Database URL cannot be blank"
-    }
-    
-    require(jdbcUrl.startsWith("jdbc:")) {
-        "Database URL must start with 'jdbc:'. Got: $jdbcUrl"
-    }
-    
-    // Validate environment variable overrides don't break expected patterns
-    if (System.getenv("DATABASE_URL")?.isNotBlank() == true) {
-        val envUrl = System.getenv("DATABASE_URL")!!
-        require(envUrl.startsWith("jdbc:")) {
-            "Environment variable DATABASE_URL must be a valid JDBC URL. Got: $envUrl"
-        }
-    }
-    
-    // Driver validation (basic check)
-    require(driver.isNotBlank()) {
-        "Database driver cannot be blank"
-    }
-    
-    // Validate driver class name format
-    require(driver.matches(Regex("^[a-zA-Z][a-zA-Z0-9_]*\\.[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)*$"))) {
-        "Invalid driver class name format: $driver"
-    }
 }
 
 /**
@@ -401,11 +361,12 @@ private fun validateDatabaseConfiguration(jdbcUrl: String, driver: String) {
  * @return Initialized database provider
  */
 private fun Application.configureDatabaseConnection(
+    settings: RuntimeSettings,
     logger: org.slf4j.Logger,
     performanceMetrics: MutableMap<String, Long>
-): DatabaseProvider {
+): DefaultDatabaseProvider {
     // Build configuration from environment/properties
-    val config = buildDatabaseConfig()
+    val config = buildDatabaseConfig(settings)
 
     // Validate configuration before attempting database initialization
     try {
@@ -418,6 +379,30 @@ private fun Application.configureDatabaseConnection(
 
     // Initialize database provider with timing metrics
     return initializeDatabase(config, logger, performanceMetrics)
+}
+
+private const val TEAM_SESSIONS_PER_MINUTE = 120
+private const val BACKUP_CHECK_MILLIS = 60L * 60 * 1000
+
+/** A copy of a local database file every day, keeping a week of them. */
+private fun Application.startDailyBackups(
+    settings: RuntimeSettings,
+    backups: DatabaseBackups,
+    provider: DefaultDatabaseProvider,
+    logger: org.slf4j.Logger
+) {
+    if (settings.databaseUrl != null && databaseFile(settings.databaseUrl) == null) return
+    if (environment.config.propertyOrNull("database.url") != null) return
+    launch(Dispatchers.IO) {
+        while (isActive) {
+            try {
+                backups.createDailyIfDue(provider.dataSource())?.let { logger.info("Daily backup: $it") }
+            } catch (e: Exception) {
+                logger.error("The daily backup failed: ${e.message}", e)
+            }
+            delay(BACKUP_CHECK_MILLIS)
+        }
+    }
 }
 
 /**
@@ -588,8 +573,10 @@ private fun Route.configureHealthEndpoint(
                 alertService.checkAndAlert(componentName, componentHealth)
             }
 
-            // Convert to API response format
-            val checksResponse = systemHealth.checks.mapValues { (_, health) ->
+            // Anyone may ask whether the server is up; only a signed-in caller learns more
+            val signedIn = application.security.authenticate(call) != null
+            val checks = if (signedIn) systemHealth.checks else emptyMap()
+            val checksResponse = checks.mapValues { (_, health) ->
                 ComponentHealthResponse(
                     status = health.status.name.lowercase(),
                     message = health.message,
@@ -617,51 +604,12 @@ private fun Route.configureHealthEndpoint(
                 status = "unhealthy",
                 service = BuildInfo.serviceName,
                 version = BuildInfo.version,
-                error = "Health check failed: ${e.message}",
+                error = "Health check failed",
                 timestamp = System.currentTimeMillis().toString()
             ))
         }
     }
 }
-
-/**
- * Build MCP health status with performance metrics.
- * Returns a self-documenting HealthStatus data class instead of a generic Pair.
- */
-private fun buildMcpHealthStatus(
-    mcpEnabled: Boolean,
-    mcpIntegrationService: MCPIntegrationService?
-): HealthStatus {
-    return if (mcpEnabled) {
-        val mcpStatus = mcpIntegrationService?.getStatus()
-        if (mcpStatus != null) {
-            val dependencies = mapOf(
-                "mcp" to if (mcpStatus.isRunning) "running" else "stopped"
-            )
-
-            val metrics = buildMap {
-                put("mcpUptime", mcpStatus.uptimeMs.toString())
-                put("mcpStatus", if (mcpStatus.isRunning) "running" else "stopped")
-            }
-            
-            HealthStatus(dependencies, metrics)
-        } else {
-            // SSE endpoint available but no monitoring service
-            val dependencies = mapOf(
-                "mcp" to "running"
-            )
-            val metrics = mapOf(
-                "mcpPort" to "3006",
-                "mcpUptime" to "0",
-                "mcpStatus" to "running"
-            )
-            HealthStatus(dependencies, metrics)
-        }
-    } else {
-        HealthStatus(mapOf("mcp" to "disabled"), emptyMap())
-    }
-}
-
 
 /**
  * Configure shutdown hooks for graceful application termination.
