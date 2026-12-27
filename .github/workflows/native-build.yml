@@ -110,6 +110,16 @@ jobs:
           # Artifacts lose the executable bit; tar keeps it
           tar -czf marketplace.tar.gz marketplace
 
+      - name: Make plugins to try out, each with the program for one platform inside
+        run: |
+          for asset in assets/*.gz; do
+            platform=${asset#assets/cycletime-"$VERSION"-}
+            folder=try/${platform%.gz}/cycletime-plugin
+            python3 scripts/assemble_plugin.py --version "$VERSION" --out "$folder" --bundle --program ./program "$asset"
+            tar -czf "try/cycletime-plugin-$platform" -C "try/${platform%.gz}" cycletime-plugin
+          done
+          for file in try/*.gz; do mv "$file" "${file%.gz}.tar.gz"; done
+
       - uses: actions/upload-artifact@v4
         with:
           name: marketplace
@@ -120,6 +130,34 @@ jobs:
         with:
           name: asset-jar
           path: assets/cycletime-${{ inputs.version }}.jar
+          compression-level: 0
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: try-macos-arm64
+          path: try/cycletime-plugin-macos-arm64.tar.gz
+          compression-level: 0
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: try-macos-x64
+          path: try/cycletime-plugin-macos-x64.tar.gz
+          compression-level: 0
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: try-linux-x64
+          path: try/cycletime-plugin-linux-x64.tar.gz
+          compression-level: 0
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: try-linux-arm64
+          path: try/cycletime-plugin-linux-arm64.tar.gz
           compression-level: 0
           retention-days: 7
 
