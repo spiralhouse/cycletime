@@ -745,7 +745,7 @@ graalvmNative {
     binaries {
         named("main") {
             imageName.set("cycletime")
-            mainClass.set("io.spiralhouse.cycletime.ApplicationKt")
+            mainClass.set(application.mainClass)
             configurationFileDirectories.from(generateNativeReflectConfig)
 
             // Options that belong to the code live in META-INF/native-image; these belong to the build
