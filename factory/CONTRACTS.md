@@ -24,14 +24,33 @@ container with no network. So no credential enters the sandbox, and an agent can
 ## Python interfaces (`types.py` holds the dataclasses)
 
 - `Runner.run(AgentTask) -> AgentResult`. `ClaudeRunner` is real, `FakeRunner` is for tests. Never raises for an agent
-  failure: it returns `ok=False` with `error`.
+  failure: it returns `ok=False` with `error`. `AgentTask.tools=False` means no box and no container (the agent only
+  answers); `system` replaces the default system prompt; `can_dispute` adds the `dispute_test` tool.
 - `Ledger(limit_usd)`: `reserve(usd) -> Reservation | None`, `settle(reservation, actual_usd)`. Spent + reserved never
-  exceeds the limit. Each agent runs with `--max-budget-usd` equal to its reservation. No reservation, no agent.
+  exceeds the limit. Each agent runs with `--max-budget-usd` set to 80% of its reservation: the CLI checks its limit
+  between turns, so the last turn can overshoot, and `settle` records the true cost. An agent that is killed or
+  returns no cost is charged all it was allowed. No reservation, no agent.
 - `Plan`: `create_project`, `add_task(title, description, deps) -> id`, `claim_next(project_id, worker) -> task | None`,
   `set_status(id, status)`, `snapshot(project_id)`. `CycleTimePlan` is real; `MemoryPlan` is for unit tests only and the CLI
   never falls back to it.
 - `Workspace`: `init`, `worktree(part)`, `commit_owned(part) -> (sha, rejected_paths)`, `join(part) -> JoinResult`.
+  A "worktree" is a plain checkout with no `.git`; the host never runs git inside an agent-written tree.
 - `State.emit(kind, text, **changes)`: appends to `events.jsonl` and atomically rewrites `state.json`.
+
+## Acceptance suite
+
+The tester returns `test_*.py` files. They live in `tests/acceptance/` beside `ct_harness.py` (copied from
+`harness.py`), use `case`, `run` and `start`, and run `$ROOT`'s program through the blueprint's `runCommand`.
+The harness prints `CASE <nonce> {"name","status","detail"}` per case and `END <nonce>`; the nonce arrives on stdin.
+Workers do not see the suite; repair agents get it read-only and may call `dispute_test`. A separate judge rules, and
+only its `test_wrong` ruling overrules a case. With a reference program (ProgramBench), cases that fail against the
+reference are overruled before they are used.
+
+## Existing trees (benchmarks)
+
+`factory.factory(job)` runs the factory on the tree in `job.workdir`: the architect and tester may look at a copy,
+parts may own existing files, and what was joined is written back in place (never `contracts/` or
+`tests/acceptance/`), also when the run fails or runs out of time.
 
 ## MCP tools the factory needs from CycleTime
 
@@ -41,6 +60,7 @@ container with no network. So no credential enters the sandbox, and an agent can
 | `update_issue` | also accepts `status`, `assigneeId`, `addDependencies`, `removeDependencies`; one transaction; an illegal transition or a cycle is an error and changes nothing |
 | `list_issues` | also accepts `projectId` and `status` filters |
 | `get_next_task` | `projectId` (required), `assigneeId`, `claim` (default false). Returns `{task, remaining, inProgress, blocked}`. A task is ready when it has no children, is BACKLOG or TODO, and every dependency is DONE. Order: most transitive dependents first, then oldest. With `claim`, it is moved to IN_PROGRESS for `assigneeId` atomically: two callers never get the same task. `task` is null when none is ready |
+| (status rules) | Only `TODO -> IN_PROGRESS -> IN_REVIEW -> DONE` (and back a step); setting the same status again is an error. A canceled dependency blocks its dependents |
 | `execute_workflow_stage` | `workflowId`, `stage`, `issueId`. Moves the issue to that stage if the workflow and the status rules allow it, and returns the true status and the allowed next stages. Otherwise an error. It never claims success for work it did not do |
 
 ## `state.json`
@@ -54,7 +74,9 @@ container with no network. So no credential enters the sandbox, and an agent can
       "result": {"runCommand","files":[{"path","bytes"}],"solved": bool},
       "events": [{"t","kind","text"}] }
 
-Times are ISO-8601 UTC. `result.solved` is true only when every acceptance test passed on the joined program in a fresh container.
+Times are ISO-8601 UTC. A case's `status` is `pass`, `fail` or `overruled` (its `detail` then says why);
+`tests.total` leaves overruled cases out. `result.solved` is true only when the build succeeded and every acceptance
+test that was not overruled passed (and there is at least one) on the joined program in a fresh container.
 
 ## Benchmarks (`bench/`)
 
