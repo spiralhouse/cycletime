@@ -36,7 +36,6 @@ import io.ktor.server.engine.*
 import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.server.plugins.di.*
 import io.ktor.server.plugins.di.DI
-import io.ktor.server.plugins.openapi.*
 import io.ktor.server.plugins.swagger.*
 import kotlin.time.Duration.Companion.seconds
 import io.ktor.server.response.*
@@ -336,7 +335,6 @@ fun Application.module() {
 
         if (openApiEnabled) {
             try {
-                openAPI(path = "openapi", swaggerFile = "openapi/documentation.yaml")
                 swaggerUI(path = "swagger", swaggerFile = "openapi/documentation.yaml")
                 logger.info("OpenAPI documentation available at /swagger")
             } catch (e: Exception) {
