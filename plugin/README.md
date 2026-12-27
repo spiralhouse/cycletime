@@ -36,7 +36,7 @@ You can also just ask: "what should I work on next?", "finish this task", "the l
 
 ## Permission questions
 
-Claude Code asks before it uses a tool from a plugin for the first time. A plugin cannot switch that off, and this one does not try to. `/cycletime:next`, `/cycletime:status` and `/cycletime:plan` allow the tools they name while they run, except that planning still asks before it creates anything.
+In auto mode Claude Code judges each tool call itself and rarely asks. In the other modes it asks before it uses a plugin's tool for the first time. A plugin cannot switch that off, and this one does not try to. `/cycletime:next`, `/cycletime:status` and `/cycletime:plan` allow the tools they name while they run, except that planning still asks before it creates anything.
 
 To stop the questions for good, put this in `~/.claude/settings.json`. Deleting still asks:
 
