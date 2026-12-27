@@ -82,7 +82,13 @@ Order among ready tasks:
 3. Position in the project (explicit order, else creation order).
 
 `get_next_task` never returns a task that another live session has claimed. Starting a task claims it.
-Claims lapse when the claiming session has been silent for 30 minutes; a lapsed task is offered again as "resume".
+In local mode a claim counts only while the bridge process that made it is alive (process id and start time),
+so claims from before a restart never count, and a live but silent session keeps its task. In team mode the
+bridge sends a heartbeat and a claim lapses after 30 minutes without one. An interrupted task is the first
+answer for the next session in that folder, with a reason that says it was interrupted.
+
+A folder belongs to the project it was linked to; its subfolders and git worktrees count as the same folder.
+An unlinked folder never uses another folder's project: tools refuse, name the projects, and say how to link.
 The answer says why the task was chosen. If nothing is ready it says what everything is waiting for.
 
 ## Sync
