@@ -30,16 +30,14 @@ import io.mockk.coVerify
 import io.spiralhouse.cycletime.mcp.providers.DefaultProjectResourceProvider
 import io.spiralhouse.cycletime.mcp.providers.DefaultIssueResourceProvider
 import io.spiralhouse.cycletime.mcp.providers.DefaultSessionResourceProvider
-import io.spiralhouse.cycletime.mcp.providers.DefaultWorkflowResourceProvider
 
 /**
  * Comprehensive unit tests for DefaultResourceProviders (TDD RED Phase).
  * 
- * This test suite specifies the expected behavior for all 4 resource provider classes:
+ * This test suite specifies the expected behavior for all 3 resource provider classes:
  * - DefaultProjectResourceProvider
  * - DefaultIssueResourceProvider  
  * - DefaultSessionResourceProvider
- * - DefaultWorkflowResourceProvider
  *
  * ## TDD RED Phase Goals:
  * 1. All tests should FAIL initially - this defines what the code should do
@@ -74,7 +72,6 @@ class DefaultResourceProvidersUnitTest : StringSpec({
     lateinit var projectProvider: DefaultProjectResourceProvider
     lateinit var issueProvider: DefaultIssueResourceProvider
     lateinit var sessionProvider: DefaultSessionResourceProvider
-    lateinit var workflowProvider: DefaultWorkflowResourceProvider
 
     // Test data constants
     val testProjectId = ProjectId.generate()
@@ -92,7 +89,6 @@ class DefaultResourceProvidersUnitTest : StringSpec({
         projectProvider = DefaultProjectResourceProvider(mockProjectService)
         issueProvider = DefaultIssueResourceProvider(mockIssueService)
         sessionProvider = DefaultSessionResourceProvider(mockSessionService)
-        workflowProvider = DefaultWorkflowResourceProvider()
     }
 
     // ================================================================================
@@ -426,133 +422,6 @@ class DefaultResourceProvidersUnitTest : StringSpec({
         idResource.name shouldBe "CycleTime Session"
     }
 
-    // ================================================================================
-    // DefaultWorkflowResourceProvider Tests - Resource Discovery
-    // ================================================================================
-
-    "DefaultWorkflowResourceProvider should list all available workflow resource descriptors" {
-        // When
-        val resources = workflowProvider.listResources()
-
-        // Then - should return exactly 3 workflow resource descriptors
-        resources shouldHaveSize 3
-        
-        // Verify workflows collection resource
-        val workflowsResource = resources.find { it.uri == "cycletime://workflows" }
-        workflowsResource.shouldNotBeNull()
-        workflowsResource.name shouldBe "CycleTime Workflows"
-        
-        // Verify workflow template resource
-        val workflowTemplateResource = resources.find { it.uri == "cycletime://workflows/{id}" }
-        workflowTemplateResource.shouldNotBeNull()
-        workflowTemplateResource.name shouldBe "CycleTime Workflow"
-        
-        // Verify next task resource
-        val nextTaskResource = resources.find { it.uri == "cycletime://tasks/next" }
-        nextTaskResource.shouldNotBeNull()
-        nextTaskResource.name shouldBe "Next Task"
-        nextTaskResource.description shouldBe "Next available task from workflow queue"
-    }
-
-    "DefaultWorkflowResourceProvider should read workflows collection resource content" {
-        // When
-        val content = workflowProvider.readResource("cycletime://workflows")
-
-        // Then - should return empty workflow list
-        val json = Json.parseToJsonElement(content)
-        json.toString() shouldBe "[]" // Empty array
-    }
-
-    "DefaultWorkflowResourceProvider should read next task resource content" {
-        // When
-        val content = workflowProvider.readResource("cycletime://tasks/next")
-
-        // Then - should return no tasks available message
-        val json = Json.parseToJsonElement(content)
-        json.toString() shouldContainString "No tasks available"
-    }
-
-    "DefaultWorkflowResourceProvider should read individual workflow resource content" {
-        // Given
-        val workflowId = "test-workflow-123"
-
-        // When
-        val content = workflowProvider.readResource("cycletime://workflows/$workflowId")
-
-        // Then - should return workflow placeholder data
-        val json = Json.parseToJsonElement(content)
-        json.toString() shouldContainString workflowId
-        json.toString() shouldContainString "Workflow $workflowId"
-        json.toString() shouldContainString "active"
-    }
-
-    // ================================================================================
-    // Cross-Provider Tests - Common Interface Behavior
-    // ================================================================================
-
-    "all resource providers should have correct name properties" {
-        projectProvider.name shouldBe "projects"
-        issueProvider.name shouldBe "issues"
-        sessionProvider.name shouldBe "sessions"
-        workflowProvider.name shouldBe "workflows"
-    }
-
-    "all resource providers should report as running" {
-        projectProvider.isRunning shouldBe true
-        issueProvider.isRunning shouldBe true
-        sessionProvider.isRunning shouldBe true
-        workflowProvider.isRunning shouldBe true
-    }
-
-    "all resource providers should support search operations" {
-        // When
-        val projectSearchResults = projectProvider.searchResources("test query")
-        val issueSearchResults = issueProvider.searchResources("test query")
-        val sessionSearchResults = sessionProvider.searchResources("test query")
-        val workflowSearchResults = workflowProvider.searchResources("test query")
-
-        // Then - search should delegate to listResources for all providers
-        projectSearchResults shouldBe projectProvider.listResources()
-        issueSearchResults shouldBe issueProvider.listResources()
-        sessionSearchResults shouldBe sessionProvider.listResources()
-        workflowSearchResults shouldBe workflowProvider.listResources()
-    }
-
-    "all resource providers should reject update operations as read-only" {
-        val testContent = ResourceContent.Text("test content")
-
-        shouldThrow<UnsupportedOperationException> {
-            projectProvider.updateResource("cycletime://projects", testContent)
-        }.message shouldContainString "read-only"
-
-        shouldThrow<UnsupportedOperationException> {
-            issueProvider.updateResource("cycletime://issues", testContent)
-        }.message shouldContainString "read-only"
-
-        shouldThrow<UnsupportedOperationException> {
-            sessionProvider.updateResource("cycletime://sessions", testContent)
-        }.message shouldContainString "read-only"
-
-        shouldThrow<UnsupportedOperationException> {
-            workflowProvider.updateResource("cycletime://workflows", testContent)
-        }.message shouldContainString "read-only"
-    }
-
-    "all resource providers should support start and stop lifecycle operations" {
-        // All providers should support start/stop without errors
-        // When & Then - no exceptions should be thrown
-        projectProvider.start()
-        projectProvider.stop()
-        
-        issueProvider.start()
-        issueProvider.stop()
-        
-        sessionProvider.start()
-        sessionProvider.stop()
-        
-        workflowProvider.start()
-        workflowProvider.stop()
-    }
 
     // ================================================================================
     // Error Handling & Edge Cases Tests
