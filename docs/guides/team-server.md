@@ -1,0 +1,81 @@
+---
+title: "Running a CycleTime team server"
+type: guide
+domain: [deployment, accounts, billing]
+description: "How to run a shared CycleTime server with accounts, teams, agent sign-in and billing"
+dependencies: []
+related: [../architecture/decisions/ADR-010-launch-architecture.md]
+keywords: [team mode, oauth, github, stripe, tenancy]
+last_updated: 2026-12-27
+---
+
+# Running a CycleTime team server
+
+Local mode (the default) is free and has no accounts. A team server is one shared CycleTime with
+GitHub sign-in, teams, invitations, access tokens and billing.
+
+## What you need
+
+1. A public HTTPS address, with TLS ended by a reverse proxy in front of CycleTime.
+2. A GitHub OAuth app (GitHub, Settings, Developer settings, OAuth Apps). Set its
+   **Authorization callback URL** to `<your address>/sign-in/callback`.
+3. For billing, a Stripe account and its **test mode** keys.
+
+## Settings
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `CYCLETIME_MODE` | yes | `team` |
+| `CYCLETIME_BASE_URL` | yes | The address people and agents use, for example `https://tasks.example.com` |
+| `SESSION_SECRET` | yes | At least 32 random characters, for example from `openssl rand -hex 32` |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | yes | From the OAuth app |
+| `CYCLETIME_TEAM_CREATORS` | no | Comma-separated GitHub logins that may create teams, or `*` for anyone. Empty: only the first team can be created |
+| `CYCLETIME_TRUST_PROXY` | no | `true` behind your own proxy, so rate limits see the caller's address (the last `X-Forwarded-For` entry) |
+| `CYCLETIME_ALLOWED_HOSTS` | no | Extra host names the server answers to |
+| `CYCLETIME_OAUTH_CLIENT_HOSTS` | no | Limit which hosts' client metadata documents are accepted |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | no | Both or neither. Without them nobody can subscribe, and the billing page says so |
+| `CYCLETIME_ALLOW_LIVE_BILLING` | no | `true` allows a live Stripe key. Otherwise the server refuses to start with one |
+
+The server refuses to start when a required setting is missing. There are no default secrets.
+Set `CYCLETIME_TEAM_CREATORS` or sign in and create the first team straight after the first start:
+until a team exists, whoever signs in first may create it.
+
+## People and agents
+
+- Sign in at `<address>/sign-in`. A signed-in person who belongs to no team sees nothing.
+- Create a team, then invite people from its Members page. An invitation is a link that works once
+  and lapses after seven days. CycleTime sends no email: pass the link on yourself.
+- Roles: owners manage everything including billing; admins manage members and admins; members use
+  the tasks. A team always keeps at least one owner.
+- Connect Claude Code:
+
+  ```bash
+  claude mcp add --transport http cycletime https://tasks.example.com/mcp
+  ```
+
+  Then run `/mcp` in Claude Code and authenticate. The browser asks which team the agent may use.
+- For a machine without a browser, make an access token on the team's Access tokens page. It is
+  shown once, belongs to one team, and stops working when revoked or when its owner leaves.
+
+## Keeping teams apart
+
+Every project belongs to one team. An agent sign-in or access token reaches exactly one team.
+Tasks without a project and custom workflows are not available on a team server.
+
+## Billing
+
+$16 per member per month, with a 14-day free trial from the day the team is created.
+
+1. Set `STRIPE_SECRET_KEY` to a test key (`sk_test_...`).
+2. In the Stripe Dashboard add a webhook endpoint `<address>/billing/webhook` with the events
+   `checkout.session.completed`, `customer.subscription.created`,
+   `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and
+   `invoice.payment_failed`. Put its signing secret in `STRIPE_WEBHOOK_SECRET`.
+3. Turn on the Customer Portal in the Dashboard (Settings, Billing, Customer portal), and do not let
+   customers change the quantity there: CycleTime keeps it equal to the number of members.
+
+The price is created on first use under the lookup key `cycletime_team_seat_monthly`.
+
+When the trial or subscription ends, or a payment is more than seven days overdue, the team's
+projects and tasks become read-only. Nothing is deleted or hidden, and an owner or member can
+download it all as JSON from the billing page.

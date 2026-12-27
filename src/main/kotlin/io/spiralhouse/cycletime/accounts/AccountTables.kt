@@ -138,6 +138,12 @@ val Accounts21 = Migration(21, "projects and sessions belong to teams") {
     exec("ALTER TABLE projects ADD COLUMN IF NOT EXISTS team_id VARCHAR(36)")
     exec("ALTER TABLE session_states ADD COLUMN IF NOT EXISTS team_id VARCHAR(36)")
     exec("CREATE INDEX IF NOT EXISTS projects_team_id ON projects (team_id)")
+    // Project keys become unique per team, or one team's names would be refused because of another's.
+    // Projects without a team (local mode) share one scope, so there they stay unique as before.
+    exec("ALTER TABLE projects ADD COLUMN IF NOT EXISTS key_scope VARCHAR(36) GENERATED ALWAYS AS (COALESCE(team_id, ''))")
+    exec("CREATE UNIQUE INDEX IF NOT EXISTS projects_scope_key ON projects (key_scope, project_key)")
+    exec("ALTER TABLE projects DROP CONSTRAINT IF EXISTS projects_project_key_unique")
+    exec("DROP INDEX IF EXISTS projects_project_key_unique")
 }
 
 val Accounts20 = Migration(20, "accounts, teams and agent sign-in tables") {
