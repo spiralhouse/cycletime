@@ -5,11 +5,7 @@ import com.zaxxer.hikari.HikariDataSource
 import io.spiralhouse.cycletime.infrastructure.logging.ExceptionLogger
 import kotlinx.coroutines.Dispatchers
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.SchemaUtils
-import org.jetbrains.exposed.sql.StdOutSqlLogger
-import org.jetbrains.exposed.sql.addLogger
 import org.jetbrains.exposed.sql.transactions.experimental.newSuspendedTransaction
-import org.jetbrains.exposed.sql.transactions.transaction
 import org.slf4j.LoggerFactory
 
 // Table registry for centralized table management
@@ -59,7 +55,11 @@ class DatabaseConfig(
      * - H2 embedded: Can be as low as 1-2 since there's no network overhead
      */
     val minPoolSize: Int = 2,
-    val enableLogging: Boolean = false
+    val enableLogging: Boolean = false,
+    /** Where to save a copy before upgrading a database that already holds data. */
+    val backupDirectory: java.nio.file.Path? = null,
+    val timeProvider: io.spiralhouse.cycletime.domain.services.TimeProvider =
+        io.spiralhouse.cycletime.domain.services.SystemTimeProvider()
 ) {
     private val logger = LoggerFactory.getLogger(DatabaseConfig::class.java)
     private lateinit var dataSource: HikariDataSource
@@ -99,50 +99,8 @@ class DatabaseConfig(
 
             val database = Database.connect(dataSource)
 
-            // Create tables if they don't exist
-            transaction(database) {
-                if (enableLogging) {
-                    addLogger(StdOutSqlLogger)
-                }
-
-                try {
-                    // Validate registry first
-                    TableRegistry.validate()
-
-                    // Use createMissingTablesAndColumns to avoid conflicts during tests
-                    // This gracefully handles existing tables and indexes
-                    // Tables are created in dependency order from the registry
-                    //
-                    // TODO: Consider Flyway migration when soft-delete logic becomes complex (SPI-874+)
-                    // For simple column additions (SPI-873), createMissingTablesAndColumns() is
-                    // idempotent and sufficient. When repository logic requires complex migrations
-                    // (data transformations, multi-step schema changes), evaluate Flyway/Liquibase.
-                    // See: https://github.com/JetBrains/Exposed/wiki/Migration-Guide
-                    @Suppress("DEPRECATION") // Acknowledged: Will migrate to Flyway when complexity warrants it
-                    SchemaUtils.createMissingTablesAndColumns(
-                        *TableRegistry.ALL_TABLES.toTypedArray()
-                    )
-
-                    // Configure foreign keys based on database type
-                    when {
-                        jdbcUrl.startsWith("jdbc:h2:") -> {
-                            // H2 foreign keys are enabled by default in PostgreSQL compatibility mode
-                            // No additional configuration needed
-                        }
-                    }
-                } catch (e: Exception) {
-                    ExceptionLogger.logException(
-                        logger,
-                        e,
-                        "Failed to create database schema",
-                        mapOf(
-                            "tables" to TableRegistry.ALL_TABLES.map { it.tableName },
-                            "jdbcUrl" to jdbcUrl
-                        )
-                    )
-                    throw e // Re-throw to ensure proper error handling
-                }
-            }
+            TableRegistry.validate()
+            MigrationRunner(database).migrate()
 
             logger.info("Database connected and initialized successfully")
             return database

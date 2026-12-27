@@ -79,6 +79,9 @@ private val PrincipalKey = AttributeKey<Principal>("cycletime.principal")
 
 val Application.security: Security get() = attributes[SecurityKey]
 
+/** Null only in tests that assemble routes without the gate. */
+val Application.securityOrNull: Security? get() = attributes.getOrNull(SecurityKey)
+
 /** The signed-in caller, or null on a public path. */
 val ApplicationCall.signedIn: Principal? get() = attributes.getOrNull(PrincipalKey)
 

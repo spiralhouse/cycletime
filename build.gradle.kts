@@ -94,8 +94,18 @@ tasks.register("printCleanVersion") {
     }
 }
 
+// The version travels inside the jar and the native binary, where no system property is set
+val versionResource by tasks.registering {
+    val text = version.toString()
+    val directory = layout.buildDirectory.dir("generated/version-resource")
+    inputs.property("version", text)
+    outputs.dir(directory)
+    doLast { directory.get().file("cycletime-version.txt").asFile.writeText(text) }
+}
+sourceSets.main { resources.srcDir(versionResource) }
+
 application {
-    mainClass.set("io.spiralhouse.cycletime.ApplicationKt")
+    mainClass.set("io.spiralhouse.cycletime.cli.MainKt")
 
     val isDevelopment: Boolean = project.ext.has("development")
     applicationDefaultJvmArgs = listOf(
@@ -128,7 +138,6 @@ dependencies {
     implementation("io.ktor:ktor-client-content-negotiation:${libs.versions.ktor.get()}")
 
     // OpenAPI and Swagger UI - API documentation generation
-    implementation("io.ktor:ktor-server-openapi:${libs.versions.ktor.get()}")
     implementation("io.ktor:ktor-server-swagger:${libs.versions.ktor.get()}")
 
     // Exposed ORM - Used for H2 database access
@@ -246,6 +255,11 @@ tasks.withType<KotlinCompile> {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+
+    // Tests must never read or write the developer's own ~/.cycletime
+    val testHome = layout.buildDirectory.dir("test-home").get().asFile.absolutePath
+    systemProperty("cycletime.home", testHome)
+    environment("CYCLETIME_HOME", testHome)
 
     // Note: ToolRegistryTest.kt is a TDD test with compilation issues that need to be addressed by development team
 
@@ -722,7 +736,7 @@ graalvmNative {
             // Gradle produces: cycletime-server
             // CI renames to: cycletime-server-{version}-{platform}
             imageName.set("cycletime-server")
-            mainClass.set("io.spiralhouse.cycletime.ApplicationKt")
+            mainClass.set("io.spiralhouse.cycletime.cli.MainKt")
 
             // Production-ready GraalVM native-image configuration
             // Validated with SPI-921 (GraalVM Compatibility Research)
@@ -961,7 +975,7 @@ val devRun by tasks.registering(JavaExec::class) {
     description = "Run development server with hot-reload and automatic restart"
     group = "development"
     
-    mainClass.set("io.spiralhouse.cycletime.ApplicationKt")
+    mainClass.set("io.spiralhouse.cycletime.cli.MainKt")
     classpath = sourceSets.main.get().runtimeClasspath
     
     // Development JVM arguments

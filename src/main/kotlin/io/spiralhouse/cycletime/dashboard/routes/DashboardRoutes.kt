@@ -16,6 +16,7 @@ import io.spiralhouse.cycletime.domain.valueobjects.IssueId
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
 import io.spiralhouse.cycletime.infrastructure.auth.UserSession
 import io.ktor.server.sessions.*
+import io.ktor.server.application.pluginOrNull
 
 /**
  * Configures dashboard REST API routes.
@@ -270,7 +271,7 @@ private fun Route.htmlProjectsListRoute() {
             val projects = service.listProjects()
 
             // Get user session for header
-            val userSession = call.sessions.get<UserSession>()
+            val userSession = call.userSessionOrNull()
 
             // Render HTML response
             call.respondHtml(HttpStatusCode.OK) {
@@ -336,7 +337,7 @@ private fun Route.htmlProjectHierarchyRoute() {
                 val hierarchy = service.getProjectHierarchy(projectId)
 
                 // Get user session for header
-                val userSession = call.sessions.get<UserSession>()
+                val userSession = call.userSessionOrNull()
 
                 // Render HTML
                 call.respondHtml(HttpStatusCode.OK) {
@@ -432,3 +433,6 @@ private fun Route.htmlStorySubtasksFragmentRoute() {
     }
 }
 
+/** The GitHub profile to show in the header, when something installed a session for it. */
+private fun ApplicationCall.userSessionOrNull(): UserSession? =
+    if (application.pluginOrNull(Sessions) == null) null else sessions.get<UserSession>()
