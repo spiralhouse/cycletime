@@ -240,6 +240,25 @@ class CrossTenantTest : StringSpec({
         }
     }
 
+    "a team whose trial is over can read its tasks with the same tools but not change them" {
+        server { a, b ->
+            transaction(database) {
+                exec("UPDATE teams SET created_at = DATEADD('DAY', -15, created_at) WHERE id = '${a.team.id}'")
+            }
+            val before = snapshot(a).filterNot { "workspaces" in it }
+            result(a, "issue_list_issues").toString() shouldContain "ant task 1"
+            listOf(
+                "issue_create_issue" to json("title" to "more"),
+                "issue_complete_issue" to json("id" to a.issueKeys[0]),
+                "issue_delete_issue" to json("id" to a.issueKeys[0]),
+                "project_create_project" to json("name" to "Another")
+            ).forEach { (tool, args) -> call(a, tool, args) shouldContain "Read-only" }
+            snapshot(a).filterNot { "workspaces" in it } shouldBe before
+            // The other team is unaffected.
+            result(b, "issue_create_issue", "title" to "zebra more")
+        }
+    }
+
     "no tool lets one team read or change another's, by id, key, name or workspace" {
         server { a, b ->
             // Something deleted on each side, so that restoring and listing deleted have a target.

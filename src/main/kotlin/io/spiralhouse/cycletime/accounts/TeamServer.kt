@@ -16,6 +16,7 @@ import io.spiralhouse.cycletime.billing.BillingService
 import io.spiralhouse.cycletime.billing.StripeClient
 import io.spiralhouse.cycletime.billing.StripeSettings
 import io.spiralhouse.cycletime.billing.StripeWebhook
+import io.spiralhouse.cycletime.billing.TeamExport
 import io.spiralhouse.cycletime.billing.billingRoutes
 import io.spiralhouse.cycletime.domain.services.TimeProvider
 import io.spiralhouse.cycletime.infrastructure.auth.Authenticated
@@ -85,7 +86,7 @@ class TeamServer(
         signInRoutes(config, identity, accounts, credentials, auth, signInLimit)
         accountRoutes(config, accounts, credentials, auth)
         oauthRoutes(config, oauth, accounts, auth, oauthLimit, registrationLimit)
-        billingRoutes(billing, webhook, accounts, auth)
+        billingRoutes(billing, webhook, TeamExport(store), accounts, auth)
     }
 
     private companion object {

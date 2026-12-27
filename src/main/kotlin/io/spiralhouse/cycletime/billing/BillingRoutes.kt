@@ -1,10 +1,13 @@
 package io.spiralhouse.cycletime.billing
 
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receiveText
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -37,9 +40,20 @@ private val logger = LoggerFactory.getLogger("Billing")
 fun Route.billingRoutes(
     billing: BillingService,
     webhook: StripeWebhook?,
+    export: TeamExport,
     accounts: AccountService,
     auth: WebAuth
 ) {
+    get("/teams/{teamId}/export") {
+        val signedIn = auth.requireSignedIn(call) ?: return@get
+        call.handlingAccountErrors {
+            val data = export.export(signedIn.user.id, call.parameters["teamId"].orEmpty())
+            call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"cycletime-export.json\"")
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            call.respondText(data.toString(), ContentType.Application.Json)
+        }
+    }
+
     get("/teams/{teamId}/billing") {
         val signedIn = auth.requireSignedIn(call) ?: return@get
         call.handlingAccountErrors {
