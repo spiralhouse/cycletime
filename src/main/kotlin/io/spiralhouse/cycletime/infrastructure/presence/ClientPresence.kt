@@ -62,6 +62,9 @@ class ClientPresence(
     private val lastSeen = mutableMapOf<String, kotlinx.datetime.Instant>()
     private var checkedInherited = false
 
+    /** How many sessions have a running process, as of the last sweep. */
+    val size: Int get() = clients.size
+
     /** Remembers [process] as the owner of [session], if it can be seen from here. */
     suspend fun register(session: String, process: ClientProcess) = mutex.withLock {
         // A process this server cannot see (another machine or container) must not look dead.

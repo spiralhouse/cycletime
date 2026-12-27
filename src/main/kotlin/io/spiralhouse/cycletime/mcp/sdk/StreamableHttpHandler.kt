@@ -70,7 +70,6 @@ class StreamableHttpHandler(
         private const val METHOD_TEMPLATES_LIST = "resources/templates/list"
         private const val METHOD_INITIALIZE = "initialize"
         private const val METHOD_TOOLS_CALL = "tools/call"
-        private const val METHOD_PING = "ping"
         private const val METHOD_SESSION_END = "notifications/cycletime/session_end"
         private const val SERVER_NAME = "cycletime-ce"
         private const val INSTRUCTIONS =
@@ -729,7 +728,6 @@ class StreamableHttpHandler(
 
         // Delegate to appropriate handler based on method
         return when (method) {
-            METHOD_PING -> buildSuccessResponse(id, buildJsonObject {})
             METHOD_TOOLS_LIST -> buildToolsListResponse(id)
             METHOD_RESOURCES_LIST -> buildResourcesListResponse(id)
             METHOD_RESOURCES_READ -> buildResourcesReadResponse(id, requestObj)

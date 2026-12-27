@@ -13,7 +13,7 @@ This directory contains the design system foundation and component library for t
 
 2. **Open in browser**:
    ```
-   http://localhost:8080/mockups/design-system.html
+   http://localhost:47821/mockups/design-system.html
    ```
 
 ### Development Workflow
@@ -102,7 +102,7 @@ Defined in `css/input.css` using `@apply`:
 
 ## Live Design System
 
-View the complete design system at: **http://localhost:8080/mockups/design-system.html**
+View the complete design system at: **http://localhost:47821/mockups/design-system.html**
 
 Features:
 - 100+ component variants (buttons, cards, forms, navigation, badges)

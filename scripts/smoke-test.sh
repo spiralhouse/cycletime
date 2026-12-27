@@ -8,7 +8,7 @@ set -euo pipefail
 
 # Configuration
 CONTAINER_NAME="${1:-cycletime-smoke}"
-PORT="${2:-8080}"
+PORT="${2:-47821}"
 BASE_URL="http://${CONTAINER_NAME}:${PORT}"
 TIMEOUT=30
 RETRY_COUNT=3

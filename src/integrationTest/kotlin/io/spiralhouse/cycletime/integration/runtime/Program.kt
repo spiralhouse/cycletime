@@ -61,9 +61,11 @@ class Program : AutoCloseable {
         return Result(process.exitValue(), out.get(), Files.readString(errors))
     }
 
-    fun bridge(directory: Path = root): Bridge {
+    fun bridge(directory: Path = root): Bridge = bridge(builder("mcp", directory = directory))
+
+    fun bridge(builder: ProcessBuilder): Bridge {
         val errors = Files.createTempFile(root, "bridge", ".txt")
-        val process = builder("mcp", directory = directory).redirectError(errors.toFile()).start()
+        val process = builder.redirectError(errors.toFile()).start()
         synchronized(started) { started += process }
         return Bridge(process, errors)
     }

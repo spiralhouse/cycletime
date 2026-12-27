@@ -13,7 +13,7 @@
 #   ./scripts/test-mcp-tools.sh [OPTIONS]
 #
 # Options:
-#   --server-url URL    Base URL of the CycleTime server (default: http://localhost:8080)
+#   --server-url URL    Base URL of the CycleTime server (default: http://localhost:47821)
 #   --endpoint PATH     MCP endpoint path (default: /mcp)
 #   --verbose          Enable verbose output
 #   --help             Show this help message
@@ -29,7 +29,7 @@ set -e
 set -o pipefail
 
 # Configuration defaults
-SERVER_URL="${MCP_SERVER_URL:-http://localhost:8080}"
+SERVER_URL="${MCP_SERVER_URL:-http://localhost:47821}"
 ENDPOINT="${MCP_ENDPOINT:-/mcp}"
 VERBOSE=false
 TEMP_DIR=$(mktemp -d)

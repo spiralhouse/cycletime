@@ -9,7 +9,7 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "design:watch": "echo \"Using Tailwind CDN - no build needed. Edit design-system.html and refresh browser.\"",
-    "design:serve": "echo \"Start server: ./gradlew run, then visit http://localhost:8080/mockups/design-system.html\""
+    "design:serve": "echo \"Start server: ./gradlew run, then visit http://localhost:47821/mockups/design-system.html\""
   },
   "repository": {
     "type": "git",
