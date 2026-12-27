@@ -30,6 +30,7 @@ private fun Application.taskSessionHooks(): AgentSessionHooks {
     return object : AgentSessionHooks {
         override suspend fun workspaceSummary(): String? = summaries.summary()
         override suspend fun release(clientSession: String) = nextTasks.release(clientSession)
+        override suspend fun interrupted(clientSession: String) = nextTasks.interrupted(clientSession)
         override suspend fun stillHere(clientSession: String) =
             withContext(RequestContext(Principal.local, clientSession = clientSession)) { workspaces.touch() }
         override suspend fun claimants(): Set<String> = issues.findAll().mapNotNullTo(mutableSetOf()) { it.claimedBy }
@@ -40,6 +41,9 @@ private fun Application.taskSessionHooks(): AgentSessionHooks {
 interface AgentSessionHooks {
     /** One line about the caller's workspace (from its request context), or null. */
     suspend fun workspaceSummary(): String?
+
+    /** A session died or its server did: what it held is offered first, to whoever asks next. */
+    suspend fun interrupted(clientSession: String)
 
     /** A session has ended: give up whatever it had claimed. */
     suspend fun release(clientSession: String)

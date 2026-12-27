@@ -20,7 +20,7 @@ import kotlin.concurrent.thread
 class BridgeFailureTest : StringSpec({
     "a change that was under way when the server died is reported as unknown and not sent again" {
         val home = DataHome(Files.createTempDirectory("cycletime-fake")).prepare()
-        writePrivateFile(home.tokenFile, "secret")
+        writePrivateFile(home.tokenFile, "s".repeat(64))
         // A stand-in server: it reads each request and hangs up without answering.
         val listener = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
         val received = Collections.synchronizedList(mutableListOf<String>())

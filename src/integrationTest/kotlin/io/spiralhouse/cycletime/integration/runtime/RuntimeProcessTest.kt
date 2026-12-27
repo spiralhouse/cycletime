@@ -85,7 +85,9 @@ class RuntimeProcessTest : StringSpec({
 
         offered.kill()
         val started = program.bridge(folder).initialize()
-        key(started.nextTask("Abandoned")) shouldBe task
+        val again = started.nextTask("Abandoned")
+        key(again) shouldBe task
+        again shouldContain "interrupted"
         started.tool("issue_start_issue") { put("id", task) }
 
         started.kill()
@@ -213,8 +215,8 @@ class RuntimeProcessTest : StringSpec({
         old.use { Files.copy(it, program.home.resolve("data/cycletime.mv.db")) }
 
         val bridge = program.bridge().initialize()
-        val issues = bridge.tool("issue_list_issues") { put("project", "Old project one") }
-        listOf("Epic one", "Story one", "Subtask 1 unicode éè", "Subtask 2 unicode éè", "Subtask 3 unicode éè")
+        val issues = bridge.tool("issue_list_issues") { put("project", "Upgrade fixture") }
+        listOf("Epic one", "Story one", "Subtask 0 unicode éè", "Subtask 1 unicode éè", "Subtask 2 unicode éè")
             .forEach { issues shouldContain it }
         bridge.close()
         Files.list(program.home.resolve("backups")).use { files ->
