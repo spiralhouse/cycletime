@@ -732,7 +732,6 @@ class StreamableHttpHandler(
             METHOD_RESOURCES_LIST -> buildResourcesListResponse(id)
             METHOD_RESOURCES_READ -> buildResourcesReadResponse(id, requestObj)
             METHOD_INITIALIZE -> buildInitializeResponse(id)
-            METHOD_PING -> buildSuccessResponse(id, buildJsonObject {})
             METHOD_TEMPLATES_LIST -> buildResourceTemplatesResponse(id)
             METHOD_TOOLS_CALL -> withContext(McpSession(sessionId ?: "anonymous")) {
                 buildToolsCallResponse(id, requestObj)
