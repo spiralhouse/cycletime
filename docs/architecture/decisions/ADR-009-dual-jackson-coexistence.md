@@ -4,7 +4,7 @@ type: reference
 domain: [infrastructure, logging]
 description: "Documents the dual Jackson version strategy for logstash-logback-encoder 9.0"
 dependencies: []
-related: [docs/architecture/overview.md]
+related: [../overview.md]
 keywords: [jackson, logging, logstash, graalvm]
 last_updated: 2025-12-13
 ---

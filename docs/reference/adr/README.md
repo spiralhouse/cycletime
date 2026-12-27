@@ -130,7 +130,7 @@ When making significant architectural decisions:
 
 - **[Project Fundamentals](../project-fundamentals.md)**: Technology stack and architecture overview
 - **[Architecture Overview](../../architecture/overview.md)**: System architecture documentation
-- **[MCP SDK Migration Plan](../../architecture/mcp-sdk-migration-plan.md)**: Details of ADR-0006 implementation
+- **[MCP SDK Migration Plan](../../archive/pre-dag-migration/mcp-sdk-migration-plan.md)**: Details of ADR-0006 implementation
 - **[Repository Patterns](../../patterns/architecture/dependency-injection.md)**: Implementation patterns derived from ADRs
 
 ## References

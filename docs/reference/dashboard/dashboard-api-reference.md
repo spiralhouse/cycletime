@@ -15,7 +15,7 @@ last_updated: 2025-10-28
 ## Base URL
 
 ```
-http://127.0.0.1:8080/dashboard
+http://127.0.0.1:47821/dashboard
 ```
 
 **Note**: Dashboard is localhost-only by design. All endpoints require local access.
@@ -82,7 +82,7 @@ fun Route.configureDashboardRoutes() {
 
 ```http
 GET /dashboard HTTP/1.1
-Host: 127.0.0.1:8080
+Host: 127.0.0.1:47821
 Accept: text/html
 ```
 
@@ -161,7 +161,7 @@ Accept: text/html
 
 ```http
 GET /dashboard/projects/f47ac10b-58cc-4372-a567-0e02b2c3d479 HTTP/1.1
-Host: 127.0.0.1:8080
+Host: 127.0.0.1:47821
 Accept: text/html
 ```
 
@@ -253,7 +253,7 @@ Accept: text/html
 
 ```http
 GET /dashboard/stories/e3b0c442-98fc-1c14-b39f-92d1282e4b3f/subtasks HTTP/1.1
-Host: 127.0.0.1:8080
+Host: 127.0.0.1:47821
 Accept: text/html
 HX-Request: true
 ```
@@ -326,7 +326,7 @@ HX-Request: true
 
 ```http
 GET /dashboard/static/custom.css HTTP/1.1
-Host: 127.0.0.1:8080
+Host: 127.0.0.1:47821
 Accept: text/css
 ```
 

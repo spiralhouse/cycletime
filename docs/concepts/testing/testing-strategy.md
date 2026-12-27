@@ -226,4 +226,4 @@ The pipeline enforces:
 - **Understand testability**: Read [Test Architecture](test-architecture.md) to learn how to design testable code
 - **Write unit tests**: See [Unit Test Pattern](../../patterns/testing/unit-test-pattern.md) for implementation guidance
 - **Implement integration tests**: Follow [Integration Test Pattern](../../patterns/testing/integration-test-pattern.md) for database testing
-- **Run tests locally**: Use [Local Testing Guide](../../testing/local-testing.md) for development workflows
+- **Run tests locally**: See [Development setup](../../guides/development/development-setup.md#test) for development workflows

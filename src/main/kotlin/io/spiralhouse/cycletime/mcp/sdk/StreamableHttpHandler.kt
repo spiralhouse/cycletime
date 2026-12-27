@@ -66,6 +66,8 @@ class StreamableHttpHandler(
         private const val METHOD_TOOLS_LIST = "tools/list"
         private const val METHOD_RESOURCES_LIST = "resources/list"
         private const val METHOD_RESOURCES_READ = "resources/read"
+        private const val METHOD_PING = "ping"
+        private const val METHOD_TEMPLATES_LIST = "resources/templates/list"
         private const val METHOD_INITIALIZE = "initialize"
         private const val METHOD_TOOLS_CALL = "tools/call"
         private const val METHOD_PING = "ping"
@@ -221,6 +223,18 @@ class StreamableHttpHandler(
     private fun buildResourcesListResponse(id: JsonElement?): JsonObject {
         return buildSuccessResponse(id, buildJsonObject {
             put("resources", JsonArray(cachedResources))
+        })
+    }
+
+    /** The resources whose URI has a parameter, as templates. */
+    private fun buildResourceTemplatesResponse(id: JsonElement?): JsonObject {
+        val templates = cachedResources.mapNotNull { resource ->
+            val fields = resource.jsonObject
+            val uri = fields["uri"]?.jsonPrimitive?.content?.takeIf { '{' in it } ?: return@mapNotNull null
+            JsonObject(fields - "uri" + ("uriTemplate" to JsonPrimitive(uri)))
+        }
+        return buildSuccessResponse(id, buildJsonObject {
+            put("resourceTemplates", JsonArray(templates))
         })
     }
 
@@ -720,6 +734,8 @@ class StreamableHttpHandler(
             METHOD_RESOURCES_LIST -> buildResourcesListResponse(id)
             METHOD_RESOURCES_READ -> buildResourcesReadResponse(id, requestObj)
             METHOD_INITIALIZE -> buildInitializeResponse(id)
+            METHOD_PING -> buildSuccessResponse(id, buildJsonObject {})
+            METHOD_TEMPLATES_LIST -> buildResourceTemplatesResponse(id)
             METHOD_TOOLS_CALL -> withContext(McpSession(sessionId ?: "anonymous")) {
                 buildToolsCallResponse(id, requestObj)
             }

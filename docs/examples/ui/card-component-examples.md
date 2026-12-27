@@ -38,7 +38,7 @@ These mockups demonstrate card components in complete, working page contexts:
 
 ### Home Page Project List
 
-**Mockup**: [home-page.html](../../../src/main/resources/static/mockups/home-page.html) | **Catalog**: [Mockup Catalog](../../reference/ui/mockup-catalog.md#home-page)
+**Mockup**: [home-page.html](../../../src/main/resources/static/mockups/home-page.html) | **Catalog**: [Mockup Catalog](../../reference/ui/mockup-catalog.md#3-home-page)
 
 Demonstrates project cards with completion tracking in a responsive grid layout:
 
@@ -213,7 +213,7 @@ fun FlowContent.projectsGrid(projects: List<ProjectViewDTO>) {
 
 ### Live Demo
 
-See this component: [Cards - Project Card](../../../../src/main/resources/static/mockups/design-system.html#cards)
+See this component: [Cards - Project Card](../../../src/main/resources/static/mockups/design-system.html#cards)
 
 ## Example 2: Issue Card (Hierarchical)
 
@@ -397,7 +397,7 @@ fun FlowContent.issueHierarchy(
 
 ### Live Demo
 
-See this component: [Cards - Issue Card](../../../../src/main/resources/static/mockups/design-system.html#cards)
+See this component: [Cards - Issue Card](../../../src/main/resources/static/mockups/design-system.html#cards)
 
 ## Example 3: Info Card (Semantic Variants)
 
@@ -551,7 +551,7 @@ fun FlowContent.notificationExamples() {
 
 ### Live Demo
 
-See this component: [Cards - Info Card](../../../../src/main/resources/static/mockups/design-system.html#cards)
+See this component: [Cards - Info Card](../../../src/main/resources/static/mockups/design-system.html#cards)
 
 ## Example 4: Stat Card
 

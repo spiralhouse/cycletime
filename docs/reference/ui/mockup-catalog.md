@@ -24,6 +24,8 @@ This catalog provides a complete reference to all available UI mockups in the Cy
 - Reference for implementing server-side rendered views (Ktor HTML DSL)
 - Visual QA and responsive design testing
 
+The addresses below work after you have signed in: run `cycletime dashboard` first and open its link.
+
 ## Available Mockups
 
 ### 1. Design System Foundation
@@ -59,7 +61,7 @@ This catalog provides a complete reference to all available UI mockups in the Cy
 
 **Viewing**:
 - Direct: [Open design-system.html](../../../src/main/resources/static/mockups/design-system.html)
-- Via server: `http://localhost:8080/mockups/design-system.html`
+- Via server: `http://127.0.0.1:47821/mockups/design-system.html`
 
 **Documentation References**:
 - [Design Tokens](design-tokens.md) - Complete token specifications
@@ -123,7 +125,7 @@ This catalog provides a complete reference to all available UI mockups in the Cy
 
 **Viewing**:
 - Direct: [Open layout-template.html](../../../src/main/resources/static/mockups/layout-template.html)
-- Via server: `http://localhost:8080/mockups/layout-template.html`
+- Via server: `http://127.0.0.1:47821/mockups/layout-template.html`
 
 **Documentation References**:
 - [Navigation Examples](../../examples/ui/badge-navigation-examples.md) - Navigation component code
@@ -201,7 +203,7 @@ open src/main/resources/static/mockups/home-page.html
 
 # Option 2: Via development server
 ./gradlew run
-# Navigate to http://localhost:8080/mockups/home-page.html
+# Navigate to http://127.0.0.1:47821/mockups/home-page.html
 ```
 
 **Documentation References**:
@@ -311,7 +313,7 @@ open src/main/resources/static/mockups/issues-page.html
 
 # Option 2: Via development server
 ./gradlew run
-# Navigate to http://localhost:8080/mockups/issues-page.html
+# Navigate to http://127.0.0.1:47821/mockups/issues-page.html
 ```
 
 **Documentation References**:
@@ -352,12 +354,12 @@ open src/main/resources/static/mockups/issues-page.html
 **Viewing**:
 ```bash
 open src/main/resources/static/mockups/settings-page.html
-# Or via server: http://localhost:8080/mockups/settings-page.html
+# Or via server: http://127.0.0.1:47821/mockups/settings-page.html
 ```
 
 **Documentation References**:
 - [Design Tokens](design-tokens.md) - Color palette and spacing
-- [Layout Template](../../static/mockups/layout-template.html) - Navigation foundation
+- [Layout Template](../../../src/main/resources/static/mockups/layout-template.html) - Navigation foundation
 
 **Use Cases**:
 - Navigation completion testing
@@ -384,7 +386,7 @@ open src/main/resources/static/mockups/settings-page.html
 **Viewing**:
 ```bash
 open src/main/resources/static/mockups/system-status-page.html
-# Or via server: http://localhost:8080/mockups/system-status-page.html
+# Or via server: http://127.0.0.1:47821/mockups/system-status-page.html
 ```
 
 **Documentation References**:
@@ -412,7 +414,7 @@ open src/main/resources/static/mockups/system-status-page.html
    ```bash
    ./gradlew run
    ```
-2. Navigate to `http://localhost:8080/mockups/[filename].html`
+2. Navigate to `http://127.0.0.1:47821/mockups/[filename].html`
 3. Uses same server environment as production dashboard
 
 **Option 3: Live Server Extension** (Best for development)
@@ -684,7 +686,7 @@ As UI development continues, additional mockups will be added:
 ## Quick Reference
 
 **Find a mockup**: `src/main/resources/static/mockups/[filename].html`
-**View via server**: `http://localhost:8080/mockups/[filename].html`
+**View via server**: `http://127.0.0.1:47821/mockups/[filename].html`
 **Test breakpoints**: 375px (mobile), 768px (tablet), 1280px (desktop)
 **Design system**: See `design-system.html` for all components
 **Layout template**: See `layout-template.html` for navigation pattern

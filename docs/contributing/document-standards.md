@@ -1,3 +1,14 @@
+---
+title: "Document standards"
+type: reference
+domain: [documentation, contributing]
+description: "Length, structure and quality rules for documents"
+dependencies: []
+related: [metadata-schema.md]
+keywords: [documentation, standards, quality]
+last_updated: 2025-11-21
+---
+
 # Documentation Quality Standards
 
 ## Document Length Guidelines

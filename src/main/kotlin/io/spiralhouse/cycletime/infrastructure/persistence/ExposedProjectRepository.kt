@@ -11,8 +11,13 @@ import io.spiralhouse.cycletime.domain.valueobjects.IssueId
 import io.spiralhouse.cycletime.domain.exceptions.ProjectNotFoundException
 import io.spiralhouse.cycletime.infrastructure.database.ProjectsTable
 import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
+import io.spiralhouse.cycletime.infrastructure.database.WorkspacesTable
+import io.spiralhouse.cycletime.infrastructure.database.SessionStatesTable
+import io.spiralhouse.cycletime.infrastructure.database.IssueLabelsTable
+import io.spiralhouse.cycletime.infrastructure.database.IssueDependenciesTable
 import kotlinx.coroutines.Dispatchers
 import org.jetbrains.exposed.dao.id.EntityID
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
@@ -240,8 +245,9 @@ class ExposedProjectRepository(
             }
 
             // 3. CASCADE: Batch update all contained issues
+            // Issues deleted earlier keep their own deletion time.
             val cascadeCount = IssuesTable.update({
-                IssuesTable.projectId eq id.value
+                (IssuesTable.projectId eq id.value) and IssuesTable.deletedAt.isNull()
             }) {
                 it[deletedAt] = now
             }
@@ -252,24 +258,28 @@ class ExposedProjectRepository(
     }
 
     /**
-     * Restores a soft-deleted project by clearing deleted_at timestamp.
-     * Does NOT cascade to issues - they must be restored individually.
+     * Restores a soft-deleted project together with the issues that were deleted with it.
+     * Restoring a live project does nothing.
      *
      * @param id The project ID to restore
      */
     override suspend fun restore(id: ProjectId) {
         dbQuery {
-            // Restore project ONLY (NOT issues - explicit user choice)
-            val updateCount = ProjectsTable.update({
-                ProjectsTable.id eq id.value
+            val deletedWith = ProjectsTable
+                .selectAll()
+                .where { ProjectsTable.id eq id.value }
+                .singleOrNull()
+                ?.get(ProjectsTable.deletedAt) ?: return@dbQuery
+
+            val issues = IssuesTable.update({
+                (IssuesTable.projectId eq id.value) and (IssuesTable.deletedAt eq deletedWith)
             }) {
                 it[deletedAt] = null
             }
-
-            // Idempotent: If project doesn't exist or already active, updateCount will be 0 or 1
-            if (updateCount > 0) {
-                logger.info("Restored project ${id.value} (issues not auto-restored)")
+            ProjectsTable.update({ ProjectsTable.id eq id.value }) {
+                it[deletedAt] = null
             }
+            logger.info("Restored project ${id.value} with $issues issues")
         }
     }
 
@@ -308,7 +318,7 @@ class ExposedProjectRepository(
         ProjectsTable
             .selectAll()
             .where { ProjectsTable.key eq key.uppercase() }
-            .singleOrNull()
+            .firstOrNull()
             ?.toProject()
     }
 
@@ -490,10 +500,29 @@ class ExposedProjectRepository(
      * @param id The project ID to permanently delete
      */
     override suspend fun purge(id: ProjectId) {
-        dbQuery {
-            // Hard delete: SQL DELETE (not UPDATE)
-            ProjectsTable.deleteWhere { ProjectsTable.id eq id.value }
+        dbQuery { purgeRows(id.value) }
+    }
+
+    /** Removes the project and everything that refers to it, children first. Returns issues removed. */
+    private fun purgeRows(projectId: String): Int {
+        val issues = IssuesTable
+            .select(IssuesTable.id)
+            .where { IssuesTable.projectId eq projectId }
+            .map { it[IssuesTable.id].value }
+        issues.chunked(500).forEach { ids ->
+            IssueDependenciesTable.deleteWhere {
+                (IssueDependenciesTable.blockerId inList ids) or (IssueDependenciesTable.blockedId inList ids)
+            }
+            IssueLabelsTable.deleteWhere { IssueLabelsTable.issueId inList ids }
+            IssuesTable.update({ IssuesTable.parentId inList ids }) { it[parentId] = null }
         }
+        IssuesTable.deleteWhere { IssuesTable.projectId eq projectId }
+        SessionStatesTable.update({ SessionStatesTable.projectId eq projectId }) {
+            it[SessionStatesTable.projectId] = null
+        }
+        WorkspacesTable.deleteWhere { WorkspacesTable.projectId eq projectId }
+        ProjectsTable.deleteWhere { ProjectsTable.id eq projectId }
+        return issues.size
     }
 
     /**
@@ -510,14 +539,7 @@ class ExposedProjectRepository(
             val projects = findDeletedBefore(cutoffDate)
 
             var totalIssuesDeleted = 0
-            projects.forEach { project ->
-                // CASCADE: Delete all issues in this project FIRST (children before parents)
-                val issueCount = IssuesTable.deleteWhere { IssuesTable.projectId eq project.id.value }
-                totalIssuesDeleted += issueCount
-
-                // Then delete the project itself
-                ProjectsTable.deleteWhere { ProjectsTable.id eq project.id.value }
-            }
+            projects.forEach { project -> totalIssuesDeleted += purgeRows(project.id.value) }
 
             logger.info("Purged ${projects.size} projects ($totalIssuesDeleted cascaded issues) deleted before $cutoffDate")
             projects.size

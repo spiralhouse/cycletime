@@ -4,7 +4,7 @@ type: example
 domain: [development, quality]
 description: "Demonstrates comprehensive error handling with edge case coverage"
 dependencies: [../../reference/definition-of-done.md]
-related: [../../concepts/architecture/error-handling.md]
+related: []
 keywords: [dod, example, error-handling, edge-cases, validation]
 last_updated: 2025-10-21
 ---

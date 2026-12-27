@@ -1,3 +1,14 @@
+---
+title: "SPI-835: Design system requirements"
+type: reference
+domain: [ui, design-system]
+description: "Requirements for the design system and component library of the web interface"
+dependencies: []
+related: [../reference/ui/mockup-catalog.md]
+keywords: [ui, design-system, requirements, components]
+last_updated: 2025-10-27
+---
+
 # SPI-835: Design System Foundation & Component Library
 
 **Comprehensive Requirements Document**

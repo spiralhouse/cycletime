@@ -103,6 +103,8 @@ contains "and says so" "$out" "does not match its checksum"
 check "and nothing is kept" "$(find "$CYCLETIME_HOME" -type f)" ""
 : >"$plugin/release/checksums.txt"
 contains "no release for this machine is explained" "$(launch x 2>&1)" "has been released for"
+contains "also to the person, when a session starts" "$(launch context 2>&1)" \
+    '{"systemMessage":"CycleTime cannot start: no CycleTime 9.9.9 program has been released for '
 cp "$work/good" "$plugin/release/checksums.txt"
 
 fresh offline
@@ -121,7 +123,6 @@ check "and does not fetch" "$(cat "$work/calls")" ""
 
 fresh mcp
 SLOW=3; export SLOW
-start=$(date +%s)
 { printf '%s\n' '{"jsonrpc":"2.0","id":"p","method":"server/discover"}' "$init" "$initialized" "$list"; sleep 1; echo mark >"$work/mark"
   printf '%s\n' "$call"; sleep 4; printf '%s\n' '{"jsonrpc":"2.0","id":3,"method":"later"}'; } |
     launch mcp 2>/dev/null >"$work/mcp.out" &

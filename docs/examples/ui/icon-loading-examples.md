@@ -163,7 +163,7 @@ fun FlowContent.iconExamples() {
 
 ### Live Demo
 
-See this component: [Icons Section](../../../../src/main/resources/static/mockups/design-system.html#icons)
+See this component: [Icons Section](../../../src/main/resources/static/mockups/design-system.html#icons)
 
 ## Example 2: Loading Spinner
 
@@ -280,7 +280,7 @@ fun FlowContent.loadingSpinnerExamples() {
 
 ### Live Demo
 
-See this component: [Loading Spinner](../../../../src/main/resources/static/mockups/design-system.html#icons)
+See this component: [Loading Spinner](../../../src/main/resources/static/mockups/design-system.html#icons)
 
 ## Example 3: Skeleton Loader
 
@@ -658,7 +658,7 @@ fun FlowContent.networkError() {
 
 ### Live Demo
 
-See this component: [Empty States](../../../../src/main/resources/static/mockups/design-system.html#icons)
+See this component: [Empty States](../../../src/main/resources/static/mockups/design-system.html#icons)
 
 ### Live Reference: System Status Health Indicators
 

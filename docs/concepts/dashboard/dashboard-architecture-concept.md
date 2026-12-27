@@ -29,7 +29,7 @@ The CycleTime Dashboard provides a view-only web interface for exploring project
 ```mermaid
 %%{init: {'theme':'dark', 'themeVariables': {'darkMode':true, 'background':'#0d1117', 'mainBkg':'#161b22', 'secondBkg':'#21262d', 'lineColor':'#58a6ff', 'primaryColor':'#58a6ff', 'primaryTextColor':'#c9d1d9', 'primaryBorderColor':'#30363d'}}}%%
 graph TB
-    Browser[Web Browser<br/>localhost:8080/dashboard] -->|HTTP GET| Ktor[Ktor Server]
+    Browser[Web Browser<br/>127.0.0.1:47821/dashboard] -->|HTTP GET| Ktor[Ktor Server]
     Ktor --> Routes[Dashboard Routes]
     Routes --> AppService[DashboardApplicationService]
     AppService --> Cache[In-Memory Cache]
@@ -255,7 +255,7 @@ story:{id}:subtasks              → Subtasks for specific story
 Dashboard binds exclusively to `127.0.0.1` (localhost):
 
 ```kotlin
-embeddedServer(CIO, port = 8080, host = "127.0.0.1") {
+embeddedServer(CIO, port = 47821, host = "127.0.0.1") {
     // Only accessible from same machine
 }
 ```

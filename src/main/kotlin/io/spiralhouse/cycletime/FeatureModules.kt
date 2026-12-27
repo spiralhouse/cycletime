@@ -1,14 +1,28 @@
 package io.spiralhouse.cycletime
 
 import io.ktor.server.application.Application
+import io.ktor.server.application.log
 import io.ktor.server.plugins.di.dependencies
 import io.ktor.util.AttributeKey
+import io.spiralhouse.cycletime.application.config.RetentionConfig
 import io.spiralhouse.cycletime.application.context.Principal
 import io.spiralhouse.cycletime.application.context.RequestContext
+import io.spiralhouse.cycletime.application.services.DataRetentionService
 import io.spiralhouse.cycletime.application.services.NextTaskService
 import io.spiralhouse.cycletime.application.services.WorkspaceService
 import io.spiralhouse.cycletime.application.services.WorkspaceSummaryService
+import io.spiralhouse.cycletime.domain.services.TimeProvider
+import io.spiralhouse.cycletime.infrastructure.persistence.ExposedAuditLogRepository
 import io.spiralhouse.cycletime.infrastructure.persistence.ExposedIssueRepository
+import io.spiralhouse.cycletime.infrastructure.persistence.ExposedProjectRepository
+import io.spiralhouse.cycletime.infrastructure.persistence.ExposedUnitOfWork
+import io.spiralhouse.cycletime.infrastructure.persistence.ExposedWorkflowRepository
+import kotlin.time.Duration.Companion.days
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -20,6 +34,33 @@ import kotlinx.coroutines.withContext
  */
 fun Application.installFeatures() {
     agentSessionHooks = taskSessionHooks()
+    purgeExpiredDeletionsDaily()
+}
+
+/** Removes what was deleted longer ago than the retention period, at start-up and then daily. */
+private fun Application.purgeExpiredDeletionsDaily() {
+    val config: RetentionConfig by dependencies
+    if (!config.enableAutoPurge) return
+    // The unscoped repositories: this is the server's own housekeeping, across all teams.
+    val projects: ExposedProjectRepository by dependencies
+    val issues: ExposedIssueRepository by dependencies
+    val workflows: ExposedWorkflowRepository by dependencies
+    val audit: ExposedAuditLogRepository by dependencies
+    val time: TimeProvider by dependencies
+    val unitOfWork: ExposedUnitOfWork by dependencies
+    val retention = DataRetentionService(projects, issues, workflows, audit, time, unitOfWork, config)
+    launch(Dispatchers.IO) {
+        while (isActive) {
+            try {
+                retention.purgeExpiredDeletions()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.warn("Purging expired deletions failed; trying again tomorrow", e)
+            }
+            delay(1.days)
+        }
+    }
 }
 
 private fun Application.taskSessionHooks(): AgentSessionHooks {

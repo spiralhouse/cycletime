@@ -222,8 +222,8 @@ tasks.withType<KotlinCompile> {
             "-Xtype-enhancement-improvements-strict-mode", // Better Java type inference
             
             // Build performance
-            "-Xassertions=jvm",            // Enable JVM assertions for better debugging
-            "-Xbackend-threads=0"          // Use all available threads for compilation
+            // One backend thread, the default: with more the compiler sometimes crashes on its own shared list
+            "-Xassertions=jvm"             // Enable JVM assertions for better debugging
         )
         
         // Enable progressive mode for latest language features
@@ -771,6 +771,8 @@ graalvmNative {
             buildArgs.add("--no-fallback")
             buildArgs.add("-march=compatibility")
             buildArgs.add("-H:+ReportExceptionStackTraces")
+            // Shut down in order on SIGTERM and SIGINT, as the JVM does
+            buildArgs.add("--install-exit-handlers")
             if (org.gradle.internal.os.OperatingSystem.current().isLinux) {
                 // Link everything but glibc in, so the binary needs no libz on the user's machine
                 buildArgs.add("-H:+UnlockExperimentalVMOptions")
