@@ -19,6 +19,9 @@ object ProjectsTable : IdTable<String>("projects") {
     val updatedAt = timestamp("updated_at")
     val deletedAt = timestamp("deleted_at").nullable()
 
+    /** The owning team on a team server; null in local mode. */
+    val teamId = varchar("team_id", 36).nullable().index()
+
     override val primaryKey = PrimaryKey(id)
 
     init {
@@ -96,6 +99,7 @@ object SessionStatesTable : IdTable<String>("session_states") {
     val lastActivity = timestamp("last_activity")
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")
+    val teamId = varchar("team_id", 36).nullable()
 
     override val primaryKey = PrimaryKey(id)
 

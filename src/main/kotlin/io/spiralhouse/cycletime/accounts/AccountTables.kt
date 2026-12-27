@@ -134,6 +134,12 @@ val ACCOUNT_TABLES: List<Table> = listOf(
     OAuthClientsTable, OAuthGrantsTable, OAuthCodesTable, OAuthTokensTable
 )
 
+val Accounts21 = Migration(21, "projects and sessions belong to teams") {
+    exec("ALTER TABLE projects ADD COLUMN IF NOT EXISTS team_id VARCHAR(36)")
+    exec("ALTER TABLE session_states ADD COLUMN IF NOT EXISTS team_id VARCHAR(36)")
+    exec("CREATE INDEX IF NOT EXISTS projects_team_id ON projects (team_id)")
+}
+
 val Accounts20 = Migration(20, "accounts, teams and agent sign-in tables") {
     SchemaUtils.create(*ACCOUNT_TABLES.toTypedArray())
 }

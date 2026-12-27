@@ -17,6 +17,7 @@ import org.jetbrains.exposed.sql.Database
  * Not called in local mode. A missing setting stops the server here; there are no fallbacks.
  */
 fun Application.installTeamMode(security: Security) {
+    check(TENANCY_VERIFIED) { "Team mode is not available yet: team separation has not been verified" }
     val config = TeamModeConfig.fromEnvironment(System::getenv)
     val stripe = StripeSettings.fromEnvironment(System::getenv)
     val database: Database by dependencies
@@ -28,3 +29,5 @@ fun Application.installTeamMode(security: Security) {
     server.secure(security)
     routing { server.routes(this) }
 }
+
+private const val TENANCY_VERIFIED = false
