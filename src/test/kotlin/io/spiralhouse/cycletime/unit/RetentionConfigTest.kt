@@ -12,7 +12,6 @@ import io.spiralhouse.cycletime.application.config.RetentionConfig
  * Verifies that RetentionConfig enforces:
  * 1. Minimum retention period of 1 day (prevents accidental data loss)
  * 2. Valid ISO-8601 duration format
- * 3. Non-blank cron expression when auto-purge is enabled
  */
 class RetentionConfigTest : StringSpec({
 
@@ -21,7 +20,6 @@ class RetentionConfigTest : StringSpec({
 
         config.retentionPeriod shouldBe "P30D"
         config.enableAutoPurge shouldBe true
-        config.purgeScheduleCron shouldBe "0 0 2 * * ?"
     }
 
     "should accept valid 1-day minimum retention period" {
@@ -73,36 +71,5 @@ class RetentionConfigTest : StringSpec({
         val config = RetentionConfig(retentionPeriod = "PT24H")
 
         config.retentionPeriod shouldBe "PT24H"
-    }
-
-    "should reject blank cron expression when auto-purge is enabled" {
-        val exception = shouldThrow<IllegalArgumentException> {
-            RetentionConfig(
-                enableAutoPurge = true,
-                purgeScheduleCron = ""
-            )
-        }
-
-        exception.message shouldContain "purgeScheduleCron cannot be blank"
-        exception.message shouldContain "enableAutoPurge is true"
-    }
-
-    "should accept blank cron expression when auto-purge is disabled" {
-        val config = RetentionConfig(
-            enableAutoPurge = false,
-            purgeScheduleCron = ""
-        )
-
-        config.enableAutoPurge shouldBe false
-        config.purgeScheduleCron shouldBe ""
-    }
-
-    "should accept custom cron expression with auto-purge enabled" {
-        val config = RetentionConfig(
-            enableAutoPurge = true,
-            purgeScheduleCron = "0 0 3 * * ?"
-        )
-
-        config.purgeScheduleCron shouldBe "0 0 3 * * ?"
     }
 })

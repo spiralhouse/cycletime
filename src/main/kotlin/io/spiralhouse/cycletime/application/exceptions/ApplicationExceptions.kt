@@ -40,7 +40,11 @@ class ValidationException(message: String) : ApplicationException(message)
 /**
  * Exception thrown when a business rule is violated at the application layer.
  */
-class BusinessRuleViolationException(message: String) : ApplicationException(message)
+open class BusinessRuleViolationException(message: String) : ApplicationException(message)
+
+/** A status change that a rule forbids. [summary] says why; the message adds what an agent can do. */
+class StatusChangeRefusedException(val summary: String, advice: String = "") :
+    BusinessRuleViolationException(summary + advice)
 
 /**
  * Exception thrown when issue hierarchy rules are violated.

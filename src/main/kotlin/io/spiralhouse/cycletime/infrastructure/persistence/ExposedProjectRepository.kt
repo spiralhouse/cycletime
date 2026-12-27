@@ -2,6 +2,8 @@ package io.spiralhouse.cycletime.infrastructure.persistence
 
 import io.spiralhouse.cycletime.domain.entities.Project
 import io.spiralhouse.cycletime.domain.repositories.ProjectRepository
+import io.spiralhouse.cycletime.domain.repositories.ProjectSummary
+import io.spiralhouse.cycletime.domain.repositories.Slice
 import io.spiralhouse.cycletime.domain.entities.ProjectSnapshot
 import io.spiralhouse.cycletime.domain.services.TimeProvider
 import io.spiralhouse.cycletime.domain.services.SystemTimeProvider
@@ -310,6 +312,33 @@ class ExposedProjectRepository(
             .where { ProjectsTable.key eq key.uppercase() }
             .singleOrNull()
             ?.toProject()
+    }
+
+    override suspend fun page(text: String?, offset: Int, limit: Int): Slice<ProjectSummary> = dbQuery {
+        val matching = ProjectsTable.selectAll().where { ProjectsTable.deletedAt.isNull() }
+        text?.let {
+            val pattern = LikePattern("%") + LikePattern.ofLiteral(it.lowercase()) + "%"
+            matching.andWhere {
+                (ProjectsTable.name.lowerCase() like pattern) or
+                    (ProjectsTable.key.lowerCase() like pattern) or
+                    (ProjectsTable.description.lowerCase() like pattern)
+            }
+        }
+        val total = matching.count().toInt()
+        val rows = matching
+            .orderBy(ProjectsTable.name.lowerCase() to SortOrder.ASC, ProjectsTable.id to SortOrder.ASC)
+            .limit(limit).offset(offset.toLong())
+            .map {
+                ProjectSummary(
+                    id = ProjectId(it[ProjectsTable.id].value),
+                    key = it[ProjectsTable.key],
+                    name = it[ProjectsTable.name],
+                    description = it[ProjectsTable.description],
+                    status = ProjectStatus.fromString(it[ProjectsTable.status]),
+                    updatedAt = it[ProjectsTable.updatedAt]
+                )
+            }
+        Slice(rows, total)
     }
 
     override suspend fun findIncludingDeleted(id: ProjectId): Project? = dbQuery {

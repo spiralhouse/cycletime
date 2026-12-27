@@ -36,6 +36,10 @@ import io.spiralhouse.cycletime.infrastructure.database.DatabaseBackups
 import io.spiralhouse.cycletime.infrastructure.database.databaseFile
 import io.spiralhouse.cycletime.api.routes.configureRuntimeRoutes
 import io.spiralhouse.cycletime.mcp.sdk.StreamableHttpConfig
+import io.spiralhouse.cycletime.settings.LocalData
+import io.spiralhouse.cycletime.settings.localData
+import io.spiralhouse.cycletime.sync.port.SecretStore
+import io.spiralhouse.cycletime.sync.secret.EncryptedFileSecretStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -202,15 +206,9 @@ private fun Application.buildRetentionConfig(): io.spiralhouse.cycletime.applica
         ?: System.getenv("RETENTION_ENABLE_AUTO_PURGE")?.toBoolean()
         ?: true  // Default: enabled
 
-    val purgeScheduleCron = environment.config.propertyOrNull("retention.purgeScheduleCron")?.getString()
-        ?: System.getProperty("RETENTION_PURGE_SCHEDULE_CRON")
-        ?: System.getenv("RETENTION_PURGE_SCHEDULE_CRON")
-        ?: "0 0 2 * * ?"  // Default: 2 AM daily
-
     return io.spiralhouse.cycletime.application.config.RetentionConfig(
         retentionPeriod = retentionPeriod,
-        enableAutoPurge = enableAutoPurge,
-        purgeScheduleCron = purgeScheduleCron
+        enableAutoPurge = enableAutoPurge
     )
 }
 
@@ -297,6 +295,18 @@ fun Application.module(context: ServerContext) {
 
     val backups = DatabaseBackups(context.settings.home.backups, timeProvider)
     configureRuntimeRoutes(backups, databaseProvider.dataSource())
+    if (context.settings.mode == RunMode.LOCAL) {
+        localData = LocalData(
+            folder = context.settings.home.root,
+            database = databaseFile(context.settings.jdbcUrl()),
+            backupFolder = context.settings.home.backups,
+            backups = backups,
+            dataSource = databaseProvider.dataSource()
+        )
+    }
+    dependencies {
+        provide<SecretStore> { EncryptedFileSecretStore(context.settings.home.root.resolve("sync")) }
+    }
     startDailyBackups(context.settings, backups, databaseProvider, logger)
 
     // Configure routing

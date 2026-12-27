@@ -95,8 +95,7 @@ class DataRetentionServiceTest : StringSpec({
         // Default 30-day retention configuration
         defaultConfig = RetentionConfig(
             retentionPeriod = "P30D",
-            enableAutoPurge = true,
-            purgeScheduleCron = "0 0 2 * * ?"
+            enableAutoPurge = true
         )
 
         // Create service with mocked dependencies
@@ -389,8 +388,7 @@ class DataRetentionServiceTest : StringSpec({
         // Given: Custom 7-day retention policy
         val customConfig = RetentionConfig(
             retentionPeriod = "P7D",
-            enableAutoPurge = true,
-            purgeScheduleCron = "0 0 2 * * ?"
+            enableAutoPurge = true
         )
         val customService = DataRetentionService(
             projectRepository = mockProjectRepository,
@@ -425,8 +423,7 @@ class DataRetentionServiceTest : StringSpec({
             unitOfWork = mockUnitOfWork,
             config = RetentionConfig(
                 retentionPeriod = "P30D",
-                enableAutoPurge = true,
-                purgeScheduleCron = "0 0 2 * * ?"
+                enableAutoPurge = true
             )
         )
 

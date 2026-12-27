@@ -9,6 +9,7 @@ import io.spiralhouse.cycletime.domain.services.NextTaskRule
 import io.spiralhouse.cycletime.domain.services.TaskGraph
 import io.spiralhouse.cycletime.domain.services.TimeProvider
 import io.spiralhouse.cycletime.domain.valueobjects.IssueStatus
+import io.spiralhouse.cycletime.domain.valueobjects.Priority
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
 import kotlinx.coroutines.sync.withLock
 
@@ -23,7 +24,25 @@ data class NextTaskResult(
     /** Leaf tasks of the project that are not finished, and all of them. */
     val unfinished: Int = 0,
     val total: Int = 0
-)
+) {
+    /** Why [choice] is the next task, in words. */
+    fun why(board: Board): String? = choice?.let {
+        when (it.why) {
+            NextTaskRule.Why.RESUME_OWN -> "resume: you already have it in progress"
+            NextTaskRule.Why.RESUME_ABANDONED -> "resume: started earlier by a session that ended or went quiet"
+            NextTaskRule.Why.NEW -> {
+                val urgency = graph.urgency(it.issue)
+                val priority = urgency.priority.name.lowercase()
+                when {
+                    urgency.inheritedFrom != null ->
+                        "$priority because ${board.key(urgency.inheritedFrom)} is waiting for it"
+                    urgency.priority != Priority.NONE -> "most urgent ready task ($priority)"
+                    else -> "first ready task in project order"
+                }
+            }
+        }
+    }
+}
 
 /**
  * Picks the next task with [NextTaskRule] and claims it in the same locked transaction, so two

@@ -1,0 +1,239 @@
+package io.spiralhouse.cycletime.integration.dashboard
+
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.spiralhouse.cycletime.domain.valueobjects.IssueStatus
+import io.spiralhouse.cycletime.domain.valueobjects.Priority
+
+private val LIVE = Regex("""hx-get="([^"]+)"""")
+
+/** The address the page asks for its live part. */
+private suspend fun HttpResponse.liveAddress(): String =
+    LIVE.find(bodyAsText())!!.groupValues[1].replace("&amp;", "&")
+
+private suspend fun DashboardServer.status(id: String) =
+    issues.getIssue(io.spiralhouse.cycletime.domain.valueobjects.IssueId.fromString(id))!!.status
+
+class DashboardPagesTest : StringSpec({
+
+    "a browser at / goes to the dashboard, anything else gets a 404" {
+        dashboardServer {
+            val page = browser.get("/") { header(HttpHeaders.Accept, "text/html,*/*;q=0.8") }
+            page.status shouldBe HttpStatusCode.Found
+            page.headers[HttpHeaders.Location] shouldBe "/dashboard"
+
+            browser.get("/") { header(HttpHeaders.Accept, "application/json") }.status shouldBe HttpStatusCode.NotFound
+        }
+    }
+
+    "signed out, pages lead to sign-in, while styles and the icon load" {
+        dashboardServer {
+            val page = browser.get("/dashboard/projects/ALPHA/board") {
+                header("X-Signed-Out", "1")
+                header(HttpHeaders.Accept, "text/html")
+            }
+            page.status shouldBe HttpStatusCode.Found
+            page.headers[HttpHeaders.Location] shouldBe "/login"
+
+            val login = browser.get("/login") { header("X-Signed-Out", "1") }.bodyAsText()
+            login shouldContain "cycletime dashboard"
+            Regex("""/assets/[^"]+""").findAll(login).forEach {
+                browser.get(it.value) { header("X-Signed-Out", "1") }.status shouldBe HttpStatusCode.OK
+            }
+            browser.get("/favicon.ico") { header("X-Signed-Out", "1") }
+                .headers[HttpHeaders.ContentType] shouldBe "image/svg+xml"
+        }
+    }
+
+    "pages load nothing from other hosts and forbid it" {
+        dashboardServer {
+            project()
+            for (path in listOf("/dashboard", "/dashboard/projects/ALPHA", "/dashboard/projects/ALPHA/board", "/login")) {
+                val page = browser.get(path)
+                page.bodyAsText() shouldNotContain "http://"
+                page.bodyAsText() shouldNotContain "https://"
+                page.bodyAsText() shouldNotContain "style="
+                val policy = page.headers["Content-Security-Policy"].orEmpty()
+                policy shouldContain "default-src 'none'"
+                policy shouldContain "script-src 'self'"
+                policy shouldNotContain "unsafe"
+                page.headers["X-Frame-Options"] shouldBe "DENY"
+                page.headers[HttpHeaders.CacheControl] shouldBe "no-store"
+            }
+        }
+    }
+
+    "text from issues and projects is never markup" {
+        val attack = "<script>alert(1)</script><img src=x onerror=alert(1)>\"'"
+        dashboardServer {
+            val project = project(name = "P $attack")
+            val issue = story(project, "T $attack") {
+                it.copy(description = "D $attack", labels = listOf("L $attack"), assigneeId = "A $attack")
+            }
+            asAgent { issues.blockIssue(issue.id, "B $attack") }
+            val key = "ALPHA-${issue.number}"
+            val pages = listOf(
+                "/dashboard", "/dashboard?q=${"%3Cscript%3Ealert(1)%3C/script%3E"}",
+                "/dashboard/projects/ALPHA", "/dashboard/projects/ALPHA/board", "/dashboard/projects/ALPHA/issues",
+                "/dashboard/projects/ALPHA/issues?q=%22%3E%3Cscript%3Ealert(1)%3C/script%3E", "/dashboard/issues/$key"
+            )
+            for (path in pages) {
+                val html = browser.get(path).bodyAsText()
+                html shouldNotContain "<script>alert"
+                html shouldNotContain "<img"
+            }
+            browser.get("/dashboard/issues/$key").bodyAsText() shouldContain "D &lt;script&gt;"
+        }
+    }
+
+    "the project page names the task an agent would get, and why" {
+        dashboardServer {
+            val project = project()
+            val first = story(project, "Lay the pipes")
+            story(project, "Open the tap") {
+                it.copy(priority = Priority.URGENT, blockedBy = listOf(first.id))
+            }
+            val page = browser.get("/dashboard/projects/ALPHA").bodyAsText()
+            page shouldContain "Why: urgent because ALPHA-2 is waiting for it."
+            page shouldContain "ALPHA-1 Lay the pipes"
+            page shouldContain "Waits for ALPHA-1"
+            page shouldContain "0 of 2 tasks done"
+        }
+    }
+
+    "the project page says when nothing is ready, and what each task waits for" {
+        dashboardServer {
+            val project = project()
+            val only = story(project, "Order parts")
+            asAgent { issues.blockIssue(only.id, "the shop is closed") }
+            val page = browser.get("/dashboard/projects/ALPHA").bodyAsText()
+            page shouldContain "Nothing is ready to start."
+            page shouldContain "Marked blocked: the shop is closed"
+        }
+    }
+
+    "looking at the project page claims nothing" {
+        dashboardServer {
+            val issue = story(project(), "Untouched")
+            browser.get("/dashboard/projects/ALPHA").status shouldBe HttpStatusCode.OK
+            val board = issues.board()
+            board.graph.byId.getValue(issue.id).claimedBy shouldBe null
+        }
+    }
+
+    "a card moves, and the task is then held by the user" {
+        dashboardServer {
+            val issue = story(project(), "Paint")
+            val moved = submit(
+                "/dashboard/projects/ALPHA/board",
+                "issue" to "ALPHA-1", "from" to "backlog", "status" to "in_progress"
+            )
+            moved.status shouldBe HttpStatusCode.Found
+            moved.headers[HttpHeaders.Location] shouldBe "/dashboard/projects/ALPHA/board"
+            status(issue.id.value) shouldBe IssueStatus.IN_PROGRESS
+            browser.get("/dashboard/projects/ALPHA").bodyAsText() shouldContain "You started this here"
+        }
+    }
+
+    "a move the rules forbid leaves the card and says why" {
+        dashboardServer {
+            val project = project()
+            val first = story(project, "Foundation")
+            val second = story(project, "Roof") { it.copy(blockedBy = listOf(first.id)) }
+            for (htmx in listOf(false, true)) {
+                val refused = submit(
+                    "/dashboard/projects/ALPHA/board",
+                    "issue" to "ALPHA-2", "from" to "backlog", "status" to "in_progress", htmx = htmx
+                )
+                refused.status shouldBe HttpStatusCode.Conflict
+                val answer = refused.bodyAsText()
+                answer shouldContain "Cannot start ALPHA-2: blockers are open: ALPHA-1."
+                answer shouldNotContain "force"
+                answer shouldContain "ALPHA-2 Roof"
+            }
+            status(second.id.value) shouldBe IssueStatus.BACKLOG
+        }
+    }
+
+    "a move from an out-of-date page is refused" {
+        dashboardServer {
+            val issue = story(project(), "Contested")
+            asAgent { issues.startIssue(issue.id) }
+            val late = submit(
+                "/dashboard/issues/ALPHA-1", "from" to "backlog", "status" to "canceled"
+            )
+            late.status shouldBe HttpStatusCode.Conflict
+            late.bodyAsText() shouldContain "ALPHA-1 was not changed: it moved to in progress in the meantime."
+            status(issue.id.value) shouldBe IssueStatus.IN_PROGRESS
+        }
+    }
+
+    "another site cannot move a card" {
+        dashboardServer {
+            val issue = story(project(), "Safe")
+            for (origin in listOf(null, "null", "https://evil.example")) {
+                val forged = browser.post("/dashboard/issues/ALPHA-1") {
+                    origin?.let { header(HttpHeaders.Origin, it) }
+                    contentType(ContentType.Application.FormUrlEncoded)
+                    setBody("from=backlog&status=done")
+                }
+                forged.status shouldBe HttpStatusCode.Forbidden
+            }
+            status(issue.id.value) shouldBe IssueStatus.BACKLOG
+        }
+    }
+
+    "an open board hears of an agent's change, and only of changes" {
+        dashboardServer {
+            val issue = story(project(), "Watched")
+            val live = browser.get("/dashboard/projects/ALPHA/board").liveAddress()
+
+            val quiet = browser.get(live) { header("HX-Request", "true") }
+            quiet.status shouldBe HttpStatusCode.NoContent
+
+            asAgent { issues.startIssue(issue.id) }
+            val news = browser.get(live) { header("HX-Request", "true") }
+            news.status shouldBe HttpStatusCode.OK
+            news.bodyAsText() shouldContain "ALPHA-1-in_review"
+            news.bodyAsText() shouldNotContain "ALPHA-1-in_progress"
+            news.bodyAsText() shouldNotContain "<html"
+        }
+    }
+
+    "the issue page shows what blocks it and what it blocks" {
+        dashboardServer {
+            val project = project()
+            val a = story(project, "Alpha step")
+            val b = story(project, "Beta step") { it.copy(blockedBy = listOf(a.id)) }
+            story(project, "Gamma step") { it.copy(blockedBy = listOf(b.id)) }
+            val page = browser.get("/dashboard/issues/ALPHA-2").bodyAsText()
+            page.substringAfter("Blocked by").substringBefore("Blocks") shouldContain "ALPHA-1 Alpha step"
+            page.substringAfter("Blocks") shouldContain "ALPHA-3 Gamma step"
+        }
+    }
+
+    "what does not exist is a readable 404" {
+        dashboardServer {
+            for (path in listOf(
+                "/dashboard/projects/NOPE", "/dashboard/issues/NOPE-1",
+                "/dashboard/projects/00000000-0000-0000-0000-000000000000/issues", "/dashboard/issues/not%20a%20key"
+            )) {
+                val missing = browser.get(path)
+                missing.status shouldBe HttpStatusCode.NotFound
+                missing.bodyAsText() shouldContain "Back to your projects"
+            }
+        }
+    }
+})

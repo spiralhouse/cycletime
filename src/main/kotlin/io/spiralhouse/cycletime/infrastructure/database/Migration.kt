@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.infrastructure.database
 
+import io.spiralhouse.cycletime.settings.SettingsMigration
 import org.jetbrains.exposed.sql.Transaction
 
 /**
@@ -16,6 +17,7 @@ class Migration(val version: Int, val name: String, val apply: Transaction.() ->
 /** Every migration the program knows. A feature adds one line per migration. */
 object Migrations {
     val ALL: List<Migration> = listOf(
-        BaselineMigration
+        BaselineMigration,
+        SettingsMigration
     )
 }

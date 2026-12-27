@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.infrastructure.database
 
+import io.spiralhouse.cycletime.settings.SettingsTable
 import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.dao.id.IdTable
 import org.jetbrains.exposed.sql.Column
@@ -185,6 +186,7 @@ object TableRegistry {
         AuditLogsTable,
         WorkspacesTable,
         ClientSessionsTable,
+        SettingsTable,
 
         // Tables with dependencies on ProjectsTable
         IssuesTable,        // References ProjectsTable

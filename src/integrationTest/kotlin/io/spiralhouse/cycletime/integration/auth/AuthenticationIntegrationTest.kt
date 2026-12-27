@@ -145,11 +145,6 @@ class AuthenticationIntegrationTest : StringSpec({
                     call.respondText("Swagger UI", ContentType.Text.Html)
                 }
 
-                // Static mockups (public)
-                get("/mockups") {
-                    call.respondText("Mockups", ContentType.Text.Html)
-                }
-
                 // Protected routes
                 authenticate("session-auth") {
                     get("/api/v1") {
@@ -298,14 +293,6 @@ class AuthenticationIntegrationTest : StringSpec({
     "/swagger endpoint accessible without authentication" {
         testAuthApplication {
             val response = client.get("/swagger")
-
-            response.status shouldBe HttpStatusCode.OK
-        }
-    }
-
-    "static mockups accessible without authentication" {
-        testAuthApplication {
-            val response = client.get("/mockups")
 
             response.status shouldBe HttpStatusCode.OK
         }
