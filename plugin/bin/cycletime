@@ -119,6 +119,23 @@ choose() {
     fail "this version of CycleTime needs Java 21 or newer on $machine, and none was found. Install Java 21 ($get), then start a new session"
 }
 
+# ~/.cycletime/bin/cycletime, a path that stays the same, for use in a terminal
+terminal_command() {
+    tmp=$home/bin/.cycletime.$$
+    if [ $name = cycletime ]; then
+        ln -sf "$version/cycletime" "$tmp"
+    else
+        cat >"$tmp" <<EOF
+#!/bin/sh
+java="$(find_java)"
+[ -x "\$java" ] || java=java
+exec "\$java" -jar "$dir/$name" "\$@"
+EOF
+        chmod 700 "$tmp"
+    fi
+    mv -f "$tmp" "$home/bin/cycletime" || rm -f "$tmp"
+}
+
 # Fetches, checks and puts in place one file. Every step up to the last rename uses a name of our own,
 # so a killed download or a second session can never leave a broken program behind.
 install_program() {
@@ -154,10 +171,7 @@ install_program() {
         fail "could not write CycleTime to $dir; is the disk full?"
         return 1
     }
-    if [ $name = cycletime ]; then
-        # A path that stays the same, for use in a terminal
-        ln -sf "$version/cycletime" "$home/bin/.link.$$" && mv -f "$home/bin/.link.$$" "$home/bin/cycletime"
-    fi
+    terminal_command
     # Programs of versions installed over a month ago
     find "$home/bin" -mindepth 1 -maxdepth 1 -type d ! -name "$version" -mtime +30 -exec rm -rf {} + 2>/dev/null
     say "CycleTime $version is ready"
