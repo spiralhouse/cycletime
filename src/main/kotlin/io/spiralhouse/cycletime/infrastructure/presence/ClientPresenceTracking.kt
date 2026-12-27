@@ -25,6 +25,6 @@ fun Application.installClientPresence(presence: ClientPresence) {
         val process = call.request.header(CLIENT_PROCESS_HEADER)?.let(ClientProcess::parse)
         if (session != null && process != null) presence.register(session, process)
         val hooks = application.agentSessionHooks ?: return@intercept
-        presence.sweep(claimants = hooks::claimants, gone = hooks::release, alive = hooks::stillHere)
+        presence.sweep(claimants = hooks::claimants, gone = hooks::interrupted, alive = hooks::stillHere)
     }
 }

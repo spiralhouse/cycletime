@@ -1,5 +1,8 @@
 package io.spiralhouse.cycletime.infrastructure.database
 
+import io.spiralhouse.cycletime.accounts.Accounts20
+import io.spiralhouse.cycletime.accounts.Accounts21
+import io.spiralhouse.cycletime.billing.Billing40
 import io.spiralhouse.cycletime.settings.SettingsMigration
 import org.jetbrains.exposed.sql.Transaction
 
@@ -19,6 +22,9 @@ object Migrations {
     val ALL: List<Migration> = listOf(
         BaselineMigration,
         Migration(10, "core tasks") { CoreMigrations.run(this) },
+        Accounts20,
+        Accounts21,
+        Billing40,
         SettingsMigration
     )
 }

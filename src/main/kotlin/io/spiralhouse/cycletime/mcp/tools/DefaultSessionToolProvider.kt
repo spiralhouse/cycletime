@@ -27,7 +27,7 @@ class DefaultSessionToolProvider(
                 workspaces,
                 ToolHints(idempotent = true, alwaysLoad = true)
             ) { args ->
-                val project = workspaces.resolve(args.text("project"), rebind = args.text("project") != null)
+                val project = workspaces.resolve(args.text("project"))
                 describeNext(nextTasks, issueService, project.id)
             }
         )

@@ -16,11 +16,11 @@ or in a terminal:
 claude plugin install cycletime --marketplace spiralhouse/cycletime
 ```
 
-Then start a new session. The first one downloads the CycleTime program for your machine (about 40 MB) from the GitHub release and checks it against the checksum in this plugin; you can use Claude meanwhile. You need nothing else: no Java, Node or Docker.
+Then start a new session. The first one downloads the CycleTime program for your machine (about 40 MB) from the GitHub release and checks it against the checksum in this plugin. You can use Claude meanwhile; a CycleTime tool used before the download is done waits for it. You need nothing else: no Java, Node or Docker.
 
 Claude Code older than 2.1.292 does not know the terminal command above. Use `claude plugin marketplace add spiralhouse/cycletime` and then `claude plugin install cycletime@spiralhouse`.
 
-Works on macOS (Apple and Intel) and on Linux with glibc 2.31 or newer (x86_64 and arm64), for example Debian 11 and Ubuntu 20.04. On Alpine and other systems it needs Java 21 or newer.
+Works on macOS (Apple and Intel) and on Linux with glibc (x86_64 and arm64), which is nearly every distribution. On Alpine and other systems it needs Java 21 or newer.
 
 ## Use
 
@@ -36,7 +36,7 @@ You can also just ask: "what should I work on next?", "finish this task", "the l
 
 ## Permission questions
 
-Claude Code asks before it uses a tool from a plugin for the first time. A plugin cannot switch that off, and this one does not try to. `/cycletime:next`, `/cycletime:status` and `/cycletime:plan` allow the tools they name while they run, except that planning still asks before it creates anything.
+In auto mode Claude Code judges each tool call itself and rarely asks. In the other modes it asks before it uses a plugin's tool for the first time. A plugin cannot switch that off, and this one does not try to. `/cycletime:next`, `/cycletime:status` and `/cycletime:plan` allow the tools they name while they run, except that planning still asks before it creates anything.
 
 To stop the questions for good, put this in `~/.claude/settings.json`. Deleting still asks:
 

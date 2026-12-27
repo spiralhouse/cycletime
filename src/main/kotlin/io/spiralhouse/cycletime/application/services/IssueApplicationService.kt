@@ -350,6 +350,14 @@ class IssueApplicationService(
             val issue = issueRepository.findIncludingDeleted(id)
                 ?: throw IssueNotFoundException(id)
 
+            val project = issue.projectId?.let { projectRepository.findIncludingDeleted(it) }
+            if (project?.deletedAt != null) {
+                throw IllegalStateException(
+                    "Cannot restore this issue: its project '${project.name}' (${project.key}) is deleted. " +
+                        "Restore the project first with project_restore_project"
+                )
+            }
+
             if (issue.parentId != null && isParentDeleted(issue.parentId)) {
                 throw IllegalStateException(
                     "Cannot restore issue ${issue.id.value} - parent ${issue.parentId.value} is still deleted. " +

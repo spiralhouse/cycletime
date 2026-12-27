@@ -222,8 +222,8 @@ tasks.withType<KotlinCompile> {
             "-Xtype-enhancement-improvements-strict-mode", // Better Java type inference
             
             // Build performance
-            "-Xassertions=jvm",            // Enable JVM assertions for better debugging
-            "-Xbackend-threads=0"          // Use all available threads for compilation
+            // One backend thread, the default: with more the compiler sometimes crashes on its own shared list
+            "-Xassertions=jvm"             // Enable JVM assertions for better debugging
         )
         
         // Enable progressive mode for latest language features

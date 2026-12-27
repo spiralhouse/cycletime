@@ -124,6 +124,11 @@ fun Application.installDashboardSignIn(signIn: DashboardSignIn) {
         }
         // A POST, and SameSite=Strict, so that no other page can sign the browser out.
         post("/auth/logout") {
+            // Public, so the gate has not checked: another port on localhost counts as the same site.
+            if (call.request.header(HttpHeaders.Origin) != null && !sameOrigin(call)) {
+                call.respondText("Cross-site request refused", status = HttpStatusCode.Forbidden)
+                return@post
+            }
             call.response.cookies.append(dashboardCookie("", 0))
             call.respondRedirect("/login")
         }

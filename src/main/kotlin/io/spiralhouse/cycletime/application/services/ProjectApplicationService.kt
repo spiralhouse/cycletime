@@ -10,6 +10,7 @@ import io.spiralhouse.cycletime.domain.repositories.IssueRepository
 import io.spiralhouse.cycletime.domain.repositories.ProjectRepository
 import io.spiralhouse.cycletime.domain.repositories.UnitOfWork
 import io.spiralhouse.cycletime.domain.services.TimeProvider
+import kotlinx.coroutines.sync.withLock
 import io.spiralhouse.cycletime.domain.valueobjects.IssueId
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectStatus
@@ -78,8 +79,8 @@ class ProjectApplicationService(
      * @return ProjectDto representing the created project with generated ID
      * @throws io.spiralhouse.cycletime.domain.exceptions.DomainException if domain rules are violated
      */
-    suspend fun createProject(command: CreateProjectCommand): ProjectDto {
-        return unitOfWork.execute {
+    suspend fun createProject(command: CreateProjectCommand): ProjectDto = graphLock.withLock {
+        unitOfWork.execute {
             val project = Project.create(
                 name = command.name,
                 description = command.description,
@@ -211,7 +212,7 @@ class ProjectApplicationService(
             val existingProject = projectRepository.findIncludingDeleted(id)
                 ?: throw ProjectNotFoundException(id)
 
-            // Restore project (does NOT auto-restore issues - explicit choice)
+            // Brings back the issues that were deleted with it
             projectRepository.restore(id)
 
             // Return restored project

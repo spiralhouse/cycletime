@@ -1,5 +1,17 @@
 package io.spiralhouse.cycletime.infrastructure.di
 
+import io.spiralhouse.cycletime.accounts.tenancy.teamTenancy
+import io.spiralhouse.cycletime.accounts.tenancy.TenantScopedAgentStateRepository
+import io.spiralhouse.cycletime.accounts.tenancy.TenantScopedAuditLogRepository
+import io.spiralhouse.cycletime.accounts.tenancy.TenantScopedIssueRepository
+import io.spiralhouse.cycletime.accounts.tenancy.TenantScopedProjectRepository
+import io.spiralhouse.cycletime.accounts.tenancy.TenantScopedSessionRepository
+import io.spiralhouse.cycletime.accounts.tenancy.TenantScopedWorkflowRepository
+import io.spiralhouse.cycletime.domain.repositories.AgentStateRepository
+import io.spiralhouse.cycletime.domain.repositories.AuditLogRepository
+import io.spiralhouse.cycletime.domain.repositories.SessionRepository
+import io.spiralhouse.cycletime.infrastructure.auth.securityOrNull
+import io.spiralhouse.cycletime.infrastructure.config.RunMode
 import io.ktor.server.application.*
 import io.ktor.server.plugins.di.*
 import io.spiralhouse.cycletime.application.services.IssueApplicationService
@@ -59,6 +71,8 @@ fun Application.configureDependencies(
 ) {
     val logger = LoggerFactory.getLogger("DependencyInjection")
     val configStartTime = System.currentTimeMillis()
+
+    val teamMode = securityOrNull?.mode == RunMode.TEAM
 
     dependencies {
         // Core dependencies
@@ -124,11 +138,38 @@ fun Application.configureDependencies(
             ExposedAgentStateRepository(timeProvider = resolve(), database = resolve())
         }
 
+        // Services use these interfaces, never the Exposed classes: on a team server this is
+        // where every read and write is confined to the caller's teams.
+        provide<ProjectRepository> {
+            val all = resolve<ExposedProjectRepository>()
+            if (teamMode) TenantScopedProjectRepository(all, teamTenancy(resolve(), resolve())) else all
+        }
+        provide<IssueRepository> {
+            val all = resolve<ExposedIssueRepository>()
+            if (teamMode) TenantScopedIssueRepository(all, teamTenancy(resolve(), resolve())) else all
+        }
+        provide<SessionRepository> {
+            val all = resolve<ExposedSessionRepository>()
+            if (teamMode) TenantScopedSessionRepository(all, teamTenancy(resolve(), resolve())) else all
+        }
+        provide<AgentStateRepository> {
+            val all = resolve<ExposedAgentStateRepository>()
+            if (teamMode) TenantScopedAgentStateRepository(all, teamTenancy(resolve(), resolve())) else all
+        }
+        provide<AuditLogRepository> {
+            val all = resolve<io.spiralhouse.cycletime.infrastructure.persistence.ExposedAuditLogRepository>()
+            if (teamMode) TenantScopedAuditLogRepository(all, teamTenancy(resolve(), resolve())) else all
+        }
+        provide<WorkflowRepository> {
+            val all = resolve<ExposedWorkflowRepository>()
+            if (teamMode) TenantScopedWorkflowRepository() else all
+        }
+
         // Application Services
         provide<WorkspaceService> {
             WorkspaceService(
-                projectRepository = resolve<ExposedProjectRepository>(),
-                agentState = resolve<ExposedAgentStateRepository>(),
+                projectRepository = resolve<ProjectRepository>(),
+                agentState = resolve<AgentStateRepository>(),
                 unitOfWork = resolve<ExposedUnitOfWork>(),
                 timeProvider = resolve()
             )
@@ -136,8 +177,8 @@ fun Application.configureDependencies(
 
         provide<NextTaskService> {
             NextTaskService(
-                issueRepository = resolve<ExposedIssueRepository>(),
-                agentState = resolve<ExposedAgentStateRepository>(),
+                issueRepository = resolve<IssueRepository>(),
+                agentState = resolve<AgentStateRepository>(),
                 unitOfWork = resolve<ExposedUnitOfWork>(),
                 timeProvider = resolve()
             )
@@ -150,8 +191,8 @@ fun Application.configureDependencies(
         provide<ProjectApplicationService> {
             safeCreate("ProjectApplicationService") {
                 ProjectApplicationService(
-                    projectRepository = resolve<ExposedProjectRepository>(),
-                    issueRepository = resolve<ExposedIssueRepository>(),
+                    projectRepository = resolve<ProjectRepository>(),
+                    issueRepository = resolve<IssueRepository>(),
                     unitOfWork = resolve<ExposedUnitOfWork>(),
                     timeProvider = resolve()
                 )
@@ -161,11 +202,11 @@ fun Application.configureDependencies(
         provide<IssueApplicationService> {
             safeCreate("IssueApplicationService") {
                 IssueApplicationService(
-                    issueRepository = resolve<ExposedIssueRepository>(),
-                    projectRepository = resolve<ExposedProjectRepository>(),
+                    issueRepository = resolve<IssueRepository>(),
+                    projectRepository = resolve<ProjectRepository>(),
                     unitOfWork = resolve<ExposedUnitOfWork>(),
                     timeProvider = resolve(),
-                    agentState = resolve<ExposedAgentStateRepository>()
+                    agentState = resolve<AgentStateRepository>()
                 )
             }
         }
@@ -173,8 +214,8 @@ fun Application.configureDependencies(
         provide<SessionApplicationService> {
             safeCreate("SessionApplicationService") {
                 SessionApplicationService(
-                    sessionRepository = resolve<ExposedSessionRepository>(),
-                    projectRepository = resolve<ExposedProjectRepository>(),
+                    sessionRepository = resolve<SessionRepository>(),
+                    projectRepository = resolve<ProjectRepository>(),
                     unitOfWork = resolve<ExposedUnitOfWork>(),
                     timeProvider = resolve()
                 )
@@ -184,7 +225,7 @@ fun Application.configureDependencies(
         provide<WorkflowApplicationService> {
             safeCreate("WorkflowApplicationService") {
                 WorkflowApplicationService(
-                    workflowRepository = resolve<ExposedWorkflowRepository>(),
+                    workflowRepository = resolve<WorkflowRepository>(),
                     unitOfWork = resolve<ExposedUnitOfWork>(),
                     timeProvider = resolve()
                 )
@@ -201,10 +242,10 @@ fun Application.configureDependencies(
         provide<io.spiralhouse.cycletime.application.services.DataRetentionService> {
             safeCreate("DataRetentionService") {
                 io.spiralhouse.cycletime.application.services.DataRetentionService(
-                    projectRepository = resolve<ExposedProjectRepository>(),
-                    issueRepository = resolve<ExposedIssueRepository>(),
-                    workflowRepository = resolve<ExposedWorkflowRepository>(),
-                    auditLogRepository = resolve<io.spiralhouse.cycletime.infrastructure.persistence.ExposedAuditLogRepository>(),
+                    projectRepository = resolve<ProjectRepository>(),
+                    issueRepository = resolve<IssueRepository>(),
+                    workflowRepository = resolve<WorkflowRepository>(),
+                    auditLogRepository = resolve<AuditLogRepository>(),
                     timeProvider = resolve(),
                     unitOfWork = resolve<ExposedUnitOfWork>(),
                     config = resolve()
@@ -216,12 +257,12 @@ fun Application.configureDependencies(
         provide<DashboardApplicationService> {
             safeCreate("DashboardApplicationService") {
                 DashboardApplicationService(
-                    projectRepository = resolve<ExposedProjectRepository>(),
-                    issueRepository = resolve<ExposedIssueRepository>(),
+                    projectRepository = resolve<ProjectRepository>(),
+                    issueRepository = resolve<IssueRepository>(),
                     unitOfWork = resolve<ExposedUnitOfWork>(),
                     issues = resolve(),
                     nextTasks = resolve(),
-                    agentState = resolve<ExposedAgentStateRepository>(),
+                    agentState = resolve<AgentStateRepository>(),
                     timeProvider = resolve()
                 )
             }
