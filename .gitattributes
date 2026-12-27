@@ -97,3 +97,5 @@ pnpm-lock.yaml text
 LICENSE text
 CHANGELOG* text
 README* text
+# Runs on Macs and Linux machines straight from the checkout
+plugin/bin/cycletime text eol=lf
