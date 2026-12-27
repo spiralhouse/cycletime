@@ -159,10 +159,10 @@ class PerformanceBaselineTest : StringSpec({
                     val fromIssue = subtasks[i * 6] // Every 6th subtask
                     val toIssue = subtasks[i * 6 + 1] // Next subtask
 
-                    issueService.addDependency(
-                        AddDependencyCommand(
+                    issueService.addBlocker(
+                        AddBlockerCommand(
                             issueId = fromIssue.id,
-                            dependencyId = toIssue.id
+                            blockerId = toIssue.id
                         )
                     )
                 }
