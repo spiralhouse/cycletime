@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/cycletime",
+            "args": ["context"],
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

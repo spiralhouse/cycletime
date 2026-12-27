@@ -76,6 +76,8 @@ check "second run is silent and does not fetch" "$out$(wc -l <"$work/calls" | tr
 mode=$(ls -ld "$CYCLETIME_HOME" | cut -c1-10)
 check "the data folder is private" "$mode" "drwx------"
 
+contains "the program also has a fixed path for the terminal" "$("$CYCLETIME_HOME/bin/cycletime" x)" "program x"
+
 fresh linked
 ln -s "$plugin/bin/cycletime" "$work/bin/ct-link"
 contains "works through a symlink" "$(ct-link x 2>/dev/null)" "program x"
