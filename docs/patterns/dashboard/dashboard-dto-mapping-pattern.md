@@ -4,7 +4,7 @@ type: pattern
 domain: [ui, architecture, data-mapping]
 description: "Pattern for mapping domain entities to view-optimized DTOs in the CycleTime Dashboard"
 dependencies: [../../concepts/architecture/domain-driven-design.md, ../../concepts/dashboard/dashboard-architecture-concept.md]
-related: [../../reference/dashboard/dashboard-api-reference.md, ../../examples/dashboard/dashboard-dto-examples.md]
+related: [../../reference/dashboard/dashboard-api-reference.md]
 keywords: [dto, data-transfer-object, mapping, view-model, serialization]
 audience: [developers]
 last_updated: 2025-10-28
@@ -464,12 +464,6 @@ val dto = ProjectViewDTOBuilder()
 ```
 
 **Trade-off**: More verbose, useful for complex optional field combinations.
-
-## Related Patterns
-
-- [Repository Pattern](../../patterns/architecture/repository-pattern.md) - Data access abstraction
-- [Service Layer Pattern](../../patterns/architecture/service-layer-pattern.md) - Business logic orchestration
-- [View Model Pattern](../../patterns/ui/view-model-pattern.md) - UI state management
 
 ## Related Documentation
 

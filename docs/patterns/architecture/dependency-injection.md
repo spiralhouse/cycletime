@@ -1,35 +1,87 @@
 ---
-title: "Dependency Injection Pattern"
+title: "Dependency injection"
 type: pattern
-domain: [architecture, dependency-injection, design]
-description: "Pattern for dependency injection using Ktor native DI with constructor injection and interface-based design"
+domain: [architecture, dependency-injection]
+description: "How services are wired with Ktor's own dependency injection: constructor parameters, one place for registration, replacements in tests"
 dependencies: [../../concepts/architecture/domain-driven-design.md]
-related: [../../reference/technical-design/dependency-injection-patterns.md]
-keywords: [dependency-injection, ktor, di, constructor-injection, interfaces, testability]
-status: draft
-last_updated: 2025-10-20
+related: [../testing/unit-test-pattern.md, ../testing/integration-test-pattern.md]
+keywords: [dependency-injection, ktor, constructor-injection, testability]
+last_updated: 2026-12-27
 ---
 
-# Dependency Injection Pattern
+# Dependency injection
 
-**Status**: 🚧 This document is currently being written as part of the SPI-722 documentation restructuring.
+A class says in its constructor what it needs. It does not create it and does not look it up. All wiring is in one file, `infrastructure/di/Dependencies.kt`, with the dependency injection that is part of Ktor.
 
-## Placeholder Content
+## The class
 
-This pattern will cover:
-- Ktor native DI setup and configuration
-- Constructor injection patterns
-- Interface-based design for testability
-- Service registration and lifecycle
-- Mock injection for testing
+It asks for interfaces, so that a test can pass something else:
 
-## Temporary References
+```kotlin
+class WorkspaceService(
+    private val projectRepository: ProjectRepository,
+    private val agentState: AgentStateRepository,
+    private val unitOfWork: UnitOfWork,
+    private val timeProvider: TimeProvider
+)
+```
 
-For now, please refer to:
-- [Dependency Injection Patterns](../../reference/technical-design/dependency-injection-patterns.md) - Technical reference
-- [Domain-Driven Design](../../concepts/architecture/domain-driven-design.md) - DDD principles
-- Testing standards in `.claude/shared/testing-standards.md`
+Services and domain classes know nothing about Ktor.
 
-## Coming Soon
+## Registration
 
-Full content will be added in follow-up issue tracking deferred documentation work.
+```kotlin
+fun Application.configureDependencies(database: Database, timeProvider: TimeProvider? = null) {
+    dependencies {
+        provide<TimeProvider> { timeProvider ?: SystemTimeProvider() }
+        provide<Database> { database }
+
+        provide<ExposedProjectRepository> {
+            ExposedProjectRepository(timeProvider = resolve(), database = resolve())
+        }
+
+        provide<WorkspaceService> {
+            WorkspaceService(
+                projectRepository = resolve<ExposedProjectRepository>(),
+                agentState = resolve<ExposedAgentStateRepository>(),
+                unitOfWork = resolve<ExposedUnitOfWork>(),
+                timeProvider = resolve()
+            )
+        }
+    }
+}
+```
+
+This is shortened; the real file has more services. There is one instance of each for the life of the server. Repositories are registered under their concrete class, so name that class in `resolve`.
+
+## Use
+
+In an `Application` extension, ask for the type:
+
+```kotlin
+val nextTasks: NextTaskService by dependencies
+```
+
+Do this at the edge: in routes and start-up code. Not in services.
+
+## Add a service
+
+1. Write the class with its needs as constructor parameters.
+2. Add a `provide` block after the things it needs.
+3. Use it in a route, or start it in `installFeatures()` in `FeatureModules.kt` if it works in the background.
+
+## In tests
+
+A unit test needs no container. Call the constructor:
+
+```kotlin
+val service = WorkspaceService(projects, agentState, unitOfWork, FixedTimeProvider(start))
+```
+
+An integration test starts the services with a database in memory. See the helpers `testSDKApplication` and `DatabaseTestHelper` in `src/test/kotlin/io/spiralhouse/cycletime/test/utils`.
+
+## Avoid
+
+- `Instant.now()` in a service or a rule. Take a `TimeProvider`.
+- A global `object` that holds state. Tests then disturb each other.
+- Passing the container itself into a class. It hides what the class needs.

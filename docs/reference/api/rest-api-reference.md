@@ -4,7 +4,7 @@ type: reference
 domain: [api, rest]
 description: "Complete REST API specification for CycleTime with endpoints, methods, and examples"
 dependencies: []
-related: [api-quick-start.md, api-best-practices.md]
+related: [../../guides/getting-started/api-quick-start.md, ../../guides/development/api-best-practices.md]
 keywords: [rest, api, endpoints, http, reference]
 last_updated: 2025-10-19
 ---
@@ -15,7 +15,8 @@ last_updated: 2025-10-19
 
 The CycleTime CE REST API provides programmatic access to project orchestration and issue management capabilities. This API follows REST Level 2 principles with proper resource-based URLs, HTTP verbs, and status codes.
 
-**Base URL**: `http://localhost:8080`
+**Base URL**: `http://127.0.0.1:47821`
+**Authentication**: Every call except `/health` needs the access token: `Authorization: Bearer $TOKEN`. For a local server, set `TOKEN=$(cat ~/.cycletime/token)`. `cycletime status` shows the address if it is not the usual one.
 **API Version**: `v1`
 **Content Type**: `application/json`
 
@@ -692,7 +693,7 @@ The API uses standard HTTP status codes and returns structured error responses:
 
 #### 1. Create Project
 ```bash
-curl -X POST http://localhost:8080/api/v1/projects \
+curl -X POST -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/projects \
   -H "Content-Type: application/json" \
   -d '{
     "name": "Mobile App Development",
@@ -702,7 +703,7 @@ curl -X POST http://localhost:8080/api/v1/projects \
 
 #### 2. Create Epic
 ```bash
-curl -X POST http://localhost:8080/api/v1/projects/{projectId}/issues \
+curl -X POST -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/projects/{projectId}/issues \
   -H "Content-Type: application/json" \
   -d '{
     "title": "User Authentication Module",
@@ -713,7 +714,7 @@ curl -X POST http://localhost:8080/api/v1/projects/{projectId}/issues \
 
 #### 3. Create Story
 ```bash
-curl -X POST http://localhost:8080/api/v1/projects/{projectId}/issues \
+curl -X POST -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/projects/{projectId}/issues \
   -H "Content-Type: application/json" \
   -d '{
     "title": "Implement OAuth2 login",
@@ -726,7 +727,7 @@ curl -X POST http://localhost:8080/api/v1/projects/{projectId}/issues \
 
 #### 4. Create Subtask
 ```bash
-curl -X POST http://localhost:8080/api/v1/projects/{projectId}/issues \
+curl -X POST -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/projects/{projectId}/issues \
   -H "Content-Type: application/json" \
   -d '{
     "title": "Setup OAuth2 providers",
@@ -738,12 +739,14 @@ curl -X POST http://localhost:8080/api/v1/projects/{projectId}/issues \
 
 #### 5. Transition Status
 ```bash
-curl -X POST http://localhost:8080/api/v1/projects/{projectId}/issues/{issueId}/status \
+curl -X POST -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/projects/{projectId}/issues/{issueId}/status \
   -H "Content-Type: application/json" \
   -d '{
-    "status": "IN_PROGRESS"
+    "status": "TODO"
   }'
 ```
+
+The status moves one step at a time: `BACKLOG`, `TODO`, `IN_PROGRESS`.
 
 ## Migration from Legacy API
 
@@ -763,7 +766,6 @@ Legacy endpoints return `404` with migration guidance.
 ### Planned
 
 - **Rate Limiting**: Per-client request throttling
-- **Authentication**: OAuth2 support
 - **Pagination**: List endpoints with page/size parameters
 - **Webhooks**: Event notifications for external integrations
 - **SDK Support**: Official clients for JavaScript, Python, Go, Java/Kotlin
@@ -772,12 +774,11 @@ Legacy endpoints return `404` with migration guidance.
 
 - All endpoints currently return full result sets
 - No caching headers implemented yet
-- Authentication not required in current version
 
 ## See Also
 
 - [API Quick Start Guide](../../guides/getting-started/api-quick-start.md) - Getting started with the API
 - [API Best Practices](../../guides/development/api-best-practices.md) - Design patterns and conventions
 - [API Migration Guide](../../guides/development/api-migration-guide.md) - Migrating from legacy endpoints
-- [MCP Tools Reference](./mcp-tools-reference.md) - MCP tool specifications
+- [MCP Tools Reference](../mcp-tools.md) - MCP tool specifications
 - [MCP Resources Reference](./mcp-resources-reference.md) - MCP resource specifications

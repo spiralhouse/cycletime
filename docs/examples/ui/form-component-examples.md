@@ -234,7 +234,7 @@ fun FlowContent.inputStateExamples() {
 
 ### Live Demo
 
-See this component: [Forms - Text Input](../../../../src/main/resources/static/mockups/design-system.html#forms-inputs)
+See this component: [Forms - Text Input](../../../src/main/resources/static/mockups/design-system.html#forms-inputs)
 
 ## Example 2: Textarea with Character Count
 
@@ -345,7 +345,7 @@ fun FlowContent.textareaExamples() {
 
 ### Live Demo
 
-See this component: [Forms - Textarea](../../../../src/main/resources/static/mockups/design-system.html#forms-textarea)
+See this component: [Forms - Textarea](../../../src/main/resources/static/mockups/design-system.html#forms-textarea)
 
 ## Example 3: Select Dropdown
 
@@ -452,7 +452,7 @@ fun FlowContent.issueStatusSelect(currentStatus: String = "in-progress") {
 
 ### Live Demo
 
-See this component: [Forms - Select Dropdown](../../../../src/main/resources/static/mockups/design-system.html#forms-select)
+See this component: [Forms - Select Dropdown](../../../src/main/resources/static/mockups/design-system.html#forms-select)
 
 ## Example 4: Checkbox
 
@@ -551,7 +551,7 @@ fun FlowContent.checkboxExamples() {
 
 ### Live Demo
 
-See this component: [Forms - Checkbox](../../../../src/main/resources/static/mockups/design-system.html#forms-checkbox)
+See this component: [Forms - Checkbox](../../../src/main/resources/static/mockups/design-system.html#forms-checkbox)
 
 ## Example 5: Radio Buttons
 
@@ -689,7 +689,7 @@ fun FlowContent.visibilityRadioGroup(selected: String = "private") {
 
 ### Live Demo
 
-See this component: [Forms - Radio Buttons](../../../../src/main/resources/static/mockups/design-system.html#forms-radio)
+See this component: [Forms - Radio Buttons](../../../src/main/resources/static/mockups/design-system.html#forms-radio)
 
 ## Example 6: Search Input
 
@@ -795,7 +795,7 @@ fun FlowContent.globalSearch() {
 
 ### Live Demo
 
-See this component: [Forms - Search Input](../../../../src/main/resources/static/mockups/design-system.html#forms-inputs)
+See this component: [Forms - Search Input](../../../src/main/resources/static/mockups/design-system.html#forms-inputs)
 
 ## Example 7: Complete Form with Validation
 
@@ -941,7 +941,7 @@ fun Application.configureProjectForm() {
 
 ### Live Demo
 
-See this component: [Forms - Complete Example](../../../../src/main/resources/static/mockups/design-system.html#forms)
+See this component: [Forms - Complete Example](../../../src/main/resources/static/mockups/design-system.html#forms)
 
 ## Best Practices
 

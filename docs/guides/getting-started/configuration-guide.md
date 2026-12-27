@@ -1,117 +1,60 @@
 ---
-title: "Configuration Guide"
+title: "Settings"
 type: guide
 domain: [getting-started, configuration]
-description: "Configure CycleTime environment variables and settings"
+description: "Environment variables that change where CycleTime keeps its data, how its server runs and what it logs"
 dependencies: [installation-guide.md]
-related: [deployment-guide.md]
-keywords: [configuration, environment, settings, database, docker]
-estimated_time: 10 minutes
+related: [troubleshooting.md, ../../operations/deployment-guide.md, ../team-server.md]
+keywords: [configuration, settings, environment, port, logging, data-home]
+estimated_time: 5 minutes
 difficulty: beginner
-last_updated: 2025-10-19
+last_updated: 2026-12-27
 ---
 
-# Configuration Guide
+# Settings
 
-## Environment Variables
+You do not need any of these for normal use. CycleTime has no settings file; it reads environment variables.
 
-CycleTime uses environment variables for configuration, following the twelve-factor app methodology for deployment flexibility. All settings have sensible defaults optimized for local development, allowing you to run the application immediately without any configuration. Customize these settings only when deploying to different environments or when you need to override defaults for specific use cases.
+To set one for the plugin, put it in `~/.claude/settings.json` and start a new session:
 
-### Core Settings
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `PORT` | `8080` | Server port |
-| `HOST` | `0.0.0.0` | Server host |
-| `DATABASE_URL` | `jdbc:h2:file:./cycletime;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1` | Database connection string |
-| `DATABASE_LOGGING` | `false` | Enable SQL query logging |
-| `LOG_LEVEL` | `INFO` | Logging level (DEBUG, INFO, WARN, ERROR) |
-
-### Example Usage
-
-```bash
-# Custom port and database
-PORT=3000 DATABASE_URL=jdbc:h2:file:./custom;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1 ./gradlew run
-
-# Enable debug logging
-LOG_LEVEL=DEBUG DATABASE_LOGGING=true ./gradlew run
-```
-
-## Configuration Files
-
-### Application Configuration
-Location: `src/main/resources/application.conf`
-
-```hocon
-ktor {
-    deployment {
-        port = 8080
-        port = ${?PORT}
-    }
-    application {
-        modules = [ io.spiralhouse.cycletime.ApplicationKt.module ]
-    }
+```json
+{
+  "env": {
+    "CYCLETIME_IDLE_MINUTES": "240"
+  }
 }
 ```
 
-### Gradle Properties
-Location: `gradle.properties`
+The background server reads its settings when it starts. If it is running, stop it first with `~/.cycletime/bin/cycletime stop`.
 
-```properties
-# JVM settings
-org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m
-org.gradle.configuration-cache=true
-org.gradle.parallel=true
-```
+## Data and server
 
-## Docker Configuration
+| Variable | Default | What it does |
+|---|---|---|
+| `CYCLETIME_HOME` | `~/.cycletime` | Folder for all data. A relative path is taken from your home folder, never from the current one. |
+| `CYCLETIME_PORT` | `47821`, or a free port if that is in use | Port of the server. If you set it, no other port is tried. |
+| `CYCLETIME_IDLE_MINUTES` | `60` for the background server, `0` for `cycletime serve` | The server stops after this many minutes without requests. `0` means never. |
+| `CYCLETIME_NO_BROWSER` | not set | If set, `cycletime dashboard` only prints the link |
+| `CYCLETIME_LOG_LEVEL` | `INFO` | How much goes into the log: `DEBUG`, `INFO`, `WARN` or `ERROR` |
 
-### Environment File
-Create a `.env` file for Docker:
+If you use another `CYCLETIME_HOME`, set it in your terminal as well. Otherwise `cycletime status` and `cycletime backup` look at the default folder.
 
-```env
-PORT=8080
-DATABASE_URL=jdbc:h2:file:/data/cycletime;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
-LOG_LEVEL=INFO
-```
+## Only when you start the server yourself
 
-### Docker Compose
-```yaml
-version: '3.8'
-services:
-  cycletime:
-    image: ghcr.io/spiralhouse/cycletime:latest
-    env_file: .env
-    ports:
-      - "8080:8080"
-    volumes:
-      - ./data:/data
-```
+These apply to `cycletime serve`, for example in a container. The server that Claude Code starts ignores `HOST` and `DATABASE_URL`, because those often belong to the project you are working on.
 
-## Database Configuration
+| Variable | Default | What it does |
+|---|---|---|
+| `CYCLETIME_MODE` | `local` | `local` for one person, `team` for a shared server. See the [team server guide](../team-server.md) for what team mode needs. |
+| `HOST` | `127.0.0.1` in local mode | Address to listen on. Keep it as it is outside a container. |
+| `CYCLETIME_ALLOWED_HOSTS` | only names of the local machine | More host names a request may be addressed to, separated by commas |
+| `DATABASE_URL` | the file in `CYCLETIME_HOME/data` | Another H2 database, as a JDBC address. Without `WRITE_DELAY=0` in the address, a crash can lose the last changes. |
+| `METRICS_ENABLED` | `true` | `false` turns off `/metrics` |
+| `OPENAPI_ENABLED` | `true` | `false` turns off `/swagger` |
 
-### H2 File-based (Default)
-```bash
-DATABASE_URL=jdbc:h2:file:./cycletime;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
-```
+## Plugin launcher, for testing
 
-### H2 (In-Memory)
-```bash
-DATABASE_URL=jdbc:h2:mem:test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
-```
-
-### H2 (Custom File Location)
-```bash
-DATABASE_URL=jdbc:h2:file:/data/cycletime;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
-```
-
-## Production Configuration
-
-For production deployments:
-
-1. Use environment variables, not config files
-2. Enable proper logging
-3. Configure database backups
-4. Set appropriate JVM memory settings
-
-See [Deployment Guide](../../guides/operations/deployment-guide.md) for details.
+| Variable | What it does |
+|---|---|
+| `CYCLETIME_BINARY` | Path of a program to run instead of the released one |
+| `CYCLETIME_DOWNLOAD_BASE` | Where to download from instead of the GitHub release. The checksum still has to match. |

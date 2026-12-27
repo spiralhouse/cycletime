@@ -4,7 +4,7 @@ type: reference
 domain: [product, ux]
 description: "Complete user experience design from installation through daily development workflows, prioritizing developer control, simplicity, and professional project management"
 dependencies: [PRD.md]
-related: [PRD.md, ../architecture/overview.md, ../guides/getting-started/onboarding-guide.md]
+related: [PRD.md, ../architecture/overview.md, ../guides/getting-started/quick-start-guide.md]
 keywords: [user-experience, workflows, setup, onboarding, ux-design]
 version: 1.0
 date: 2025-07-30
@@ -12,6 +12,8 @@ last_updated: 2025-10-21
 ---
 
 # CycleTime User Experience Design
+
+> **A design from 2025, not a manual.** For how CycleTime works now, see [Your first project](../guides/getting-started/quick-start-guide.md).
 
 ## Overview
 

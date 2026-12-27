@@ -4,7 +4,7 @@ type: guide
 domain: [api, development]
 description: "API design patterns, error handling conventions, and development best practices"
 dependencies: []
-related: [../../reference/api/rest-api-reference.md, api-quick-start.md, api-migration-guide.md]
+related: [../../reference/api/rest-api-reference.md, ../getting-started/api-quick-start.md, api-migration-guide.md]
 keywords: [api, best-practices, patterns, conventions]
 last_updated: 2025-10-19
 ---
@@ -460,24 +460,26 @@ Link: </api/v2/new-endpoint>; rel="successor-version"
 ### Integration Test Pattern
 
 ```bash
+TOKEN=$(cat ~/.cycletime/token)
+
 # 1. Create test project
-PROJECT_ID=$(curl -X POST http://localhost:8080/api/v1/projects \
+PROJECT_ID=$(curl -X POST -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/projects \
   -H "Content-Type: application/json" \
   -d '{"name": "Test Project"}' \
   | jq -r '.id')
 
 # 2. Create test issue
-ISSUE_ID=$(curl -X POST http://localhost:8080/api/v1/projects/$PROJECT_ID/issues \
+ISSUE_ID=$(curl -X POST -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/projects/$PROJECT_ID/issues \
   -H "Content-Type: application/json" \
   -d '{"title": "Test Issue", "type": "STORY"}' \
   | jq -r '.id')
 
 # 3. Verify creation
-curl http://localhost:8080/api/v1/projects/$PROJECT_ID/issues/$ISSUE_ID
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/projects/$PROJECT_ID/issues/$ISSUE_ID
 
 # 4. Cleanup
-curl -X DELETE http://localhost:8080/api/v1/projects/$PROJECT_ID/issues/$ISSUE_ID
-curl -X DELETE http://localhost:8080/api/v1/projects/$PROJECT_ID
+curl -X DELETE -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/projects/$PROJECT_ID/issues/$ISSUE_ID
+curl -X DELETE -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/projects/$PROJECT_ID
 ```
 
 ### Error Handling Tests

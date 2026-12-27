@@ -4,7 +4,7 @@ type: guide
 domain: [development, linear, workflow]
 description: "Complete guide to Linear issue tracking integration with git workflows and branch management"
 dependencies: [branching-strategy.md]
-related: [feature-workflow.md, ../../reference/decision-guide.md, ../../reference/api/mcp-tools-reference.md]
+related: [feature-workflow.md, ../../reference/decision-guide.md, ../../reference/mcp-tools.md]
 keywords: [linear, integration, issue-tracking, workflow, git, branches, hierarchy]
 estimated_time: 15 minutes
 difficulty: intermediate
@@ -86,7 +86,7 @@ val subtaskResponse = createIssue(
 - STORY: Can have Epic parent or no parent
 - SUBTASK: Must have Story parent
 
-**See Also:** [MCP Tools Reference](../../reference/api/mcp-tools-reference.md#create_issue) for complete `parentId` parameter documentation and error scenarios.
+**See Also:** [MCP Tools Reference](../../reference/mcp-tools.md) for complete `parentId` parameter documentation and error scenarios.
 
 ### Prerequisites
 

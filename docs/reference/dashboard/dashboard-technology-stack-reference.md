@@ -126,7 +126,7 @@ last_updated: 2025-10-28
 
 **Configuration**:
 ```kotlin
-embeddedServer(CIO, port = 8080, host = "127.0.0.1") {
+embeddedServer(CIO, port = 47821, host = "127.0.0.1") {
     routing {
         route("/dashboard") {
             // Dashboard routes
@@ -385,7 +385,7 @@ dependencies {
 ```bash
 # Server Configuration
 HOST=127.0.0.1              # Localhost only
-PORT=8080                   # HTTP port
+CYCLETIME_PORT=47821                   # HTTP port
 
 # Dashboard Configuration
 DASHBOARD_ENABLED=true      # Enable dashboard routes
@@ -401,7 +401,7 @@ DATABASE_URL=jdbc:h2:file:./cycletime;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE
 ```hocon
 ktor {
     deployment {
-        port = 8080
+        port = 47821
         port = ${?PORT}
         host = "127.0.0.1"
         host = ${?HOST}
