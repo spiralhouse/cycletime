@@ -347,9 +347,8 @@ class StreamableHttpHandler(
                 is ToolHandler.Sync -> handler.handler(arguments)
                 is ToolHandler.Async -> handler.handler(arguments)
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Result.failure(e)
         }
         MCPMetrics.recordToolDuration(toolName, System.currentTimeMillis() - started)
