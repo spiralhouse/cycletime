@@ -2,13 +2,15 @@ package io.spiralhouse.cycletime.application.commands
 
 import io.spiralhouse.cycletime.domain.valueobjects.IssueId
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
+import io.spiralhouse.cycletime.domain.valueobjects.ProjectStatus
 
 /**
  * Command to create a new project.
  */
 data class CreateProjectCommand(
     val name: String,
-    val description: String?
+    val description: String?,
+    val key: String? = null
 )
 
 /**
@@ -17,7 +19,8 @@ data class CreateProjectCommand(
 data class UpdateProjectCommand(
     val id: ProjectId,
     val name: String? = null,
-    val description: String? = null
+    val description: String? = null,
+    val status: ProjectStatus? = null
 )
 
 /**

@@ -7,9 +7,18 @@ import io.ktor.server.response.*
 import io.ktor.server.sse.*
 import io.ktor.sse.*
 import io.modelcontextprotocol.kotlin.sdk.server.Server
+import io.spiralhouse.cycletime.application.context.McpSession
+import io.spiralhouse.cycletime.application.context.currentRequestContext
+import io.spiralhouse.cycletime.application.exceptions.ApplicationException
+import io.spiralhouse.cycletime.domain.exceptions.DomainException
+import io.spiralhouse.cycletime.domain.services.BuildInfo
+import io.spiralhouse.cycletime.infrastructure.metrics.MCPMetrics
 import io.spiralhouse.cycletime.mcp.resources.exceptions.ResourceNotFoundException
+import io.spiralhouse.cycletime.mcp.tools.ToolHandler
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import org.slf4j.LoggerFactory
 import java.util.UUID
@@ -42,7 +51,8 @@ class StreamableHttpHandler(
     private val sessionManager: SDKSessionManager,
     private val toolProviders: List<io.spiralhouse.cycletime.mcp.tools.ToolProvider> = emptyList(),
     private val resourceProviders: List<io.spiralhouse.cycletime.mcp.resources.ResourceProvider> = emptyList(),
-    private val config: StreamableHttpConfig = StreamableHttpConfig()
+    private val config: StreamableHttpConfig = StreamableHttpConfig(),
+    private val onSessionEnd: suspend (String) -> Unit = {}
 ) {
     companion object {
         private val logger = LoggerFactory.getLogger(StreamableHttpHandler::class.java)
@@ -58,6 +68,13 @@ class StreamableHttpHandler(
         private const val METHOD_RESOURCES_READ = "resources/read"
         private const val METHOD_INITIALIZE = "initialize"
         private const val METHOD_TOOLS_CALL = "tools/call"
+        private const val METHOD_SESSION_END = "notifications/cycletime/session_end"
+        private const val SERVER_NAME = "cycletime-ce"
+        private const val INSTRUCTIONS =
+            "CycleTime keeps this project's tasks, their order and dependencies between sessions. " +
+                "For what to work on, call session_get_next_task before starting; never guess the order. " +
+                "Mark a task done with issue_complete_issue, or blocked with a reason when stuck. " +
+                "Keep plans of more than a few steps here as linked tasks, not in a to-do file."
         private const val PROTOCOL_VERSION_CURRENT = "2025-06-18"
 
         // JSON-RPC error codes (RFC 4627 standard + server-specific)
@@ -109,11 +126,7 @@ class StreamableHttpHandler(
             try {
                 logger.debug("Collecting tools from provider: ${provider.namespace}")
                 val tools = (provider.getTools() + provider.getAsyncTools()).map { tool ->
-                    buildJsonObject {
-                        put("name", "${provider.namespace}_${tool.name}")
-                        put("description", tool.description)
-                        put("inputSchema", tool.parametersSchema)
-                    }
+                    describeTool("${provider.namespace}_${tool.name}", tool)
                 }
                 logger.debug("Collected ${tools.size} tools from provider: ${provider.namespace}")
                 tools
@@ -123,6 +136,23 @@ class StreamableHttpHandler(
             }
         }
     }
+
+    /** One entry of tools/list. */
+    private fun describeTool(name: String, tool: io.spiralhouse.cycletime.mcp.tools.Tool): JsonObject =
+        buildJsonObject {
+            put("name", name)
+            put("description", tool.description)
+            put("inputSchema", tool.parametersSchema)
+            val hints = tool.hints
+            putJsonObject("annotations") {
+                tool.title?.let { put("title", it) }
+                if (hints.readOnly) put("readOnlyHint", true)
+                if (hints.idempotent) put("idempotentHint", true)
+                // The protocol's default is "destructive", so say which writes are not.
+                if (!hints.readOnly) put("destructiveHint", hints.destructive)
+            }
+            if (hints.alwaysLoad) putJsonObject("_meta") { put("anthropic/alwaysLoad", true) }
+        }
 
     /**
      * Collect all resources from registered resource providers.
@@ -267,114 +297,77 @@ class StreamableHttpHandler(
         return buildSuccessResponse(id, buildJsonObject {
             put("protocolVersion", PROTOCOL_VERSION_CURRENT)
             put("serverInfo", buildJsonObject {
-                put("name", "cycletime-ce")
-                put("version", "1.0.0")
+                put("name", SERVER_NAME)
+                put("version", BuildInfo.version)
             })
+            // Neither list changes while the server runs, and there are no subscriptions.
             put("capabilities", buildJsonObject {
-                put("tools", buildJsonObject {
-                    put("listChanged", true)
-                })
-                put("resources", buildJsonObject {
-                    put("subscribe", true)
-                    put("listChanged", true)
-                })
+                put("tools", buildJsonObject {})
+                put("resources", buildJsonObject {})
             })
+            put("instructions", INSTRUCTIONS)
         })
     }
 
     /**
-     * Build tools/call response by executing the requested tool.
-     *
-     * This method implements real tool execution following the pattern from SDKToolAdapter:
-     * 1. Extract tool name and arguments from JSON-RPC params
-     * 2. Look up tool in registered providers
-     * 3. Execute tool handler (sync or async)
-     * 4. Convert Result<JsonElement> to JSON-RPC response format
-     * 5. Handle errors with appropriate JSON-RPC error codes
-     *
-     * Error Handling:
-     * - Missing tool name → JSON-RPC error -32602 (Invalid params)
-     * - Tool not found → JSON-RPC error -32601 (Method not found)
-     * - Tool execution failure → isError: true in result (NOT JSON-RPC error)
+     * Runs a tool. An unknown tool or a malformed request is a JSON-RPC error; a tool that
+     * could not do what was asked returns a result with isError and a message to act on.
      */
     private suspend fun buildToolsCallResponse(id: JsonElement?, request: JsonObject): JsonObject {
-        // 1. Extract tool name and arguments from JSON-RPC params
-        val params = request["params"]?.jsonObject
-        val toolName = params?.get("name")?.jsonPrimitive?.content
-
-        if (toolName == null) {
-            logger.warn("tools/call request missing 'name' parameter")
-            return buildErrorResponse(id, ERROR_CODE_INVALID_PARAMS, "Invalid params: name is required")
+        val params = request["params"] as? JsonObject
+        val toolName = (params?.get("name") as? JsonPrimitive)?.contentOrNull
+            ?: return buildErrorResponse(id, ERROR_CODE_INVALID_PARAMS, "Invalid params: name is required")
+        val arguments = when (val value = params["arguments"]) {
+            null, JsonNull -> JsonObject(emptyMap())
+            is JsonObject -> value
+            else -> return buildErrorResponse(id, ERROR_CODE_INVALID_PARAMS, "Invalid params: arguments")
         }
-
-        val arguments = params.get("arguments")?.jsonObject
-
-        // 2. Look up tool in registered providers
         val tool = findTool(toolName)
-        if (tool == null) {
-            logger.warn("Tool not found: $toolName")
-            return buildErrorResponse(id, ERROR_CODE_METHOD_NOT_FOUND, "Method not found: $toolName")
-        }
+            ?: return buildErrorResponse(id, ERROR_CODE_METHOD_NOT_FOUND, "Method not found: $toolName")
 
-        logger.debug("Executing tool: $toolName with arguments: ${arguments?.toString()?.take(100)}")
-
-        // 3. Execute tool handler (sync or async)
+        logger.debug("Executing tool: $toolName")
+        val started = System.currentTimeMillis()
+        MCPMetrics.recordToolInvocation(toolName)
         val result = try {
-            val toolParams = arguments ?: JsonObject(emptyMap())
-            when (tool.handler) {
-                is io.spiralhouse.cycletime.mcp.tools.ToolHandler.Sync -> {
-                    // Execute synchronous handler
-                    tool.handler.handler(toolParams)
-                }
-                is io.spiralhouse.cycletime.mcp.tools.ToolHandler.Async -> {
-                    // Execute asynchronous handler
-                    tool.handler.handler(toolParams)
-                }
+            when (val handler = tool.handler) {
+                is ToolHandler.Sync -> handler.handler(arguments)
+                is ToolHandler.Async -> handler.handler(arguments)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            logger.error("Tool execution threw exception: ${e.message}", e)
             Result.failure(e)
         }
+        MCPMetrics.recordToolDuration(toolName, System.currentTimeMillis() - started)
 
-        // 4. Convert Result<JsonElement> to JSON-RPC response format
         return result.fold(
-            onSuccess = { jsonElement ->
-                buildSuccessResponse(id, buildJsonObject {
-                    put("content", buildJsonArray {
-                        add(buildJsonObject {
-                            put("type", "text")
-                            put("text", jsonElement.toString())
-                        })
-                    })
-                    // isError field removed - its absence indicates success
-                })
-            },
-            onFailure = { throwable ->
-                val errorMessage = throwable.message ?: "Unknown error"
-
-                // Detect parameter validation errors and return JSON-RPC error -32602
-                // This handles cases where required parameters are missing
-                if (errorMessage.contains("is required", ignoreCase = true) ||
-                    errorMessage.contains("required parameter", ignoreCase = true)) {
-                    logger.warn("Parameter validation failed: $errorMessage")
-                    return buildErrorResponse(id, ERROR_CODE_INVALID_PARAMS, "Invalid params: $errorMessage")
-                }
-
-                // Convert UUID validation errors to user-friendly "not found" messages
-                // From UX perspective, users don't care about UUID validation - they just want to know if resource exists
-                val userMessage = if (errorMessage.contains("Invalid UUID format", ignoreCase = true) ||
-                                     errorMessage.contains("invalid uuid", ignoreCase = true)) {
-                    // Extract the resource type from the tool name (e.g., "project" from "project_get_project")
-                    val resourceType = toolName.substringBefore("_")
-                    "Tool handler error: $resourceType not found"
-                } else {
-                    "Tool handler error: $errorMessage"
-                }
-
-                logger.warn("Tool handler returned error: $errorMessage")
-                buildErrorResponse(id, ERROR_CODE_SERVER_ERROR, userMessage)
+            onSuccess = { buildSuccessResponse(id, toolResult(it.toString())) },
+            onFailure = { error ->
+                MCPMetrics.recordToolError(toolName, error::class.simpleName ?: "error")
+                logger.info("Tool $toolName refused: ${error.message}")
+                buildSuccessResponse(id, toolResult(failureMessage(error), isError = true))
             }
         )
+    }
+
+    private fun toolResult(text: String, isError: Boolean = false): JsonObject = buildJsonObject {
+        putJsonArray("content") {
+            addJsonObject {
+                put("type", "text")
+                put("text", text)
+            }
+        }
+        if (isError) put("isError", true)
+    }
+
+    /** Our own refusals say what to do; anything else must not leak internals. */
+    private fun failureMessage(error: Throwable): String = when (error) {
+        is ApplicationException, is DomainException, is IllegalArgumentException, is IllegalStateException ->
+            error.message ?: "The request was refused"
+        else -> {
+            logger.error("Tool failed unexpectedly", error)
+            "CycleTime could not do that because of an internal error; nothing was changed. See the server log"
+        }
     }
 
     /**
@@ -720,7 +713,13 @@ class StreamableHttpHandler(
             METHOD_RESOURCES_LIST -> buildResourcesListResponse(id)
             METHOD_RESOURCES_READ -> buildResourcesReadResponse(id, requestObj)
             METHOD_INITIALIZE -> buildInitializeResponse(id)
-            METHOD_TOOLS_CALL -> buildToolsCallResponse(id, requestObj)
+            METHOD_TOOLS_CALL -> withContext(McpSession(sessionId ?: "anonymous")) {
+                buildToolsCallResponse(id, requestObj)
+            }
+            METHOD_SESSION_END -> {
+                onSessionEnd(currentRequestContext()?.clientSession ?: sessionId ?: "anonymous")
+                buildSuccessResponse(id, buildJsonObject {})
+            }
             else -> buildErrorResponse(id, ERROR_CODE_METHOD_NOT_FOUND, "Method not found: $method")
         }
     }

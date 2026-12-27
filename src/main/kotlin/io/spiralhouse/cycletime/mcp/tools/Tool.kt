@@ -62,7 +62,10 @@ data class Tool(
     val name: String,
     val description: String,
     val parametersSchema: JsonObject,
-    val handler: ToolHandler
+    val handler: ToolHandler,
+    /** Short human name shown in permission prompts. */
+    val title: String? = null,
+    val hints: ToolHints = ToolHints()
 ) {
     init {
         require(name.matches(Regex("^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)*$"))) {
@@ -92,3 +95,13 @@ data class Tool(
     val isAsync: Boolean
         get() = handler is ToolHandler.Async
 }
+/**
+ * What a client may assume about a tool; sent as MCP annotations.
+ * [alwaysLoad] asks Claude Code to load the tool without a search step.
+ */
+data class ToolHints(
+    val readOnly: Boolean = false,
+    val idempotent: Boolean = false,
+    val destructive: Boolean = false,
+    val alwaysLoad: Boolean = false
+)

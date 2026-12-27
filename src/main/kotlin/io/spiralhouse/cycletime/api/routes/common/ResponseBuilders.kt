@@ -40,7 +40,6 @@ object ResponseBuilders {
             parentId = dto.parentId?.value,
             estimate = dto.estimate.value,
             assignee = dto.assigneeId,
-            dependencies = dto.dependencies.map { it.value },
             blockedBy = dto.blockedBy.map { it.value },
             createdAt = dto.createdAt.toString(),
             updatedAt = dto.updatedAt.toString()

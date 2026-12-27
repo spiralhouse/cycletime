@@ -4,6 +4,7 @@ import io.spiralhouse.cycletime.application.commands.*
 import io.spiralhouse.cycletime.application.dto.ProjectDto
 import io.spiralhouse.cycletime.application.dto.ProjectListDto
 import io.spiralhouse.cycletime.application.exceptions.ProjectNotFoundException
+import io.spiralhouse.cycletime.application.exceptions.ValidationException
 import io.spiralhouse.cycletime.domain.entities.Project
 import io.spiralhouse.cycletime.domain.repositories.IssueRepository
 import io.spiralhouse.cycletime.domain.repositories.ProjectRepository
@@ -82,7 +83,8 @@ class ProjectApplicationService(
             val project = Project.create(
                 name = command.name,
                 description = command.description,
-                timeProvider = timeProvider
+                timeProvider = timeProvider,
+                key = chooseKey(command)
             )
 
             projectRepository.save(project)
@@ -575,7 +577,27 @@ class ProjectApplicationService(
             project.updateName(newName)
         }
         command.description?.let { newDescription ->
-            project.updateDescription(newDescription)
+            project.updateDescription(newDescription.ifBlank { null })
         }
+        command.status?.takeIf { it != project.status }?.let { status ->
+            when (status) {
+                ProjectStatus.ACTIVE -> project.reactivate()
+                ProjectStatus.ARCHIVED -> project.archive()
+                ProjectStatus.COMPLETED -> project.complete()
+            }
+        }
+    }
+
+    /** The requested key if it is free, otherwise one derived from the name. */
+    private suspend fun chooseKey(command: CreateProjectCommand): String {
+        val taken = (projectRepository.findAll() + projectRepository.findDeleted())
+            .mapNotNull { it.key }
+            .toSet()
+        val requested = command.key?.trim()?.uppercase() ?: return ProjectKeys.derive(command.name, taken)
+        if (!ProjectKeys.isValid(requested)) {
+            throw ValidationException("Project key must be 2-10 letters or digits and start with a letter")
+        }
+        if (requested in taken) throw ValidationException("Project key $requested is already used")
+        return requested
     }
 }

@@ -171,6 +171,7 @@ class ExposedProjectRepository(
     private fun insertProject(project: Project) {
         ProjectsTable.insert {
             it[id] = EntityID(project.id.value, ProjectsTable)
+            it[key] = project.key
             it[name] = project.name
             it[description] = project.description
             it[status] = project.status.value
@@ -303,6 +304,14 @@ class ExposedProjectRepository(
      * @param id The project ID to find
      * @return The project if found (including deleted), null otherwise
      */
+    override suspend fun findByKey(key: String): Project? = dbQuery {
+        ProjectsTable
+            .selectAll()
+            .where { ProjectsTable.key eq key.uppercase() }
+            .singleOrNull()
+            ?.toProject()
+    }
+
     override suspend fun findIncludingDeleted(id: ProjectId): Project? = dbQuery {
         ProjectsTable
             .selectAll()
@@ -326,7 +335,8 @@ class ExposedProjectRepository(
             issues = loadProjectIssueIds(this[ProjectsTable.id].value),
             createdAt = this[ProjectsTable.createdAt],
             updatedAt = this[ProjectsTable.updatedAt],
-            deletedAt = this[ProjectsTable.deletedAt]
+            deletedAt = this[ProjectsTable.deletedAt],
+            key = this[ProjectsTable.key]
         )
         return Project.fromSnapshot(snapshot, timeProvider)
     }
@@ -347,7 +357,8 @@ class ExposedProjectRepository(
             issues = issues,
             createdAt = this[ProjectsTable.createdAt],
             updatedAt = this[ProjectsTable.updatedAt],
-            deletedAt = this[ProjectsTable.deletedAt]
+            deletedAt = this[ProjectsTable.deletedAt],
+            key = this[ProjectsTable.key]
         )
         return Project.fromSnapshot(snapshot, timeProvider)
     }
@@ -369,7 +380,7 @@ class ExposedProjectRepository(
      */
     private fun loadProjectIssueIds(projectId: String): List<IssueId> {
         return IssuesTable
-            .selectAll()
+            .select(IssuesTable.id)
             .where { IssuesTable.projectId eq projectId }
             .map { row -> IssueId.fromString(row[IssuesTable.id].value) }
     }
@@ -385,7 +396,7 @@ class ExposedProjectRepository(
         if (projectIds.isEmpty()) return emptyMap()
         
         return IssuesTable
-            .selectAll()
+            .select(IssuesTable.id, IssuesTable.projectId)
             .where { IssuesTable.projectId inList projectIds }
             .mapNotNull { row ->
                 // Filter out null project IDs (shouldn't happen with our WHERE clause)
@@ -397,45 +408,40 @@ class ExposedProjectRepository(
     }
 
     /**
-     * Persists the issue associations for a project.
-     * Creates placeholder issue records to maintain referential integrity.
-     *
-     * @param project The project whose issues should be persisted
+     * Makes the issues that point at this project match [Project.issues]. Issue rows are never
+     * deleted here: one dropped from the list is only detached. An id with no row at all gets a
+     * placeholder so the association survives.
      */
     private fun persistProjectIssues(project: Project) {
-        // Delete existing issue associations
-        IssuesTable.deleteWhere { IssuesTable.projectId eq project.id.value }
-        
-        // Insert new issue associations
-        // Note: This creates minimal placeholder records. Full issue details
-        // should be managed by IssueRepository when that's implemented.
-        project.issues.forEach { issueId ->
-            // Check if issue already exists
-            val existingIssue = IssuesTable
-                .selectAll()
-                .where { IssuesTable.id eq issueId.value }
-                .singleOrNull()
-            
-            if (existingIssue == null) {
+        val wanted = project.issues.map { it.value }.toSet()
+        val attached = loadProjectIssueIds(project.id.value).map { it.value }.toSet()
+
+        (attached - wanted).chunked(500).forEach { dropped ->
+            IssuesTable.update({ IssuesTable.id inList dropped }) {
+                it[projectId] = null
+                it[number] = null
+            }
+        }
+
+        (wanted - attached).forEach { issueId ->
+            val updated = IssuesTable.update({ IssuesTable.id eq issueId }) {
+                it[projectId] = project.id.value
+                it[number] = null
+            }
+            if (updated == 0) {
                 IssuesTable.insert {
-                    it[id] = EntityID(issueId.value, IssuesTable)
+                    it[id] = EntityID(issueId, IssuesTable)
                     it[projectId] = project.id.value
-                    it[title] = "Issue ${issueId.value}" // Placeholder title
-                    it[type] = "subtask" // Default type
-                    it[status] = "todo" // Default status
+                    it[title] = "Issue $issueId"
+                    it[type] = "subtask"
+                    it[status] = "todo"
                     it[priority] = 0
                     it[createdAt] = project.createdAt
                     it[updatedAt] = project.updatedAt
                 }
-            } else {
-                // Update the project association if the issue already exists
-                IssuesTable.update({ IssuesTable.id eq issueId.value }) {
-                    it[projectId] = project.id.value
-                }
             }
         }
     }
-
 
     /**
      * Checks if a project exists in the database.
