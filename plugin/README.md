@@ -16,11 +16,11 @@ or in a terminal:
 claude plugin install cycletime --marketplace spiralhouse/cycletime
 ```
 
-Then start a new session. The first one downloads the CycleTime program for your machine (about 40 MB) from the GitHub release and checks it against the checksum in this plugin; you can use Claude meanwhile. You need nothing else: no Java, Node or Docker.
+Then start a new session. The first one downloads the CycleTime program for your machine (about 40 MB) from the GitHub release and checks it against the checksum in this plugin. You can use Claude meanwhile; a CycleTime tool used before the download is done waits for it. You need nothing else: no Java, Node or Docker.
 
 Claude Code older than 2.1.292 does not know the terminal command above. Use `claude plugin marketplace add spiralhouse/cycletime` and then `claude plugin install cycletime@spiralhouse`.
 
-Works on macOS (Apple and Intel) and on Linux with glibc 2.31 or newer (x86_64 and arm64), for example Debian 11 and Ubuntu 20.04. On Alpine and other systems it needs Java 21 or newer.
+Works on macOS (Apple and Intel) and on Linux with glibc (x86_64 and arm64), which is nearly every distribution. On Alpine and other systems it needs Java 21 or newer.
 
 ## Use
 
