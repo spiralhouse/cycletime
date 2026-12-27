@@ -10,6 +10,7 @@ import io.spiralhouse.cycletime.infrastructure.auth.security
 import io.spiralhouse.cycletime.infrastructure.config.RunMode
 import io.spiralhouse.cycletime.sync.port.SecretStore
 import io.spiralhouse.cycletime.teamDirectory
+import io.spiralhouse.cycletime.web.SavedTheme
 import io.spiralhouse.cycletime.web.savedTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -33,7 +34,7 @@ fun Application.installSettings() {
         defaultRetentionDays = Duration.parse(config.retentionPeriod).inWholeDays.toInt()
             .coerceIn(SettingsService.RETENTION_DAYS)
     )
-    savedTheme = { settings.theme(it.userId) }
+    savedTheme = SavedTheme { settings.theme(it.userId) }
 
     val teamMode = security.mode == RunMode.TEAM
     val scope = SettingsScope(settings, teamMode)

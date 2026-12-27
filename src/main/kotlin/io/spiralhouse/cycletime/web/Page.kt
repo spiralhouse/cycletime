@@ -74,10 +74,15 @@ class Page(
 fun page(heading: String, signedInAs: String? = null, content: FlowContent.() -> Unit): Page =
     Page(heading, signedInAs, content = content)
 
-private val SavedThemeKey = AttributeKey<suspend (Principal) -> Theme>("cycletime.saved-theme")
+/** Looks up the theme a signed-in user chose. */
+fun interface SavedTheme {
+    suspend fun of(principal: Principal): Theme
+}
 
-/** How to look up the theme a signed-in user chose. Set by the settings feature. */
-var Application.savedTheme: (suspend (Principal) -> Theme)?
+private val SavedThemeKey = AttributeKey<SavedTheme>("cycletime.saved-theme")
+
+/** Set by the settings feature. */
+var Application.savedTheme: SavedTheme?
     get() = attributes.getOrNull(SavedThemeKey)
     set(value) {
         if (value == null) attributes.remove(SavedThemeKey) else attributes.put(SavedThemeKey, value)
@@ -89,7 +94,7 @@ var Application.savedTheme: (suspend (Principal) -> Theme)?
  */
 private suspend fun ApplicationCall.theme(): Theme {
     val remembered = Theme.parse(request.cookies[THEME_COOKIE])
-    val chosen = signedIn?.let { application.savedTheme?.invoke(it) } ?: return remembered ?: Theme.SYSTEM
+    val chosen = signedIn?.let { application.savedTheme?.of(it) } ?: return remembered ?: Theme.SYSTEM
     if (chosen != (remembered ?: Theme.SYSTEM)) {
         response.cookies.append(
             Cookie(
