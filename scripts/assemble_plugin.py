@@ -15,6 +15,7 @@ REPO = pathlib.Path(__file__).resolve().parent.parent
 
 def record_answers(program, folder):
     """What the launcher replies while the program is still being fetched is what the program itself replies."""
+    program = os.path.abspath(program)
     command = ["java", "-jar", program] if program.endswith(".jar") else [program]
     with tempfile.TemporaryDirectory() as home:
         env = {**os.environ, "CYCLETIME_HOME": home}
