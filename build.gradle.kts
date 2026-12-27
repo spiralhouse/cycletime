@@ -767,6 +767,8 @@ graalvmNative {
             buildArgs.add("--no-fallback")
             buildArgs.add("-march=compatibility")
             buildArgs.add("-H:+ReportExceptionStackTraces")
+            // Shut down in order on SIGTERM and SIGINT, as the JVM does
+            buildArgs.add("--install-exit-handlers")
             if (org.gradle.internal.os.OperatingSystem.current().isLinux) {
                 // Link everything but glibc in, so the binary needs no libz on the user's machine
                 buildArgs.add("-H:+UnlockExperimentalVMOptions")
