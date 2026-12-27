@@ -728,6 +728,7 @@ class StreamableHttpHandler(
 
         // Delegate to appropriate handler based on method
         return when (method) {
+            METHOD_PING -> buildSuccessResponse(id, buildJsonObject {})
             METHOD_TOOLS_LIST -> buildToolsListResponse(id)
             METHOD_RESOURCES_LIST -> buildResourcesListResponse(id)
             METHOD_RESOURCES_READ -> buildResourcesReadResponse(id, requestObj)
