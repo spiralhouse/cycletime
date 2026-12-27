@@ -20,6 +20,7 @@ class Migration(val version: Int, val name: String, val apply: Transaction.() ->
 object Migrations {
     val ALL: List<Migration> = listOf(
         BaselineMigration,
+        Migration(10, "core tasks") { CoreMigrations.run(this) },
         Accounts20,
         Accounts21,
         Billing40

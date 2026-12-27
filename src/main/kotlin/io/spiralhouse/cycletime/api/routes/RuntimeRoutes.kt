@@ -27,7 +27,7 @@ fun Application.configureRuntimeRoutes(backups: DatabaseBackups, dataSource: Dat
             if (summary == null) {
                 call.respond(HttpStatusCode.NoContent)
             } else {
-                call.respondText(summary.lineSequence().first(), ContentType.Text.Plain)
+                call.respondText(summary.lines().take(2).joinToString("\n"), ContentType.Text.Plain)
             }
         }
         post("/api/session/release") {

@@ -56,7 +56,7 @@ private fun run(command: String, args: List<String>): Int {
             home,
             open = "--no-open" !in args && System.getenv("CYCLETIME_NO_BROWSER") == null
         )
-        "context" -> context(home)
+        "context" -> context(home, System.`in`, System.out)
         "backup" -> backup(home, args.firstOrNull())
         "restore" -> restore(home, args)
         else -> extensionCommands[command]?.run(args, home.prepare(), System.`in`, System.out) ?: run {

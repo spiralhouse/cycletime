@@ -37,7 +37,7 @@ class DataHome(val root: Path) {
     companion object {
         fun resolve(
             env: Map<String, String> = System.getenv(),
-            userHome: String = System.getProperty("user.home")
+            userHome: String = (System.getenv("HOME")?.takeIf { it.isNotBlank() } ?: System.getProperty("user.home"))
         ): DataHome {
             val configured = System.getProperty("cycletime.home") ?: env["CYCLETIME_HOME"]
             // A relative value is taken from the user's home, never from the current folder.

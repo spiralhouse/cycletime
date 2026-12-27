@@ -35,8 +35,6 @@ import io.spiralhouse.cycletime.infrastructure.persistence.ExposedSessionReposit
 import io.spiralhouse.cycletime.infrastructure.persistence.ExposedWorkflowRepository
 import io.spiralhouse.cycletime.infrastructure.persistence.ExposedUnitOfWork
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.transactions.transaction
-import io.spiralhouse.cycletime.infrastructure.database.CoreMigrations
 import org.slf4j.LoggerFactory
 import io.spiralhouse.cycletime.infrastructure.database.DatabaseProvider
 import io.spiralhouse.cycletime.mcp.integration.MCPIntegrationService
@@ -74,9 +72,6 @@ fun Application.configureDependencies(
 ) {
     val logger = LoggerFactory.getLogger("DependencyInjection")
     val configStartTime = System.currentTimeMillis()
-
-    // Until the migration runner calls this (migration 10).
-    transaction(database) { CoreMigrations.run(this) }
 
     val teamMode = securityOrNull?.mode == RunMode.TEAM
 

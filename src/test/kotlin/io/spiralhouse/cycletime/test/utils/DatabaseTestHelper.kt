@@ -5,7 +5,7 @@ import io.spiralhouse.cycletime.infrastructure.database.TestDatabaseProvider
 import io.spiralhouse.cycletime.infrastructure.database.TestDatabaseNamingStrategy
 import io.spiralhouse.cycletime.infrastructure.di.configureDependencies
 import io.spiralhouse.cycletime.infrastructure.auth.UserSession
-import io.spiralhouse.cycletime.module
+import io.spiralhouse.cycletime.test.utils.testModule
 import io.ktor.server.application.*
 import io.ktor.server.auth.*
 import io.ktor.server.sessions.*
@@ -88,7 +88,7 @@ object DatabaseTestHelper {
             }
 
             // Now configure the rest of the application
-            // Note: We're not calling module() to avoid duplicate DI configuration
+            // Note: We're not calling testModule() to avoid duplicate DI configuration
             // Tests should configure routes and features as needed
         }
     }
@@ -122,7 +122,7 @@ object DatabaseTestHelper {
 
         application {
             // Call the standard module which will use our test database URL
-            module()
+            testModule()
         }
     }
 
@@ -150,7 +150,7 @@ object DatabaseTestHelper {
 
         application {
             // Call the standard module which will use our test database URL
-            module()
+            testModule()
         }
     }
 

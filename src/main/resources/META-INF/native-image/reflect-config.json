@@ -1,4 +1,6 @@
 [
+  { "name": "ch.qos.logback.classic.filter.ThresholdFilter", "allPublicConstructors": true, "allPublicMethods": true },
+  { "name": "ch.qos.logback.core.util.FileSize", "allPublicMethods": true },
   {"name": "[B"},
   {"name": "[Lcom.zaxxer.hikari.util.ConcurrentBag$IConcurrentBagEntry;"},
   {"name": "[Lio.ktor.network.selector.SelectInterest;"},

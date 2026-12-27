@@ -11,10 +11,20 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.IOException
+import java.io.InputStream
+import java.io.PrintStream
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
+import kotlin.concurrent.thread
 import java.util.concurrent.TimeUnit
 
 private const val COMMAND_TIMEOUT_MILLIS = 60_000
-private const val CONTEXT_TIMEOUT_MILLIS = 1_500
+private const val CONTEXT_TIMEOUT_MILLIS = 600
+private const val CONTEXT_DEADLINE_MILLIS = 800L
+private const val STDIN_WAIT_MILLIS = 150L
+private const val MAX_HOOK_BYTES = 64 * 1024
+private const val CONTEXT_LINE_LIMIT = 400
 
 private fun bearer(home: DataHome): Map<String, String> {
     val token = LocalSecrets.read(home.tokenFile) ?: throw IOException("No access token at ${home.tokenFile}")
@@ -76,17 +86,43 @@ private fun openBrowser(link: String) {
 }
 
 /**
- * One line about this folder's project, for a session-start hook. It never fails, never writes
- * to stderr, never starts a server and never claims a task.
+ * What the session-start hook prints: at most two short lines about this folder's project.
+ *
+ * Silence is the answer to every problem. It never writes to stderr, never starts a server,
+ * never claims a task, and gives up well inside a second.
  */
-fun context(home: DataHome): Int {
-    runCatching {
-        val server = ServerFiles(home).running() ?: return 0
-        val headers = bearer(home) + ("X-CycleTime-Workspace" to encodeHeader(findWorkspace()))
-        val reply = LoopbackHttp.request(
-            "GET", server.port, "/api/context", headers, ByteArray(0), CONTEXT_TIMEOUT_MILLIS
-        )
-        if (reply.status == 200) println(reply.body.lineSequence().first())
+fun context(home: DataHome, input: InputStream, out: PrintStream): Int {
+    var answer: String? = null
+    val work = thread(isDaemon = true) {
+        answer = runCatching { projectLines(home, hookDirectory(input)) }.getOrNull()
     }
+    work.join(CONTEXT_DEADLINE_MILLIS)
+    answer?.let(out::println)
     return 0
+}
+
+private fun projectLines(home: DataHome, directory: Path?): String? {
+    val server = ServerFiles(home).running() ?: return null
+    val workspace = findWorkspace(workingDirectory = directory ?: Paths.get(""))
+    val headers = bearer(home) + ("X-CycleTime-Workspace" to encodeHeader(workspace))
+    val reply = LoopbackHttp.request(
+        "GET", server.port, "/api/context", headers, ByteArray(0), CONTEXT_TIMEOUT_MILLIS
+    )
+    if (reply.status != 200) return null
+    return reply.body.lines().filter { it.isNotBlank() }.take(2)
+        .joinToString("\n") { it.take(CONTEXT_LINE_LIMIT) }
+        .takeIf { it.isNotEmpty() }
+}
+
+/** The `cwd` in the JSON a hook is given on stdin. Run by hand, there is none. */
+private fun hookDirectory(input: InputStream): Path? {
+    var cwd: String? = null
+    val reader = thread(isDaemon = true) {
+        cwd = runCatching {
+            val text = input.readNBytes(MAX_HOOK_BYTES).toString(Charsets.UTF_8)
+            Json.parseToJsonElement(text).jsonObject.getValue("cwd").jsonPrimitive.content
+        }.getOrNull()
+    }
+    reader.join(STDIN_WAIT_MILLIS)
+    return cwd?.let(Paths::get)?.takeIf(Files::isDirectory)
 }
