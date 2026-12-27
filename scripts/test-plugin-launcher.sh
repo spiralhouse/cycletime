@@ -103,6 +103,8 @@ contains "and says so" "$out" "does not match its checksum"
 check "and nothing is kept" "$(find "$CYCLETIME_HOME" -type f)" ""
 : >"$plugin/release/checksums.txt"
 contains "no release for this machine is explained" "$(launch x 2>&1)" "has been released for"
+contains "also to the person, when a session starts" "$(launch context 2>&1)" \
+    '{"systemMessage":"CycleTime cannot start: no CycleTime 9.9.9 program has been released for '
 cp "$work/good" "$plugin/release/checksums.txt"
 
 fresh offline

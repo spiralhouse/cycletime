@@ -31,6 +31,8 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 checksum_for() { awk -v f="$1" '$2 == f { print $1 }' "$root/release/checksums.txt" 2>/dev/null; }
 
+json_text() { printf '%s' "$1" | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+
 sha256_of() {
     if have sha256sum; then sha256sum <"$1"; else shasum -a 256 <"$1"; fi | awk '{ print $1 }'
 }
@@ -60,8 +62,12 @@ platform() {
 }
 
 find_java() {
-    for j in "${JAVA_HOME:+$JAVA_HOME/bin/java}" "$(command -v java 2>/dev/null)"; do
-        [ -n "$j" ] && [ -x "$j" ] || continue
+    # Homebrew does not put its Java on the PATH, and neither PATH nor JAVA_HOME need reach a desktop app
+    for j in "${JAVA_HOME:-/none}/bin/java" "$(command -v java 2>/dev/null)" \
+        "$(/usr/libexec/java_home -v 21+ 2>/dev/null)/bin/java" \
+        /opt/homebrew/opt/openjdk*/bin/java /usr/local/opt/openjdk*/bin/java \
+        "${HOME:-/none}/.sdkman/candidates/java/current/bin/java"; do
+        [ -x "$j" ] || continue
         # Without Java installed, /usr/bin/java on a Mac is a stub that opens a dialog
         [ "$j" = /usr/bin/java ] && [ "$(uname -s)" = Darwin ] && ! /usr/libexec/java_home >/dev/null 2>&1 && continue
         major=$("$j" -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -n 1)
@@ -72,7 +78,7 @@ find_java() {
 
 # Sets prog (and jar, when there is no native program for this machine) if it is ready to run.
 ready() {
-    prog= jar=
+    prog='' jar=''
     if [ -n "${CYCLETIME_BINARY:-}" ]; then
         prog=$CYCLETIME_BINARY
         [ -x "$prog" ] || { fail "CYCLETIME_BINARY is set to $prog, which is not a program"; return 1; }
@@ -93,28 +99,30 @@ fetch() { # url file
     fi
 }
 
-# Fetches, checks and puts in place one file. Every step up to the last rename uses a name of our own,
-# so a killed download or a second session can never leave a broken program behind.
-install_program() {
+# Sets asset, name and want to the file this machine needs, or explains why there is none.
+choose() {
+    machine="$(uname -s) $(uname -m)"
+    [ "$(uname -s)" = Darwin ] && machine="this Mac ($(uname -m))"
     plat=$(platform) || plat=
     asset=cycletime-$version-$plat.gz
     name=cycletime
     want=
     [ -n "$plat" ] && want=$(checksum_for "$asset")
-    if [ -z "$want" ]; then
-        asset=cycletime-$version.jar
-        name=cycletime.jar
-        want=$(checksum_for "$asset")
-        if [ -z "$want" ]; then
-            fail "no CycleTime $version program has been released for $(uname -s) $(uname -m) yet"
-            return 1
-        fi
-        find_java >/dev/null || {
-            fail "there is no native CycleTime for $(uname -s) $(uname -m); install Java 21 or newer and try again"
-            return 1
-        }
-    fi
+    [ -n "$want" ] && return 0
+    asset=cycletime-$version.jar
+    name=cycletime.jar
+    want=$(checksum_for "$asset")
+    [ -n "$want" ] || { fail "no CycleTime $version program has been released for $machine yet"; return 1; }
+    find_java >/dev/null && return 0
+    get="from https://adoptium.net"
+    [ "$(uname -s)" = Darwin ] && get="$get or with: brew install openjdk@21"
+    fail "this version of CycleTime needs Java 21 or newer on $machine, and none was found. Install Java 21 ($get), then start a new session"
+}
 
+# Fetches, checks and puts in place one file. Every step up to the last rename uses a name of our own,
+# so a killed download or a second session can never leave a broken program behind.
+install_program() {
+    choose || return 1
     if [ $name = cycletime ] && ! have gzip; then fail "gzip is not installed; install it and try again"; return 1; fi
 
     tmp=$dir/.$name.$$
@@ -246,7 +254,7 @@ serve_while_fetching() {
         if [ -f "$recorded" ]; then respond "$msg" "\"result\":$(cat "$recorded")"; continue; fi
         ensure && hand_over "$msg"
         say "$problem"
-        text=$(printf 'CycleTime is not running: %s' "$problem" | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g')
+        text=$(json_text "CycleTime is not running: $problem")
         case $method in
             tools/call) respond "$msg" "\"result\":{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":\"$text\"}]}" ;;
             *) respond "$msg" "\"error\":{\"code\":-32000,\"message\":\"$text\"}" ;;
@@ -259,8 +267,12 @@ case ${1:-} in
         ready && run "$@"
         [ -f "$root/mcp/initialize.json" ] && { serve_while_fetching; exit; } ;;
     context)
-        # Session start hook: never fetch and never complain
-        ready || exit 0
+        # Session start hook: never fetch, and speak up only if CycleTime can never start here
+        if ! ready; then
+            { [ -z "$problem" ] && choose; } ||
+                printf '{"systemMessage":"CycleTime cannot start: %s."}\n' "$(json_text "$problem")"
+            exit 0
+        fi
         # Right after a reboot the MCP connection is starting the server at this same moment
         if [ -d "$home/data" ]; then
             for _ in 1 2 3 4 5 6 7 8; do [ -f "$home/server.json" ] && break; sleep 0.2; done
