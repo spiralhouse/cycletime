@@ -129,7 +129,6 @@ class IssueApplicationServiceUnitTest : StringSpec({
             projectId = projectId,
             estimate = estimate,
             assigneeId = assigneeId,
-            dependencies = emptyList(),
             blockedBy = emptyList(),
             createdAt = mockTimeProvider.now(),
             updatedAt = mockTimeProvider.now()
@@ -785,17 +784,17 @@ class IssueApplicationServiceUnitTest : StringSpec({
         mockIssueRepository.addTestIssues(issueA, issueB)
 
         // When
-        val result = issueService.addDependency(
-            AddDependencyCommand(
+        val result = issueService.addBlocker(
+            AddBlockerCommand(
                 issueId = testIssueId,
-                dependencyId = issueBId
+                blockerId = issueBId
             )
         )
 
         // Then
         result.shouldNotBeNull()
         result.id shouldBe testIssueId
-        result.dependencies shouldContain issueBId
+        result.blockedBy shouldContain issueBId
         mockIssueRepository.saveCallCount shouldBe 1
         mockUnitOfWork.executeCallCount shouldBe 1
     }
@@ -807,10 +806,10 @@ class IssueApplicationServiceUnitTest : StringSpec({
 
         // When & Then - Self-dependency is a domain rule violation
         shouldThrow<DomainException> {
-            issueService.addDependency(
-                AddDependencyCommand(
+            issueService.addBlocker(
+                AddBlockerCommand(
                     issueId = testIssueId,
-                    dependencyId = testIssueId
+                    blockerId = testIssueId
                 )
             )
         }
@@ -820,17 +819,17 @@ class IssueApplicationServiceUnitTest : StringSpec({
     "should throw CircularDependencyException when adding creates cycle" {
         // Given - A depends on B, trying to make B depend on A
         val issueA = createTestIssue(id = testIssueId)
-        issueA.addDependency(testParentId) // A depends on B
+        issueA.addBlockedBy(testParentId) // A depends on B
         val issueB = createTestIssue(id = testParentId)
         
         mockIssueRepository.addTestIssues(issueA, issueB)
 
         // When & Then - trying to make B depend on A would create cycle
         shouldThrow<CircularDependencyException> {
-            issueService.addDependency(
-                AddDependencyCommand(
+            issueService.addBlocker(
+                AddBlockerCommand(
                     issueId = testParentId,    // B
-                    dependencyId = testIssueId  // A
+                    blockerId = testIssueId  // A
                 )
             )
         }
@@ -845,10 +844,10 @@ class IssueApplicationServiceUnitTest : StringSpec({
 
         // When & Then
         shouldThrow<IssueNotFoundException> {
-            issueService.addDependency(
-                AddDependencyCommand(
+            issueService.addBlocker(
+                AddBlockerCommand(
                     issueId = nonExistentId,
-                    dependencyId = testIssueId
+                    blockerId = testIssueId
                 )
             )
         }
@@ -862,10 +861,10 @@ class IssueApplicationServiceUnitTest : StringSpec({
 
         // When & Then
         shouldThrow<IssueNotFoundException> {
-            issueService.addDependency(
-                AddDependencyCommand(
+            issueService.addBlocker(
+                AddBlockerCommand(
                     issueId = testIssueId,
-                    dependencyId = nonExistentDependency
+                    blockerId = nonExistentDependency
                 )
             )
         }
@@ -874,20 +873,20 @@ class IssueApplicationServiceUnitTest : StringSpec({
     "should remove dependency when dependency exists" {
         // Given
         val testIssue = createTestIssue(id = testIssueId)
-        testIssue.addDependency(testParentId) // Add dependency first
+        testIssue.addBlockedBy(testParentId) // Add dependency first
         mockIssueRepository.addTestIssues(testIssue)
 
         // When
-        val result = issueService.removeDependency(
-            RemoveDependencyCommand(
+        val result = issueService.removeBlocker(
+            RemoveBlockerCommand(
                 issueId = testIssueId,
-                dependencyId = testParentId
+                blockerId = testParentId
             )
         )
 
         // Then
         result.shouldNotBeNull()
-        result.dependencies shouldNotContain testParentId
+        result.blockedBy shouldNotContain testParentId
         mockIssueRepository.saveCallCount shouldBe 1
         mockUnitOfWork.executeCallCount shouldBe 1
     }
@@ -899,16 +898,16 @@ class IssueApplicationServiceUnitTest : StringSpec({
         val nonExistentDependency = IssueId.generate()
 
         // When
-        val result = issueService.removeDependency(
-            RemoveDependencyCommand(
+        val result = issueService.removeBlocker(
+            RemoveBlockerCommand(
                 issueId = testIssueId,
-                dependencyId = nonExistentDependency
+                blockerId = nonExistentDependency
             )
         )
 
         // Then
         result.shouldNotBeNull()
-        result.dependencies.shouldBeEmpty()
+        result.blockedBy.shouldBeEmpty()
         mockIssueRepository.saveCallCount shouldBe 1
     }
 
@@ -1292,18 +1291,18 @@ class IssueApplicationServiceUnitTest : StringSpec({
         mockIssueRepository.addTestIssues(issueA, issueB, issueC)
 
         // When - Add multiple dependencies
-        val result1 = issueService.addDependency(
-            AddDependencyCommand(testIssueId, issueBId)
+        val result1 = issueService.addBlocker(
+            AddBlockerCommand(testIssueId, issueBId)
         )
-        val result2 = issueService.addDependency(
-            AddDependencyCommand(testIssueId, issueCId)
+        val result2 = issueService.addBlocker(
+            AddBlockerCommand(testIssueId, issueCId)
         )
 
         // Then
-        result1.dependencies shouldContain issueBId
-        result2.dependencies shouldContain issueBId
-        result2.dependencies shouldContain issueCId
-        result2.dependencies shouldHaveSize 2
+        result1.blockedBy shouldContain issueBId
+        result2.blockedBy shouldContain issueBId
+        result2.blockedBy shouldContain issueCId
+        result2.blockedBy shouldHaveSize 2
     }
 
     "should maintain issue state consistency during rapid updates" {
@@ -1362,8 +1361,8 @@ class IssueApplicationServiceUnitTest : StringSpec({
         // When - Add all dependencies
         var result = mainIssue
         dependencyIssues.forEach { dep ->
-            issueService.addDependency(
-                AddDependencyCommand(testIssueId, dep.id)
+            issueService.addBlocker(
+                AddBlockerCommand(testIssueId, dep.id)
             )
         }
         
@@ -1371,9 +1370,9 @@ class IssueApplicationServiceUnitTest : StringSpec({
 
         // Then
         finalResult.shouldNotBeNull()
-        finalResult.dependencies shouldHaveSize 10
+        finalResult.blockedBy shouldHaveSize 10
         dependencyIssues.forEach { dep ->
-            finalResult.dependencies shouldContain dep.id
+            finalResult.blockedBy shouldContain dep.id
         }
     }
 
@@ -1405,7 +1404,7 @@ class IssueApplicationServiceUnitTest : StringSpec({
         )
         
         // Create dependencies: subtask2 depends on subtask1
-        subtask2.addDependency(subtask1Id)
+        subtask2.addBlockedBy(subtask1Id)
         
         mockIssueRepository.addTestIssues(epic, story, subtask1, subtask2)
         addTestProject(testProjectId)
@@ -1427,7 +1426,7 @@ class IssueApplicationServiceUnitTest : StringSpec({
         retrievedStory?.projectId shouldBe testProjectId
         retrievedStory?.parentId shouldBe epicId
         
-        retrievedSubtask2?.dependencies?.shouldContain(subtask1Id)
+        retrievedSubtask2?.blockedBy?.shouldContain(subtask1Id)
         retrievedSubtask2?.parentId shouldBe storyId
         retrievedSubtask2?.projectId shouldBe testProjectId // Inherited
     }

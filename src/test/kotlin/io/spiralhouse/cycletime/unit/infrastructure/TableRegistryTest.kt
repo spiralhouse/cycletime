@@ -18,7 +18,7 @@ class TableRegistryTest : StringSpec({
 
     "should contain all defined tables" {
         // Verify all expected tables are registered (added AuditLogsTable in SPI-880)
-        TableRegistry.ALL_TABLES shouldHaveSize 7
+        TableRegistry.ALL_TABLES shouldHaveSize 9
 
         // Verify each table is present
         TableRegistry.ALL_TABLES shouldContain ProjectsTable
@@ -28,6 +28,8 @@ class TableRegistryTest : StringSpec({
         TableRegistry.ALL_TABLES shouldContain SessionStatesTable
         TableRegistry.ALL_TABLES shouldContain WorkflowsTable
         TableRegistry.ALL_TABLES shouldContain AuditLogsTable
+        TableRegistry.ALL_TABLES shouldContain WorkspacesTable
+        TableRegistry.ALL_TABLES shouldContain ClientSessionsTable
     }
 
     "should maintain correct dependency order" {

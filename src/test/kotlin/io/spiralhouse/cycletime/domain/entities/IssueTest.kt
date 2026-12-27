@@ -62,7 +62,7 @@ class IssueTest : DescribeSpec({
                 issue.projectId shouldBe null
                 issue.estimate shouldBe Estimate.none()
                 issue.assigneeId shouldBe null
-                issue.dependencies.shouldBeEmpty()
+                issue.blockedBy.shouldBeEmpty()
                 issue.blockedBy.shouldBeEmpty()
                 issue.createdAt shouldBe Instant.parse("2025-01-15T10:00:00Z")
                 issue.updatedAt shouldBe Instant.parse("2025-01-15T10:00:00Z")
@@ -448,10 +448,10 @@ class IssueTest : DescribeSpec({
                 )
 
                 val dependencyId = IssueId.generate()
-                issue.addDependency(dependencyId)
+                issue.addBlockedBy(dependencyId)
 
-                issue.dependencies shouldContain dependencyId
-                issue.hasDependencies() shouldBe true
+                issue.blockedBy shouldContain dependencyId
+                issue.isBlocked() shouldBe true
             }
 
             it("should prevent self-dependencies") {
@@ -463,11 +463,11 @@ class IssueTest : DescribeSpec({
                 )
 
                 shouldThrow<DomainException> {
-                    issue.addDependency(issue.id)
-                }.message shouldContain "cannot depend on itself"
+                    issue.addBlockedBy(issue.id)
+                }.message shouldContain "cannot be blocked by itself"
             }
 
-            it("should prevent duplicate dependencies") {
+            it("should keep one blocker when it is added twice") {
                 val issue = Issue.create(
                     title = "Issue",
                     description = "Description",
@@ -475,12 +475,11 @@ class IssueTest : DescribeSpec({
                     timeProvider = mockTimeProvider
                 )
 
-                val dependencyId = IssueId.generate()
-                issue.addDependency(dependencyId)
+                val blockerId = IssueId.generate()
+                issue.addBlockedBy(blockerId)
+                issue.addBlockedBy(blockerId)
 
-                shouldThrow<DomainException> {
-                    issue.addDependency(dependencyId)
-                }.message shouldContain "Dependency already exists"
+                issue.blockedBy shouldBe listOf(blockerId)
             }
 
             it("should remove dependencies") {
@@ -492,11 +491,11 @@ class IssueTest : DescribeSpec({
                 )
 
                 val dependencyId = IssueId.generate()
-                issue.addDependency(dependencyId)
-                issue.removeDependency(dependencyId)
+                issue.addBlockedBy(dependencyId)
+                issue.removeBlockedBy(dependencyId)
 
-                issue.dependencies shouldNotContain dependencyId
-                issue.hasDependencies() shouldBe false
+                issue.blockedBy shouldNotContain dependencyId
+                issue.isBlocked() shouldBe false
             }
 
             it("should manage blocked by relationships") {
@@ -580,7 +579,7 @@ class IssueTest : DescribeSpec({
                 )
 
                 // Add some complexity to make it interesting
-                originalIssue.addDependency(IssueId.generate())
+                originalIssue.addBlockedBy(IssueId.generate())
                 originalIssue.setEstimate(Estimate.of(3))
                 originalIssue.updateStatus(IssueStatus.TODO)
                 originalIssue.updateStatus(IssueStatus.IN_PROGRESS)
@@ -601,7 +600,7 @@ class IssueTest : DescribeSpec({
                 reconstitutedIssue.type shouldBe originalIssue.type
                 reconstitutedIssue.status shouldBe originalIssue.status
                 reconstitutedIssue.estimate shouldBe originalIssue.estimate
-                reconstitutedIssue.dependencies shouldBe originalIssue.dependencies
+                reconstitutedIssue.blockedBy shouldBe originalIssue.blockedBy
                 reconstitutedIssue.createdAt shouldBe originalIssue.createdAt
                 reconstitutedIssue.updatedAt shouldBe originalIssue.updatedAt
             }
@@ -675,24 +674,16 @@ class IssueTest : DescribeSpec({
                 val blocker1 = IssueId.generate()
                 val blocker2 = IssueId.generate()
 
-                // Add multiple dependencies and blockers
-                issue.addDependency(dep1)
-                issue.addDependency(dep2)
-                issue.addBlockedBy(blocker1)
-                issue.addBlockedBy(blocker2)
+                listOf(dep1, dep2, blocker1, blocker2).forEach { issue.addBlockedBy(it) }
 
-                issue.dependencies shouldHaveSize 2
-                issue.blockedBy shouldHaveSize 2
-                issue.hasDependencies() shouldBe true
+                issue.blockedBy shouldHaveSize 4
                 issue.isBlocked() shouldBe true
 
-                // Remove some
-                issue.removeDependency(dep1)
+                issue.removeBlockedBy(dep1)
                 issue.removeBlockedBy(blocker1)
 
-                issue.dependencies shouldHaveSize 1
-                issue.dependencies shouldContain dep2
-                issue.blockedBy shouldHaveSize 1
+                issue.blockedBy shouldHaveSize 2
+                issue.blockedBy shouldContain dep2
                 issue.blockedBy shouldContain blocker2
             }
         }
