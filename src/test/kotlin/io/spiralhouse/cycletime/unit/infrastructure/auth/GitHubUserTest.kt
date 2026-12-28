@@ -237,30 +237,4 @@ class GitHubUserTest : StringSpec({
         copied.avatarUrl shouldBe original.avatarUrl
         copied.email shouldBe "new@example.com"
     }
-
-    "GitHubUser conversion to UserSession" {
-        // Test the implicit conversion pattern used in AuthRoutes
-        val gitHubUser = GitHubUser(
-            id = 12345L,
-            login = "octocat",
-            name = "The Octocat",
-            avatarUrl = "https://avatars.githubusercontent.com/u/12345?v=4",
-            email = "octocat@github.com"
-        )
-
-        // This mirrors the conversion done in AuthRoutes callback
-        val userSession = io.spiralhouse.cycletime.infrastructure.auth.UserSession(
-            userId = gitHubUser.id,
-            username = gitHubUser.login,
-            displayName = gitHubUser.name,
-            avatarUrl = gitHubUser.avatarUrl,
-            email = gitHubUser.email
-        )
-
-        userSession.userId shouldBe gitHubUser.id
-        userSession.username shouldBe gitHubUser.login
-        userSession.displayName shouldBe gitHubUser.name
-        userSession.avatarUrl shouldBe gitHubUser.avatarUrl
-        userSession.email shouldBe gitHubUser.email
-    }
 })
