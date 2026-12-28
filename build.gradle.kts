@@ -833,9 +833,11 @@ kover {
     reports {
         filters {
             excludes {
-                // Exclude generated code and infrastructure
-                classes("*.di.*", "*.infrastructure.*")
-                packages("io.spiralhouse.cycletime.infrastructure.di")
+                // Exclude generated code and infrastructure. -PcoverEverything prints the figure without this.
+                if (!providers.gradleProperty("coverEverything").isPresent) {
+                    classes("*.di.*", "*.infrastructure.*")
+                    packages("io.spiralhouse.cycletime.infrastructure.di")
+                }
             }
         }
 
