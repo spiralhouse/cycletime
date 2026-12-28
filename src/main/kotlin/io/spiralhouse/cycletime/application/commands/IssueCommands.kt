@@ -43,7 +43,9 @@ data class UpdateIssueCommand(
     val force: Boolean = false,
     val reason: String? = null,
     /** The status the caller last saw; the change is refused when it is no longer that. */
-    val expectedStatus: IssueStatus? = null
+    val expectedStatus: IssueStatus? = null,
+    /** [force] overrides another session's hold only, not blockers or unfinished subtasks. */
+    val forceHoldOnly: Boolean = false
 )
 
 /**

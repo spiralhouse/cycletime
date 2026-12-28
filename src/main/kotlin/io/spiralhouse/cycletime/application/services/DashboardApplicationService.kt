@@ -158,10 +158,16 @@ class DashboardApplicationService(
     /**
      * Moves a task by the same rules an agent works under. Starting it claims it for this user.
      * @param seen the status it had on the page; the move is refused when that is out of date
+     * @param takeOverReason why this user takes a held task over; it overrides a hold and nothing else
      */
-    suspend fun move(id: IssueId, seen: IssueStatus, to: IssueStatus) {
+    suspend fun move(id: IssueId, seen: IssueStatus, to: IssueStatus, takeOverReason: String? = null) {
         asSession(self()) {
-            issues.updateIssue(UpdateIssueCommand(id = id, status = to, expectedStatus = seen))
+            issues.updateIssue(
+                UpdateIssueCommand(
+                    id = id, status = to, expectedStatus = seen,
+                    force = takeOverReason != null, reason = takeOverReason, forceHoldOnly = true
+                )
+            )
         }
     }
 
@@ -216,7 +222,7 @@ class DashboardApplicationService(
     }
 
     /** The name this user's own claims carry. */
-    private suspend fun self(): String = "dashboard:${currentRequestContext()?.principal?.userId ?: "unknown"}"
+    private suspend fun self(): String = "$DASHBOARD_SESSION${currentRequestContext()?.principal?.userId ?: "unknown"}"
 
     private suspend fun <T> asSession(session: String, block: suspend () -> T): T {
         val context = checkNotNull(currentRequestContext()) { "The dashboard needs a signed-in user" }

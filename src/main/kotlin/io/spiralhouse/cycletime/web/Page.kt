@@ -194,10 +194,11 @@ private fun FlowContent.breadcrumb(crumbs: List<Crumb>) = nav("crumbs") {
 fun FORM.csrf(token: String) = hiddenInput(name = CSRF_FIELD) { value = token }
 
 /** A message about what just happened. A warning is announced at once. */
-fun FlowContent.notice(text: String, warn: Boolean = false) {
+fun FlowContent.notice(text: String, warn: Boolean = false, more: FlowContent.() -> Unit = {}) {
     div(if (warn) "box warn" else "box") {
         attributes["role"] = if (warn) "alert" else "status"
         p { +text }
+        more()
     }
 }
 

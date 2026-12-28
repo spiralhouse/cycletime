@@ -210,7 +210,8 @@ class DashboardPagesTest : StringSpec({
                 refused.status shouldBe HttpStatusCode.Conflict
                 val answer = refused.bodyAsText()
                 answer shouldContain "another session is working on it"
-                answer shouldContain "ask Claude to do it with force and a reason"
+                answer shouldContain "Why are you taking it over?"
+                answer shouldContain "Take it over"
             }
             val path = "/api/v1/projects/${issue.projectId!!.value}/issues/${issue.id.value}/status"
             suspend fun api(body: String) = browser.post(path) {
@@ -226,6 +227,72 @@ class DashboardPagesTest : StringSpec({
 
             api("""{"status":"CANCELED","force":true,"reason":"abandoned"}""").status shouldBe HttpStatusCode.OK
             status(issue.id.value) shouldBe IssueStatus.CANCELED
+        }
+    }
+
+    "a person takes a held task over from the board by saying why" {
+        dashboardServer {
+            val issue = story(project(), "Theirs")
+            browser.get("/dashboard")
+            asAgent { issues.startIssue(issue.id) }
+            val move = arrayOf("issue" to issue.id.value, "from" to "in_progress", "status" to "todo")
+
+            for (htmx in listOf(false, true)) {
+                val refused = submit("/dashboard/projects/ALPHA/board", *move, htmx = htmx).bodyAsText()
+                refused shouldContain "another session is working on it"
+                refused shouldContain "name=\"force\" value=\"true\""
+                refused shouldContain "name=\"status\" value=\"todo\""
+            }
+            val blank = submit("/dashboard/projects/ALPHA/board", *move, "force" to "true", "reason" to "  ")
+            blank.status shouldBe HttpStatusCode.Conflict
+            blank.bodyAsText() shouldContain "Take it over"
+            status(issue.id.value) shouldBe IssueStatus.IN_PROGRESS
+
+            val taken = submit(
+                "/dashboard/projects/ALPHA/board", *move, "force" to "true", "reason" to "I will do this myself"
+            )
+            taken.status shouldBe HttpStatusCode.Found
+            status(issue.id.value) shouldBe IssueStatus.TODO
+            issues.board().graph.byId.getValue(issue.id).description!! shouldContain "I will do this myself"
+        }
+    }
+
+    "taking over does not get a person past open blockers" {
+        dashboardServer {
+            val project = project()
+            val first = story(project, "Foundation")
+            val second = story(project, "Roof")
+            browser.get("/dashboard")
+            asAgent {
+                issues.startIssue(second.id)
+                issues.blockIssue(second.id, "waiting for tiles")
+            }
+            val move = arrayOf("issue" to second.id.value, "from" to "in_progress", "status" to "done")
+
+            val refused = submit("/dashboard/projects/ALPHA/board", *move, "force" to "true", "reason" to "mine now")
+
+            refused.status shouldBe HttpStatusCode.Conflict
+            val answer = refused.bodyAsText()
+            answer shouldContain "it is marked blocked: waiting for tiles"
+            answer shouldNotContain "Take it over"
+            status(second.id.value) shouldBe IssueStatus.IN_PROGRESS
+            status(first.id.value) shouldBe IssueStatus.BACKLOG
+        }
+    }
+
+    "a person starts a task on the board, and their agent is told how to finish it" {
+        dashboardServer {
+            val issue = story(project(), "Mine")
+            submit("/dashboard/projects/ALPHA/board", "issue" to "ALPHA-1", "from" to "backlog", "status" to "in_progress")
+                .status shouldBe HttpStatusCode.Found
+
+            val refusal = asAgent { runCatching { issues.completeIssue(issue.id) }.exceptionOrNull()!!.message!! }
+
+            refusal shouldContain "Cannot complete ALPHA-1: started on the dashboard"
+            refusal shouldNotContain "another session"
+            refusal shouldContain "If the person you work for started it and wants this, pass force=true with a reason"
+            asAgent { issues.completeIssue(issue.id, force = true, reason = "they asked me to finish it") }
+            status(issue.id.value) shouldBe IssueStatus.DONE
         }
     }
 

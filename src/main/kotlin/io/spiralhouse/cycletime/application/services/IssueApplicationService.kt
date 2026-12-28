@@ -214,7 +214,7 @@ class IssueApplicationService(
         if (added.isNotEmpty() || moved) work.requireNoCycle(issue)
 
         command.status?.takeIf { it != issue.status }?.let {
-            work.changeStatus(issue, it, command.force, command.reason, caller)
+            work.changeStatus(issue, it, command.force, command.reason, caller, command.forceHoldOnly)
         }
         work.rollUp(oldParent.takeIf { moved })
         work.rollUp(issue.parentId)
@@ -876,13 +876,12 @@ class IssueApplicationService(
             val below = if (withDescendants) unfinishedBelow(graph.children(issue), graph) else emptyList()
             val held = heldByOthersAmong(listOf(issue) + below)
             if (held.isEmpty()) return
-            val notes = listOfNotNull(held[issue.id]) +
-                below.mapNotNull { child -> held[child.id]?.let { "${name(child)}: $it" } }
+            val notes = holdNotes(issue, below, held)
             if (!force) {
                 throw StatusChangeRefusedException(
                     "Cannot delete ${name(issue)}: ${notes.joinToString("; ")}.",
-                    " Fix that, or pass force=true with a reason",
-                    held = true
+                    wayOut(listOf(issue) + below, held.keys, onlyHeld = true),
+                    onlyHeld = true
                 )
             }
             val note = "Forced delete (${notes.joinToString("; ")}): $reason"
@@ -890,6 +889,18 @@ class IssueApplicationService(
             put(issue)
             save()
         }
+
+        private suspend fun holdNotes(issue: Issue, below: List<Issue>, held: Map<IssueId, String>): List<String> =
+            listOfNotNull(held[issue.id]) +
+                below.mapNotNull { child -> held[child.id]?.let { "${name(child)}: $it" } }
+
+        /** What an agent can do about a refusal. */
+        private fun wayOut(concerned: List<Issue>, held: Set<IssueId>, onlyHeld: Boolean): String =
+            if (onlyHeld && concerned.filter { it.id in held }.all { it.isStartedOnDashboard }) {
+                " If the person you work for started it and wants this, pass force=true with a reason"
+            } else {
+                " Fix that, or pass force=true with a reason"
+            }
 
         suspend fun heldByOthersAmong(list: List<Issue>): Map<IssueId, String> =
             heldByOthers(list, currentCaller(), agentState, timeProvider)
@@ -904,7 +915,8 @@ class IssueApplicationService(
             status: IssueStatus,
             force: Boolean,
             reason: String?,
-            caller: String?
+            caller: String?,
+            forceHoldOnly: Boolean = false
         ) {
             if (force && reason.isNullOrBlank()) throw ValidationException("force needs a reason")
             val graph = graph()
@@ -918,18 +930,19 @@ class IssueApplicationService(
 
             val refusals = mutableListOf<String>()
             if (starting || finishing) refusals.addAll(blockers(issue, graph))
-            held[issue.id]?.let { refusals.add(it) }
-            below.forEach { child -> held[child.id]?.let { refusals.add("${name(child)}: $it") } }
+            val holds = holdNotes(issue, below, held)
+            refusals.addAll(holds)
             if (finishing && openChildren.isNotEmpty()) {
                 refusals.add("subtasks are unfinished: ${names(openChildren)}")
             }
             if (refusals.isNotEmpty()) {
                 val verb = verbFor(status)
-                if (!force) {
+                val onlyHeld = holds.size == refusals.size
+                if (!force || (forceHoldOnly && !onlyHeld)) {
                     throw StatusChangeRefusedException(
                         "Cannot $verb ${name(issue)}: ${refusals.joinToString("; ")}.",
-                        " Fix that, or pass force=true with a reason",
-                        held = held.isNotEmpty()
+                        wayOut(listOf(issue) + below, held.keys, onlyHeld),
+                        onlyHeld = onlyHeld
                     )
                 }
                 val note = "Forced $verb (${refusals.joinToString("; ")}): $reason"

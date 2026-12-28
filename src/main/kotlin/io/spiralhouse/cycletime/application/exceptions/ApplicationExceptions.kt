@@ -46,8 +46,8 @@ open class BusinessRuleViolationException(message: String) : ApplicationExceptio
 class StatusChangeRefusedException(
     val summary: String,
     advice: String = "",
-    /** True when another session holds the task, or one under it. */
-    val held: Boolean = false
+    /** True when the only thing in the way is that someone else holds the task, or one under it. */
+    val onlyHeld: Boolean = false
 ) :
     BusinessRuleViolationException(summary + advice)
 

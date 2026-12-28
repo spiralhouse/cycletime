@@ -18,6 +18,12 @@ internal val graphLock = Mutex()
 /** A claim lapses when the claiming session has been silent this long. */
 val CLAIM_TIMEOUT = 30.minutes
 
+/** A claim made on the dashboard is held under this prefix and the person's user id. */
+internal const val DASHBOARD_SESSION = "dashboard:"
+
+/** Whether the claim on this issue was made by a person on the dashboard. */
+internal val Issue.isStartedOnDashboard: Boolean get() = claimedBy?.startsWith(DASHBOARD_SESSION) == true
+
 /**
  * The issues claimed by a live session other than [caller], each with what to tell the caller.
  */
@@ -35,10 +41,10 @@ internal suspend fun heldByOthers(
         val heard = listOfNotNull(issue.claimedAt, lastSeen[issue.claimedBy]).maxOrNull()
         if (heard == null || now - heard >= CLAIM_TIMEOUT) return@mapNotNull null
         val minutes = issue.claimedAt?.let { (now - it).inWholeMinutes } ?: 0
-        val note = if (issue.status == IssueStatus.IN_PROGRESS) {
-            "another session is working on it (since $minutes min ago)"
-        } else {
-            "offered to another session $minutes min ago"
+        val note = when {
+            issue.isStartedOnDashboard -> "started on the dashboard ($minutes min ago)"
+            issue.status == IssueStatus.IN_PROGRESS -> "another session is working on it (since $minutes min ago)"
+            else -> "offered to another session $minutes min ago"
         }
         issue.id to note
     }.toMap()

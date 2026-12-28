@@ -40,7 +40,12 @@ class Live private constructor(private val html: String, private val version: St
         }
     }
 
-    suspend fun respondPart(call: ApplicationCall, status: HttpStatusCode, notice: String?) {
+    suspend fun respondPart(
+        call: ApplicationCall,
+        status: HttpStatusCode,
+        notice: String?,
+        more: FlowContent.() -> Unit = {}
+    ) {
         if (notice == null && call.request.queryParameters[VERSION_PARAMETER] == version) {
             return call.respond(HttpStatusCode.NoContent)
         }
@@ -49,7 +54,7 @@ class Live private constructor(private val html: String, private val version: St
             createHTML(prettyPrint = false).div {
                 id = "notice"
                 attributes["hx-swap-oob"] = "innerHTML"
-                notice(it, warn = status != HttpStatusCode.OK)
+                notice(it, warn = status != HttpStatusCode.OK, more)
             }
         }
         call.pageHeaders()
@@ -73,11 +78,11 @@ class Live private constructor(private val html: String, private val version: St
 }
 
 /** Where a change made on the page is confirmed or refused, and where a lost connection shows. */
-fun FlowContent.messages(notice: String? = null, warn: Boolean = false) {
+fun FlowContent.messages(notice: String? = null, warn: Boolean = false, more: FlowContent.() -> Unit = {}) {
     div {
         id = "notice"
         attributes["aria-live"] = "polite"
-        notice?.let { notice(it, warn) }
+        notice?.let { notice(it, warn, more) }
     }
     p("box warn") {
         id = "connection"

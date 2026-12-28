@@ -31,6 +31,7 @@ import kotlinx.html.select
 import kotlinx.html.label
 import kotlinx.html.option
 import kotlinx.html.span
+import kotlinx.html.textInput
 import kotlinx.html.time
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
@@ -150,6 +151,29 @@ fun FlowContent.moveButtons(key: String, issue: Issue, targets: List<IssueStatus
     }
 }
 
+/** Asks why, and then makes the refused move although someone else holds the task. */
+fun FlowContent.takeOverForm(issue: IssueId, from: IssueStatus, to: IssueStatus, action: String) {
+    form(action = action, method = FormMethod.post, classes = "takeover") {
+        attributes["hx-post"] = action
+        attributes["hx-target"] = "#live"
+        attributes["hx-swap"] = "outerHTML"
+        hiddenInput(name = "issue") { value = issue.value }
+        hiddenInput(name = "from") { value = from.name.lowercase() }
+        hiddenInput(name = "status") { value = to.name.lowercase() }
+        hiddenInput(name = "force") { value = "true" }
+        label {
+            htmlFor = "reason"
+            +"Why are you taking it over?"
+        }
+        textInput(name = "reason") {
+            id = "reason"
+            required = true
+            maxLength = "$MAX_REASON"
+        }
+        button(type = ButtonType.submit) { +"Take it over" }
+    }
+}
+
 class Paging(val offset: Int, val size: Int, val total: Int) {
     val number: Int get() = offset / size + 1
     val last: Int get() = maxOf(1, (total + size - 1) / size)
@@ -199,3 +223,4 @@ fun FlowContent.empty(text: String, more: FlowContent.() -> Unit = {}) = div("em
 }
 
 private const val MAX_NAMED = 3
+private const val MAX_REASON = 500
