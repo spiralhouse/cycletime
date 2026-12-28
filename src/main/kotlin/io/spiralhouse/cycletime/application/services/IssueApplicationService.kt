@@ -880,31 +880,21 @@ class IssueApplicationService(
             val graph = graph()
             val starting = status == IssueStatus.IN_PROGRESS
             val finishing = status == IssueStatus.DONE
-            val refusals = mutableListOf<String>()
-
-            if (starting || finishing) {
-                val open = graph.openBlockers(issue)
-                if (open.isNotEmpty()) refusals.add("blockers are open: ${names(open)}")
-                issue.blockedReason?.let { refusals.add("it is marked blocked: $it") }
-                graph.heldByAncestor(issue)?.blockedReason?.let { refusals.add("its parent is marked blocked: $it") }
-            }
             val openChildren = graph.children(issue).filter { !it.isFinished }
             // Finishing or canceling a parent ends the work under it too.
             val ending = finishing || status == IssueStatus.CANCELED
             val below = if (ending) unfinishedBelow(openChildren, graph) else emptyList()
             val held = heldByOthersAmong(listOf(issue) + below)
+
+            val refusals = mutableListOf<String>()
+            if (starting || finishing) refusals.addAll(blockers(issue, graph))
             held[issue.id]?.let { refusals.add(it) }
             below.forEach { child -> held[child.id]?.let { refusals.add("${name(child)}: $it") } }
             if (finishing && openChildren.isNotEmpty()) {
                 refusals.add("subtasks are unfinished: ${names(openChildren)}")
             }
-            val verb = when {
-                finishing -> "complete"
-                starting -> "start"
-                status == IssueStatus.CANCELED -> "cancel"
-                else -> "change"
-            }
             if (refusals.isNotEmpty()) {
+                val verb = verbFor(status)
                 if (!force) {
                     throw StatusChangeRefusedException(
                         "Cannot $verb ${name(issue)}: ${refusals.joinToString("; ")}.",
@@ -929,6 +919,23 @@ class IssueApplicationService(
                 child.releaseClaim()
                 put(child)
             }
+        }
+
+        /** What stands in the way of starting or finishing [issue]. */
+        private suspend fun blockers(issue: Issue, graph: TaskGraph): List<String> {
+            val open = graph.openBlockers(issue)
+            return listOfNotNull(
+                open.takeIf { it.isNotEmpty() }?.let { "blockers are open: ${names(it)}" },
+                issue.blockedReason?.let { "it is marked blocked: $it" },
+                graph.heldByAncestor(issue)?.blockedReason?.let { "its parent is marked blocked: $it" }
+            )
+        }
+
+        private fun verbFor(status: IssueStatus): String = when (status) {
+            IssueStatus.DONE -> "complete"
+            IssueStatus.IN_PROGRESS -> "start"
+            IssueStatus.CANCELED -> "cancel"
+            else -> "change"
         }
 
         private fun unfinishedBelow(children: List<Issue>, graph: TaskGraph): List<Issue> = children +
