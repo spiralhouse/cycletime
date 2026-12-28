@@ -38,7 +38,7 @@ private fun Application.taskSessionHooks(): AgentSessionHooks {
         override suspend fun interrupted(clientSession: String) = nextTasks.interrupted(clientSession)
         override suspend fun stillHere(clientSession: String) =
             withContext(RequestContext(Principal.local, clientSession = clientSession)) { workspaces.touch() }
-        override suspend fun claimants(): Set<String> = issues.findAll()
+        override suspend fun claimants(): Set<String> = issues.findOutlines()
             .filterNot { it.isStartedOnDashboard }
             .mapNotNullTo(mutableSetOf()) { it.claimedBy }
     }

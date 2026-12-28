@@ -3,10 +3,12 @@ package io.spiralhouse.cycletime.application.services
 import io.spiralhouse.cycletime.domain.exceptions.RefusedException
 import io.spiralhouse.cycletime.application.commands.*
 import io.spiralhouse.cycletime.application.context.currentCaller
+import io.spiralhouse.cycletime.application.dto.ListPage
 import io.spiralhouse.cycletime.application.dto.*
 import io.spiralhouse.cycletime.application.exceptions.*
 import io.spiralhouse.cycletime.domain.entities.Issue
 import io.spiralhouse.cycletime.domain.exceptions.DomainException
+import io.spiralhouse.cycletime.domain.repositories.IssueQuery
 import io.spiralhouse.cycletime.domain.repositories.AgentStateRepository
 import io.spiralhouse.cycletime.domain.repositories.IssueRepository
 import io.spiralhouse.cycletime.domain.repositories.ProjectRepository
@@ -42,7 +44,8 @@ data class IssueFilter(
     val includeDeleted: Boolean = false
 )
 
-data class IssuePage(val board: Board, val issues: List<Issue>, val more: Boolean)
+/** @property total how many issues match, however many of them [issues] are */
+data class IssuePage(val board: Board, val issues: List<Issue>, val more: Boolean, val total: Int)
 
 /**
  * Creating, changing and querying issues.
@@ -434,7 +437,8 @@ class IssueApplicationService(
      * @return IssueHierarchyExtendedDto representing the extended hierarchy
      * @throws io.spiralhouse.cycletime.application.exceptions.IssueNotFoundException if the issue doesn't exist
      */
-    suspend fun getIssueHierarchyExtended(issueId: IssueId): IssueHierarchyExtendedDto {
+    /** The issue in full, with its parent and one page of its children without descriptions. */
+    suspend fun getIssueHierarchyExtended(issueId: IssueId, page: ListPage = ListPage()): IssueHierarchyExtendedDto {
         return unitOfWork.execute {
             val issue = findIssueOrThrow(issueId)
 
@@ -442,15 +446,18 @@ class IssueApplicationService(
                 issueRepository.findById(parentId)
             }
 
-            val children = issueRepository.findByParent(issue.id)
+            val children = issueRepository.page(
+                IssueQuery(projectId = null, parentId = issue.id, offset = page.offset, limit = page.limit)
+            )
             // Use optimized query to avoid N+1 problem
             val totalDescendants = HierarchyQueries.countDescendantsOptimized(issue.id)
 
             IssueHierarchyExtendedDto.fromIssueWithParentAndChildren(
                 issue = issue,
                 parent = parent,
-                children = children,
-                totalDescendants = totalDescendants
+                children = children.items,
+                totalDescendants = totalDescendants,
+                totalChildren = children.total
             )
         }
     }
@@ -545,61 +552,22 @@ class IssueApplicationService(
     // Query Operations
     // ================================================================================
 
-    /**
-     * Retrieves all issues in the system.
-     *
-     * ## Implementation Note:
-     * Uses separate queries by type rather than a single findAll() query to maintain
-     * consistency with repository interface design. Each type query is optimized
-     * separately and the results are combined in memory.
-     *
-     * @return IssueListDto containing all issues and total count
-     */
-    suspend fun listIssues(): IssueListDto {
+    /** One page of the live issues, of one project or of all, without descriptions. */
+    suspend fun listIssues(page: ListPage = ListPage(), projectId: ProjectId? = null): IssueListDto {
         return unitOfWork.execute {
-            // Query each issue type separately and combine results
-            val allIssues = listOf(
-                issueRepository.findByType(IssueType.EPIC),
-                issueRepository.findByType(IssueType.STORY),
-                issueRepository.findByType(IssueType.SUBTASK)
-            ).flatten()
-            
-            IssueListDto.fromIssues(allIssues)
+            val shown = issueRepository.page(IssueQuery(projectId, offset = page.offset, limit = page.limit))
+            IssueListDto.fromIssues(shown.items, shown.total)
         }
     }
 
-    /**
-     * Retrieves all soft-deleted issues.
-     *
-     * Returns only issues that have been soft-deleted (deletedAt is not null).
-     * Issues are ordered by deletion date in descending order (most recently deleted first).
-     *
-     * ## Use Cases:
-     * - Recovery/restore operations
-     * - Audit trails
-     * - Data cleanup workflows
-     *
-     * @return IssueListDto containing only deleted issues
-     */
     suspend fun listDeletedIssues(): IssueListDto {
         return unitOfWork.execute {
-            val issues = issueRepository.findDeleted()
-            IssueListDto.fromIssues(issues)
+            IssueListDto.fromIssues(issueRepository.findDeletedOutlines())
         }
     }
 
-    /**
-     * Gets all issues associated with a specific project.
-     *
-     * @param projectId The project ID to filter by
-     * @return List of IssueDto associated with the project
-     */
-    suspend fun getIssuesByProject(projectId: ProjectId): List<IssueDto> {
-        return unitOfWork.execute {
-            val issues = issueRepository.findByProject(projectId)
-            issues.map { issue -> IssueDto.fromIssue(issue) }
-        }
-    }
+    suspend fun getIssuesByProject(projectId: ProjectId, page: ListPage = ListPage()): IssueListDto =
+        listIssues(page, projectId)
 
     /**
      * Gets all issues assigned to a specific user.
@@ -724,12 +692,9 @@ class IssueApplicationService(
         return issue?.id ?: throw ValidationException("No issue '$value'. Use a key like ACME-12, or an id")
     }
 
-    private suspend fun readBoard(): Board = Board(TaskGraph(issueRepository.findAll()), readPrefixes())
+    private suspend fun readBoard(): Board = Board(TaskGraph(issueRepository.findOutlines()), readPrefixes())
 
-    private suspend fun readPrefixes(): Map<ProjectId, String> =
-        (projectRepository.findAll() + projectRepository.findDeleted())
-            .mapNotNull { project -> project.key?.let { project.id to it } }
-            .toMap()
+    private suspend fun readPrefixes(): Map<ProjectId, String> = projectRepository.keys()
 
     /**
      * Which of these issues other live sessions hold, with a note for each. Held issues are
@@ -746,7 +711,7 @@ class IssueApplicationService(
     suspend fun search(filter: IssueFilter, limit: Int, after: IssueId? = null): IssuePage = unitOfWork.execute {
         val board = readBoard()
         val source = if (filter.includeDeleted) {
-            board.graph.byId.values + issueRepository.findDeleted()
+            board.graph.byId.values + issueRepository.findDeletedOutlines()
         } else {
             board.graph.byId.values
         }
@@ -763,22 +728,22 @@ class IssueApplicationService(
         } else {
             emptyMap()
         }
-        val matching = ordered.asSequence().drop(start)
-            .filter { it.id !in held && matches(it, filter, board.graph) }
-            .take(limit + 1)
-            .toList()
-        IssuePage(board, matching.take(limit), matching.size > limit)
+        val described = filter.text?.let { issueRepository.descriptionsContaining(filter.projectId, it) }.orEmpty()
+        val all = ordered.withIndex()
+            .filter { (_, it) -> it.id !in held && matches(it, filter, board.graph, described) }
+        val matching = all.asSequence().filter { it.index >= start }.map { it.value }.take(limit + 1).toList()
+        IssuePage(board, matching.take(limit), matching.size > limit, all.size)
     }
 
-    private fun matches(issue: Issue, filter: IssueFilter, graph: TaskGraph): Boolean =
+    /** @param described the issues whose description contains the text looked for */
+    private fun matches(issue: Issue, filter: IssueFilter, graph: TaskGraph, described: Set<IssueId>): Boolean =
         (filter.statuses.isEmpty() || issue.status in filter.statuses) &&
             (filter.type == null || issue.type == filter.type) &&
             (filter.priority == null || issue.priority == filter.priority) &&
             (filter.assigneeId == null || issue.assigneeId == filter.assigneeId) &&
             (filter.parentId == null || issue.parentId == filter.parentId) &&
             (filter.label == null || issue.labels.any { it.equals(filter.label, ignoreCase = true) }) &&
-            (filter.text == null || issue.title.contains(filter.text, ignoreCase = true) ||
-                issue.description?.contains(filter.text, ignoreCase = true) == true) &&
+            (filter.text == null || issue.title.contains(filter.text, ignoreCase = true) || issue.id in described) &&
             (!filter.readyOnly || graph.isReady(issue))
 
     // ================================================================================
@@ -814,7 +779,7 @@ class IssueApplicationService(
         /** Every live issue, as changed so far. */
         suspend fun graph(): TaskGraph {
             if (!complete) {
-                issueRepository.findAll().forEach { issues.putIfAbsent(it.id, it) }
+                issueRepository.findOutlines().forEach { issues.putIfAbsent(it.id, it) }
                 complete = true
             }
             return TaskGraph(issues.values)
@@ -824,13 +789,20 @@ class IssueApplicationService(
 
         suspend fun name(issue: Issue): String = board().key(issue)
 
-        suspend fun names(list: List<Issue>): String = board().keys(list.take(MAX_NAMED)).joinToString(", ")
+        suspend fun names(list: List<Issue>): String =
+            board().keys(list.take(MAX_NAMED)).joinToString(", ") + andMore(list.size)
 
-        /** A live issue. To have a change to it saved, [put] it. */
-        suspend fun get(id: IssueId): Issue =
-            issues[id]
-                ?: issueRepository.findById(id)?.also { issues[id] = it }
-                ?: throw IssueNotFoundException(id)
+        private fun andMore(size: Int): String = if (size > MAX_NAMED) " and ${size - MAX_NAMED} more" else ""
+
+        /**
+         * A live issue, in full unless it was changed as part of the graph. To have a change to it
+         * saved, [put] it.
+         */
+        suspend fun get(id: IssueId): Issue {
+            val known = issues[id]
+            if (known != null && (!known.descriptionOmitted || id in touched)) return known
+            return issueRepository.findById(id)?.also { issues[id] = it } ?: throw IssueNotFoundException(id)
+        }
 
         fun put(issue: Issue) {
             issues[issue.id] = issue
@@ -896,8 +868,12 @@ class IssueApplicationService(
             below: List<Issue>,
             held: Map<IssueId, Hold>,
             text: (Hold) -> String
-        ): List<String> = listOfNotNull(held[issue.id]?.let(text)) +
-            below.mapNotNull { child -> held[child.id]?.let { "${name(child)}: ${text(it)}" } }
+        ): List<String> {
+            val heldBelow = below.filter { it.id in held }
+            return listOfNotNull(held[issue.id]?.let(text)) +
+                heldBelow.take(MAX_NAMED).map { "${name(it)}: ${text(held.getValue(it.id))}" } +
+                listOfNotNull("others are held too".takeIf { heldBelow.size > MAX_NAMED })
+        }
 
         /** What an agent can do about a refusal. */
         private fun wayOut(concerned: List<Issue>, held: Set<IssueId>, onlyHeld: Boolean): String =
@@ -941,7 +917,7 @@ class IssueApplicationService(
             val refusals = reasons(Hold::note)
             if (refusals.isNotEmpty()) {
                 val verb = verbFor(status)
-                val onlyHeld = held.size == refusals.size
+                val onlyHeld = blocking.isEmpty() && unfinished == null
                 if (!force || (forceHoldOnly && !onlyHeld)) {
                     throw StatusChangeRefusedException(
                         "Cannot $verb ${name(issue)}: ${refusals.joinToString("; ")}.",

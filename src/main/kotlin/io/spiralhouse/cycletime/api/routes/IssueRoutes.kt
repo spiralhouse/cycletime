@@ -4,6 +4,8 @@ import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.routing.*
 import io.spiralhouse.cycletime.api.dto.*
+import io.spiralhouse.cycletime.api.routes.common.following
+import io.spiralhouse.cycletime.api.routes.common.listPage
 import io.spiralhouse.cycletime.api.routes.common.*
 import io.spiralhouse.cycletime.api.validation.*
 import io.spiralhouse.cycletime.application.commands.*
@@ -151,8 +153,15 @@ private fun Route.listNestedIssuesRoute() {
 
             // Get issues for the project
             val issueService = call.service<IssueApplicationService>()
-            val issues = issueService.getIssuesByProject(projectId)
-            call.respondOk(issues.toIssueListResponse())
+            val page = call.listPage()
+            val issues = issueService.getIssuesByProject(projectId, page)
+            call.respondOk(
+                issues.issues.toIssueListResponse().copy(
+                    totalCount = issues.totalCount,
+                    offset = page.offset,
+                    next = call.following(page, issues.totalCount)
+                )
+            )
         }
     }
 }
@@ -380,8 +389,9 @@ private fun Route.nestedHierarchyRoute() {
                 return@executeServiceCall
             }
 
-            val hierarchy = service.getIssueHierarchyExtended(issueId)
-            call.respondOk(hierarchy.toResponse())
+            val page = call.listPage()
+            val hierarchy = service.getIssueHierarchyExtended(issueId, page)
+            call.respondOk(hierarchy.toResponse().copy(next = call.following(page, hierarchy.totalChildren)))
         }
     }
 }

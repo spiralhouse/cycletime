@@ -159,9 +159,17 @@ interface ProjectRepository {
     suspend fun findByKey(key: String): Project? =
         (findAll() + findDeleted()).firstOrNull { it.key.equals(key, ignoreCase = true) }
 
-    /** One page of the live projects whose name, key or description contains [text], by name. */
-    suspend fun page(text: String?, offset: Int, limit: Int): Slice<ProjectSummary> {
+    /** The key of each project that has one, soft-deleted or not: what names its issues. */
+    suspend fun keys(): Map<ProjectId, String> =
+        (findAll() + findDeleted()).mapNotNull { project -> project.key?.let { project.id to it } }.toMap()
+
+    /**
+     * One page of the live projects whose name, key or description contains [text], by name.
+     * With [among], only of those.
+     */
+    suspend fun page(text: String?, offset: Int, limit: Int, among: Set<ProjectId>? = null): Slice<ProjectSummary> {
         val matching = findAll()
+            .filter { among == null || it.id in among }
             .filter { project ->
                 text == null ||
                     listOfNotNull(project.name, project.key, project.description).any { it.contains(text, true) }
@@ -169,7 +177,7 @@ interface ProjectRepository {
             .sortedWith(compareBy({ it.name.lowercase() }, { it.id.value }))
         return Slice(
             matching.drop(offset).take(limit).map {
-                ProjectSummary(it.id, it.key, it.name, it.description, it.status, it.updatedAt)
+                ProjectSummary(it.id, it.key, it.name, it.description, it.status, it.updatedAt, it.createdAt)
             },
             matching.size
         )
@@ -183,5 +191,6 @@ data class ProjectSummary(
     val name: String,
     val description: String?,
     val status: ProjectStatus,
-    val updatedAt: Instant
+    val updatedAt: Instant,
+    val createdAt: Instant
 )

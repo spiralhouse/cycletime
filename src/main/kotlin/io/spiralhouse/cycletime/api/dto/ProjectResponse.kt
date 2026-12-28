@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.api.dto
 
+import io.spiralhouse.cycletime.application.dto.LIST_PAGE
 import io.spiralhouse.cycletime.application.dto.ProjectDto
 import kotlinx.datetime.Instant
 import kotlinx.serialization.Serializable
@@ -13,35 +14,44 @@ data class ProjectResponse(
     val name: String,
     val description: String?,
     val status: String,
-    val issueIds: List<String>,
+    /** The first of them; null in a list. */
+    val issueIds: List<String>?,
     val createdAt: String,
-    val updatedAt: String
+    val updatedAt: String,
+    val issueCount: Int = 0,
+    /** Where all the issues are listed, when [issueIds] are not all of them. */
+    val issuesNext: String? = null
 ) {
     companion object {
         /**
          * Creates a ProjectResponse from an application layer ProjectDto.
          */
         fun fromDto(dto: ProjectDto): ProjectResponse {
+            val part = dto.issues.take(LIST_PAGE).map { it.value }
             return ProjectResponse(
                 id = dto.id.value,
                 name = dto.name,
                 description = dto.description,
                 status = dto.status.value,
-                issueIds = dto.issues.map { it.value },
+                issueIds = part,
                 createdAt = dto.createdAt.toString(),
-                updatedAt = dto.updatedAt.toString()
+                updatedAt = dto.updatedAt.toString(),
+                issueCount = dto.issueCount,
+                issuesNext = "/api/v1/projects/${dto.id.value}/issues".takeIf { dto.issues.size > part.size }
             )
         }
+
+        /** As a list carries it: without issue ids. [dto] already holds only the start of its description. */
+        fun listed(dto: ProjectDto) = fromDto(dto).copy(issueIds = null)
     }
 }
 
-/**
- * Response DTO for a list of projects.
- */
 @Serializable
 data class ProjectListResponse(
     val projects: List<ProjectResponse>,
-    val totalCount: Int
+    val totalCount: Int,
+    val offset: Int = 0,
+    val next: String? = null
 ) {
     companion object {
         /**
@@ -49,7 +59,7 @@ data class ProjectListResponse(
          */
         fun fromProjectList(projects: List<ProjectDto>): ProjectListResponse {
             return ProjectListResponse(
-                projects = projects.map { ProjectResponse.fromDto(it) },
+                projects = projects.map { ProjectResponse.listed(it) },
                 totalCount = projects.size
             )
         }

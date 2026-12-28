@@ -2,6 +2,7 @@ package io.spiralhouse.cycletime.application.dto
 
 import io.spiralhouse.cycletime.domain.valueobjects.OneLine
 import io.spiralhouse.cycletime.domain.entities.Project
+import io.spiralhouse.cycletime.domain.repositories.ProjectSummary
 import io.spiralhouse.cycletime.domain.valueobjects.IssueId
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectStatus
@@ -34,6 +35,19 @@ data class ProjectDto(
     val key: String? = null
 ) {
     companion object {
+        /** As a list carries it: the start of the description, and the number of issues instead of their ids. */
+        fun listed(project: ProjectSummary, issueCount: Int) = ProjectDto(
+            id = project.id,
+            name = OneLine.clean(project.name),
+            description = excerpt(project.description),
+            status = project.status,
+            issues = emptyList(),
+            issueCount = issueCount,
+            createdAt = project.createdAt,
+            updatedAt = project.updatedAt,
+            key = project.key
+        )
+
         /**
          * Creates a ProjectDto from a domain Project entity.
          */

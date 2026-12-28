@@ -377,15 +377,47 @@ class ExposedIssueRepository(
 
     override suspend fun findByIds(ids: Collection<IssueId>): List<Issue> = dbQuery {
         ids.map { it.value }.distinct().chunked(MAX_IN_LIST).flatMap { some ->
-            IssuesTable.selectAll()
+            outlines()
                 .where { (IssuesTable.id inList some) and IssuesTable.deletedAt.isNull() }
-                .toIssues()
+                .toIssues(omitted = true)
         }
     }
 
+    override suspend fun findOutlines(): List<Issue> = dbQuery {
+        outlines().where { IssuesTable.deletedAt.isNull() }.toIssues(omitted = true)
+    }
+
+    override suspend fun findDeletedOutlines(): List<Issue> = dbQuery {
+        outlines()
+            .where { IssuesTable.deletedAt.isNotNull() }
+            .orderBy(IssuesTable.deletedAt to SortOrder.DESC)
+            .toIssues(omitted = true)
+    }
+
+    override suspend fun descriptionsContaining(projectId: ProjectId?, text: String): Set<IssueId> = dbQuery {
+        val matching = IssuesTable.select(IssuesTable.id)
+            .where { IssuesTable.description.lowerCase() like containing(text.lowercase()) }
+        projectId?.let { matching.andWhere { IssuesTable.projectId eq it.value } }
+        matching.mapTo(HashSet()) { IssueId.fromString(it[IssuesTable.id].value) }
+    }
+
+    override suspend fun issueCounts(projectIds: Collection<ProjectId>): Map<ProjectId, Int> = dbQuery {
+        val number = IssuesTable.id.count()
+        val counts = IssuesTable.select(IssuesTable.projectId, number)
+            .where { (IssuesTable.projectId inList projectIds.map { it.value }) and IssuesTable.deletedAt.isNull() }
+            .groupBy(IssuesTable.projectId)
+            .associate { it[IssuesTable.projectId] to it[number].toInt() }
+        projectIds.associateWith { counts[it.value] ?: 0 }
+    }
+
+    /** Every column but the description, which is most of what a backlog weighs. */
+    private fun outlines(): Query = IssuesTable.select(IssuesTable.columns - IssuesTable.description)
+
     override suspend fun page(query: IssueQuery): Slice<Issue> = dbQuery {
-        val matching = IssuesTable.selectAll()
-            .where { (IssuesTable.projectId eq query.projectId.value) and IssuesTable.deletedAt.isNull() }
+        val matching = outlines().where { IssuesTable.deletedAt.isNull() }
+        query.projectId?.let { matching.andWhere { IssuesTable.projectId eq it.value } }
+        query.parentId?.let { matching.andWhere { IssuesTable.parentId eq it.value } }
+        query.among?.let { among -> matching.andWhere { IssuesTable.projectId inList among.map { it.value } } }
         // Early versions stored lower-case names.
         query.status?.let { matching.andWhere { IssuesTable.status.lowerCase() eq it.name.lowercase() } }
         query.type?.let { matching.andWhere { IssuesTable.type.lowerCase() eq it.name.lowercase() } }
@@ -414,10 +446,11 @@ class ExposedIssueRepository(
             IssueSort.PRIORITY -> listOf(IssuesTable.priority to SortOrder.DESC)
             IssueSort.UPDATED -> listOf(IssuesTable.updatedAt to SortOrder.DESC)
         }
-        val order = first + PROJECT_ORDER
+        val byProject = listOfNotNull((IssuesTable.projectId to SortOrder.ASC).takeIf { query.projectId == null })
+        val order = byProject + first + PROJECT_ORDER
         val items = matching.orderBy(*order.toTypedArray())
             .limit(query.limit).offset(query.offset.toLong())
-            .toIssues()
+            .toIssues(omitted = true)
         Slice(items, total)
     }
 
@@ -516,7 +549,7 @@ class ExposedIssueRepository(
         it[IssuesTable.projectId] = issue.projectId?.value
         it[IssuesTable.parentId] = issue.parentId?.value
         it[IssuesTable.title] = issue.title
-        it[IssuesTable.description] = issue.description
+        if (!issue.descriptionOmitted) it[IssuesTable.description] = issue.description
         it[IssuesTable.type] = issue.type.name
         it[IssuesTable.status] = issue.status.name
         it[IssuesTable.priority] = issue.priority.level
@@ -586,7 +619,7 @@ class ExposedIssueRepository(
     }
 
     /** Reconstitutes the selected issues, loading blockers and labels in one query each. */
-    private fun Query.toIssues(): List<Issue> {
+    private fun Query.toIssues(omitted: Boolean = false): List<Issue> {
         val rows = toList()
         if (rows.isEmpty()) return emptyList()
         val ids = rows.map { it[IssuesTable.id].value }
@@ -607,15 +640,16 @@ class ExposedIssueRepository(
 
         return rows.map { row ->
             val id = row[IssuesTable.id].value
-            row.toIssue(blockers[id].orEmpty(), labels[id].orEmpty())
+            row.toIssue(blockers[id].orEmpty(), labels[id].orEmpty(), omitted)
         }
     }
 
-    private fun ResultRow.toIssue(blockers: List<IssueId>, labels: List<String>): Issue {
+    private fun ResultRow.toIssue(blockers: List<IssueId>, labels: List<String>, omitted: Boolean): Issue {
         val snapshot = IssueSnapshot(
             id = IssueId.fromString(this[IssuesTable.id].value),
             title = this[IssuesTable.title],
-            description = this[IssuesTable.description],
+            description = if (omitted) null else this[IssuesTable.description],
+            descriptionOmitted = omitted,
             type = IssueType.fromString(this[IssuesTable.type]),
             status = IssueStatus.fromString(this[IssuesTable.status]),
             parentId = this[IssuesTable.parentId]?.let { IssueId.fromString(it) },

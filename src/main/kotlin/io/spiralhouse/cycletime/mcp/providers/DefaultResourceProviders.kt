@@ -1,5 +1,16 @@
 package io.spiralhouse.cycletime.mcp.providers
 
+import io.spiralhouse.cycletime.application.dto.LIST_PAGE
+import io.spiralhouse.cycletime.application.dto.ListPage
+import io.spiralhouse.cycletime.application.dto.ProjectDto
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import io.spiralhouse.cycletime.mcp.resources.ResourceProvider
 import io.spiralhouse.cycletime.mcp.resources.Resource
 import io.spiralhouse.cycletime.mcp.resources.ResourceContent
@@ -63,7 +74,7 @@ class DefaultProjectResourceProvider(
     }
     
     override suspend fun getResource(uri: String): Resource? {
-        return when (uri) {
+        return when (uri.substringBefore('?')) {
             "cycletime://projects" -> Resource(
                 uri = "cycletime://projects",
                 name = "CycleTime Projects",
@@ -94,10 +105,16 @@ class DefaultProjectResourceProvider(
     }
     
     override suspend fun readResource(uri: String): String {
-        return when (uri) {
+        return when (uri.substringBefore('?')) {
             "cycletime://projects" -> {
-                val projects = projectService.listProjects()
-                Json.encodeToString(projects)
+                val address = Address(uri)
+                val projects = projectService.listProjects(address.page)
+                address.listing(
+                    "projects",
+                    projects.projects.map { Json.encodeToJsonElement(it).without("issues") },
+                    projects.totalCount,
+                    "cycletime://projects/{id} gives one project with its description"
+                )
             }
             else -> {
                 if (uri.startsWith("cycletime://projects/")) {
@@ -107,7 +124,7 @@ class DefaultProjectResourceProvider(
                         val projectId = ProjectId(projectIdString)
                         val project = projectService.getProject(projectId)
                             ?: throw IllegalArgumentException("Project not found: $projectIdString")
-                        Json.encodeToString(project)
+                        oneProject(project)
                     } catch (e: Exception) {
                         throw IllegalArgumentException("Project not found: $projectIdString", e)
                     }
@@ -118,6 +135,14 @@ class DefaultProjectResourceProvider(
         }
     }
     
+    /** The project in full, but no more of its issues' ids than a page. */
+    private fun oneProject(project: ProjectDto): String {
+        if (project.issues.size <= LIST_PAGE) return Json.encodeToString(project)
+        val part = Json.encodeToJsonElement(project.copy(issues = project.issues.take(LIST_PAGE))).jsonObject
+        val more = "The first $LIST_PAGE issue ids. cycletime://issues?project=${project.id.value} lists them all"
+        return JsonObject(part + ("more" to JsonPrimitive(more))).toString()
+    }
+
     override suspend fun searchResources(query: String): List<Resource> {
         return listResources()
     }
@@ -175,7 +200,7 @@ class DefaultIssueResourceProvider(
     }
     
     override suspend fun getResource(uri: String): Resource? {
-        return when (uri) {
+        return when (uri.substringBefore('?')) {
             "cycletime://issues" -> Resource(
                 uri = "cycletime://issues",
                 name = "CycleTime Issues",
@@ -206,10 +231,17 @@ class DefaultIssueResourceProvider(
     }
     
     override suspend fun readResource(uri: String): String {
-        return when (uri) {
+        return when (uri.substringBefore('?')) {
             "cycletime://issues" -> {
-                val issues = issueService.listIssues()
-                Json.encodeToString(issues)
+                val address = Address(uri)
+                val projectId = address.parameter("project")?.let { ProjectId(it) }
+                val issues = issueService.listIssues(address.page, projectId)
+                address.listing(
+                    "issues",
+                    issues.issues.map { Json.encodeToJsonElement(it).without("description") },
+                    issues.totalCount,
+                    "cycletime://issues/{id} gives one task with its description"
+                )
             }
             else -> {
                 if (uri.startsWith("cycletime://issues/")) {
@@ -284,7 +316,7 @@ class DefaultSessionResourceProvider(
     }
     
     override suspend fun getResource(uri: String): Resource? {
-        return when (uri) {
+        return when (uri.substringBefore('?')) {
             "cycletime://sessions" -> Resource(
                 uri = "cycletime://sessions",
                 name = "CycleTime Sessions",
@@ -314,14 +346,16 @@ class DefaultSessionResourceProvider(
     }
     
     override suspend fun readResource(uri: String): String {
-        return when (uri) {
-            "cycletime://sessions" -> {
-                val sessions = sessionService.listActiveSessions()
-                Json.encodeToString(sessions)
-            }
-            "cycletime://sessions/active" -> {
-                val activeSessions = sessionService.listActiveSessions()
-                Json.encodeToString(activeSessions)
+        return when (uri.substringBefore('?')) {
+            "cycletime://sessions", "cycletime://sessions/active" -> {
+                val address = Address(uri)
+                val sessions = sessionService.listActiveSessions(address.page.limit, address.page.offset)
+                address.listing(
+                    "sessions",
+                    sessions.sessions.map { Json.encodeToJsonElement(it).without("currentContext") },
+                    sessions.totalCount,
+                    "cycletime://sessions/{id} gives one session with its context"
+                )
             }
             else -> {
                 if (uri.startsWith("cycletime://sessions/") && !uri.endsWith("/active")) {
@@ -350,3 +384,27 @@ class DefaultSessionResourceProvider(
         throw UnsupportedOperationException("Session resources are read-only")
     }
 }
+
+/** An address of a list, such as `cycletime://issues?offset=100`. */
+private class Address(uri: String) {
+    private val path = uri.substringBefore('?')
+    private val parameters = uri.substringAfter('?', "").split('&').filter { '=' in it }
+        .associate { it.substringBefore('=') to it.substringAfter('=') }
+    val page = ListPage.of(parameters["offset"], parameters["limit"])
+
+    fun parameter(name: String): String? = parameters[name]
+
+    /** One page of [name], with how many there are, where the rest is and how to read one whole. */
+    fun listing(name: String, entries: List<JsonElement>, total: Int, whole: String): String = buildJsonObject {
+        put(name, JsonArray(entries))
+        put("totalCount", total)
+        put("offset", page.offset)
+        page.following(total)?.let { offset ->
+            val kept = parameters.filterKeys { it != "offset" }.map { "${it.key}=${it.value}" }
+            put("next", "$path?" + (kept + "offset=$offset").joinToString("&"))
+        }
+        put("one", whole)
+    }.toString()
+}
+
+private fun JsonElement.without(vararg names: String) = JsonObject(jsonObject - names.toSet())

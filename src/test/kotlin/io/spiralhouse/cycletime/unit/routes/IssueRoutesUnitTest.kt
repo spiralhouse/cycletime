@@ -774,7 +774,7 @@ class IssueRoutesUnitTest : StringSpec({
 
         testWithMocks(
             issueServiceConfig = { service ->
-                coEvery { service.getIssuesByProject(testProject.id) } returns testIssues
+                coEvery { service.getIssuesByProject(testProject.id) } returns IssueListDto(testIssues, testIssues.size)
             }
         ) {
             val response = jsonClient().get("/api/v1/projects/${testProject.id.value}/issues")
@@ -792,7 +792,7 @@ class IssueRoutesUnitTest : StringSpec({
     "GET /api/v1/projects/{projectId}/issues should handle empty project" {
         testWithMocks(
             issueServiceConfig = { service ->
-                coEvery { service.getIssuesByProject(testProject.id) } returns emptyList()
+                coEvery { service.getIssuesByProject(testProject.id) } returns IssueListDto(emptyList(), 0)
             }
         ) {
             val response = jsonClient().get("/api/v1/projects/${testProject.id.value}/issues")

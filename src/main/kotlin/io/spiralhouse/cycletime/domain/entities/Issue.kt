@@ -32,7 +32,9 @@ data class IssueSnapshot(
     val labels: List<String> = emptyList(),
     val blockedReason: String? = null,
     val claimedBy: String? = null,
-    val claimedAt: Instant? = null
+    val claimedAt: Instant? = null,
+    /** The issue was read without its description, which a save must then leave as it is. */
+    val descriptionOmitted: Boolean = false
 )
 
 /**
@@ -62,8 +64,21 @@ class Issue private constructor(
 
     var title: String = state.title
         private set
-    var description: String? = state.description
+    /** True for an issue read without its description, as graph work and lists read them. */
+    var descriptionOmitted: Boolean = state.descriptionOmitted
         private set
+
+    private var text: String? = state.description
+
+    var description: String?
+        get() {
+            check(!descriptionOmitted) { "The description of this issue was not read" }
+            return text
+        }
+        private set(value) {
+            text = value
+            descriptionOmitted = false
+        }
     var status: IssueStatus = state.status
         private set
     var estimate: Estimate = state.estimate
@@ -287,7 +302,7 @@ class Issue private constructor(
         return IssueSnapshot(
             id = id,
             title = title,
-            description = description,
+            description = text,
             type = type,
             status = status,
             parentId = parentId,
@@ -304,7 +319,8 @@ class Issue private constructor(
             labels = labels,
             blockedReason = blockedReason,
             claimedBy = claimedBy,
-            claimedAt = claimedAt
+            claimedAt = claimedAt,
+            descriptionOmitted = descriptionOmitted
         )
     }
 

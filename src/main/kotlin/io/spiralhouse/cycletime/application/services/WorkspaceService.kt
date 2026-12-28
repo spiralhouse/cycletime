@@ -110,10 +110,13 @@ class WorkspaceService(
     private suspend fun describeAll(): String {
         val all = unitOfWork.execute { projectRepository.findAll() }
         if (all.isEmpty()) return "none yet"
-        return all.sortedBy { it.key ?: it.name }.joinToString(", ") { "${it.key ?: it.id.value} (${it.name})" }
+        val named = all.sortedBy { it.key ?: it.name }.take(MAX_NAMED)
+            .joinToString(", ") { "${it.key ?: it.id.value} (${it.name})" }
+        return if (all.size > MAX_NAMED) "$named and ${all.size - MAX_NAMED} more (project_list_projects)" else named
     }
 
     private companion object {
         const val MAX_PATH_LENGTH = 1000
+        const val MAX_NAMED = 20
     }
 }

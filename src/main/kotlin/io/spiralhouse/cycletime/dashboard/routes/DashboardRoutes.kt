@@ -2,6 +2,12 @@ package io.spiralhouse.cycletime.dashboard.routes
 
 import io.ktor.server.application.*
 import io.ktor.server.routing.*
+import io.ktor.http.HttpHeaders
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.response.header
+import io.spiralhouse.cycletime.application.dto.ListPage
+import io.spiralhouse.cycletime.api.routes.common.following
+import io.spiralhouse.cycletime.api.routes.common.listPage
 import io.spiralhouse.cycletime.api.routes.common.*
 import io.spiralhouse.cycletime.application.services.DashboardApplicationService
 import io.spiralhouse.cycletime.domain.valueobjects.IssueId
@@ -47,8 +53,10 @@ private fun Route.listProjectsRoute() {
 
         call.executeServiceCall {
             val service = call.service<DashboardApplicationService>()
-            val projects = service.listProjects()
-            call.respondOk(projects)
+            val page = call.listPage()
+            val projects = service.listProjects(page)
+            call.sayWhatIsLeftOut(page, projects.total)
+            call.respondOk(projects.items)
         }
     }
 }
@@ -113,7 +121,7 @@ private fun Route.getProjectHierarchyRoute() {
             val service = call.service<DashboardApplicationService>()
 
             try {
-                val hierarchy = service.getProjectHierarchy(projectId)
+                val hierarchy = service.getProjectHierarchy(projectId, call.listPage())
                 call.respondOk(hierarchy)
             } catch (e: IllegalArgumentException) {
                 // Project not found
@@ -177,8 +185,10 @@ private fun Route.getStorySubtasksRoute() {
             val service = call.service<DashboardApplicationService>()
 
             try {
-                val subtasks = service.getStorySubtasks(storyId)
-                call.respondOk(subtasks)
+                val page = call.listPage()
+                val subtasks = service.getStorySubtasks(storyId, page)
+                call.sayWhatIsLeftOut(page, subtasks.total)
+                call.respondOk(subtasks.items)
             } catch (e: IllegalArgumentException) {
                 // Story not found or not a story type
                 call.respondNotFound(
@@ -188,4 +198,10 @@ private fun Route.getStorySubtasksRoute() {
             }
         }
     }
+}
+
+/** For a list sent as a bare array: how many there are, and where the next part is. */
+private fun ApplicationCall.sayWhatIsLeftOut(page: ListPage, total: Int) {
+    response.header("X-Total-Count", total.toString())
+    following(page, total)?.let { response.header(HttpHeaders.Link, "<$it>; rel=\"next\"") }
 }

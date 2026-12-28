@@ -50,8 +50,12 @@ data class IssueResponse(
  */
 @Serializable
 data class IssueListResponse(
+    /** Without descriptions; `GET` of one issue gives it in full. */
     val issues: List<IssueResponse>,
-    val totalCount: Int
+    val totalCount: Int,
+    val offset: Int = 0,
+    /** Where the rest is, when [issues] are not all of them. */
+    val next: String? = null
 ) {
     companion object {
         /**
@@ -96,5 +100,7 @@ data class IssueHierarchyExtendedResponse(
     val issue: IssueResponse,
     val parent: IssueResponse?,
     val children: List<IssueResponse>,
-    val totalDescendants: Int
+    val totalDescendants: Int,
+    val totalChildren: Int = children.size,
+    val next: String? = null
 )

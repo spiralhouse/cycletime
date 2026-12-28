@@ -1,6 +1,7 @@
 package io.spiralhouse.cycletime.application.services
 
 import io.spiralhouse.cycletime.application.commands.*
+import io.spiralhouse.cycletime.application.dto.ListPage
 import io.spiralhouse.cycletime.application.dto.ProjectDto
 import io.spiralhouse.cycletime.application.dto.ProjectListDto
 import io.spiralhouse.cycletime.application.exceptions.ProjectNotFoundException
@@ -226,20 +227,15 @@ class ProjectApplicationService(
     /**
      * Retrieves all projects in the system.
      *
-     * Returns a complete list of all projects regardless of status.
-     * Projects are returned in their natural repository order (typically by creation date).
+     * One page of the live projects, by name, without descriptions or issue ids.
      *
-     * ## Performance Considerations:
-     * - Loads all projects into memory - consider pagination for large datasets
-     * - Each project includes its full issue ID list
-     * - Future enhancement: Add pagination support via limit/offset parameters
-     *
-     * @return ProjectListDto containing all projects and total count
+     * @return ProjectListDto containing the page and the total count
      */
-    suspend fun listProjects(): ProjectListDto {
+    suspend fun listProjects(page: ListPage = ListPage()): ProjectListDto {
         return unitOfWork.execute {
-            val projects = projectRepository.findAll()
-            ProjectListDto.fromProjects(projects)
+            val shown = projectRepository.page(null, page.offset, page.limit)
+            val counts = issueRepository.issueCounts(shown.items.map { it.id })
+            ProjectListDto(shown.items.map { ProjectDto.listed(it, counts[it.id] ?: 0) }, shown.total)
         }
     }
 
@@ -591,9 +587,7 @@ class ProjectApplicationService(
 
     /** The requested key if it is free, otherwise one derived from the name. */
     private suspend fun chooseKey(command: CreateProjectCommand): String {
-        val taken = (projectRepository.findAll() + projectRepository.findDeleted())
-            .mapNotNull { it.key }
-            .toSet()
+        val taken = projectRepository.keys().values.toSet()
         val requested = command.key?.trim()?.uppercase() ?: return ProjectKeys.derive(command.name, taken)
         if (!ProjectKeys.isValid(requested)) {
             throw ValidationException("Project key must be 2-10 letters or digits and start with a letter")

@@ -5,6 +5,8 @@ import io.ktor.server.request.*
 import io.ktor.server.routing.*
 import io.spiralhouse.cycletime.api.dto.*
 import io.spiralhouse.cycletime.api.middleware.ValidationMiddleware
+import io.spiralhouse.cycletime.api.routes.common.following
+import io.spiralhouse.cycletime.api.routes.common.listPage
 import io.spiralhouse.cycletime.api.routes.common.*
 import io.spiralhouse.cycletime.application.commands.CreateProjectCommand
 import io.spiralhouse.cycletime.application.commands.UpdateProjectCommand
@@ -253,8 +255,15 @@ private fun Route.listProjectsRoute() {
 
         call.executeServiceCall {
             val service = call.service<ProjectApplicationService>()
-            val projectList = service.listProjects()
-            call.respondOk(projectList.projects.toProjectListResponse())
+            val page = call.listPage()
+            val projectList = service.listProjects(page)
+            call.respondOk(
+                projectList.projects.toProjectListResponse().copy(
+                    totalCount = projectList.totalCount,
+                    offset = page.offset,
+                    next = call.following(page, projectList.totalCount)
+                )
+            )
         }
     }
 }

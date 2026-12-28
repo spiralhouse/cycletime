@@ -213,7 +213,7 @@ class PerformanceBaselineTest : StringSpec({
 
             // Load all issues for the project
             val projectIssues = issueService.getIssuesByProject(project.id)
-            projectIssues.size shouldBe 160
+            projectIssues.totalCount shouldBe 160
         }
 
         println("Project load time: ${loadTime}ms")

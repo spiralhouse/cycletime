@@ -135,7 +135,9 @@ data class WorkflowResponse(
 @Serializable
 data class WorkflowListResponse(
     val workflows: List<WorkflowResponse>,
-    val totalCount: Int
+    val totalCount: Int,
+    val offset: Int = 0,
+    val next: String? = null
 ) {
     companion object {
         /**

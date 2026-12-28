@@ -196,14 +196,39 @@ interface IssueRepository {
     suspend fun findByNumber(projectId: ProjectId, number: Int): Issue? =
         (findByProject(projectId) + findDeleted()).firstOrNull { it.projectId == projectId && it.number == number }
 
-    /** The live issues among [ids]. */
+    /** The live issues among [ids], without descriptions where the store can leave them out. */
     suspend fun findByIds(ids: Collection<IssueId>): List<Issue> = ids.toSet().mapNotNull { findById(it) }
 
-    /** One page of a project's live issues. */
+    /**
+     * One page of the live issues, without their descriptions where the store can leave them out.
+     * Over several projects, one project follows the other.
+     */
     suspend fun page(query: IssueQuery): Slice<Issue> {
-        val matching = findByProject(query.projectId).filter { query.matches(it) }.sortedWith(query.sort.comparator)
+        val all = query.projectId?.let { findByProject(it) } ?: findAll()
+        val matching = all.filter { query.matches(it) }
+            .sortedWith(compareBy<Issue> { it.projectId?.value }.then(query.sort.comparator))
         return Slice(matching.drop(query.offset).take(query.limit), matching.size)
     }
+
+    /**
+     * Every live issue, for work that needs the whole graph: next task, order, dependencies.
+     * Where the store can, it leaves the descriptions out; see [Issue.descriptionOmitted].
+     */
+    suspend fun findOutlines(): List<Issue> = findAll()
+
+    /** The soft-deleted issues, most recently deleted first, without descriptions likewise. */
+    suspend fun findDeletedOutlines(): List<Issue> = findDeleted()
+
+    /** The ids of the issues, deleted or not, whose description contains [text], in any case. */
+    suspend fun descriptionsContaining(projectId: ProjectId?, text: String): Set<IssueId> =
+        ((projectId?.let { findByProject(it) } ?: findAll()) + findDeleted())
+            .filter { (projectId == null || it.projectId == projectId) }
+            .filter { it.description?.contains(text, ignoreCase = true) == true }
+            .mapTo(HashSet()) { it.id }
+
+    /** How many live issues each project has. */
+    suspend fun issueCounts(projectIds: Collection<ProjectId>): Map<ProjectId, Int> =
+        projectIds.associateWith { findByProject(it).size }
 
     /** How many tasks (issues without live children) each project has in each status. */
     suspend fun taskCounts(projectIds: Collection<ProjectId>): Map<ProjectId, Map<IssueStatus, Int>> =

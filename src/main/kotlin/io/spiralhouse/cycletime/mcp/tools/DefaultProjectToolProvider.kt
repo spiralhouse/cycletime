@@ -2,6 +2,8 @@ package io.spiralhouse.cycletime.mcp.tools
 
 import io.spiralhouse.cycletime.application.commands.CreateProjectCommand
 import io.spiralhouse.cycletime.application.commands.UpdateProjectCommand
+import io.spiralhouse.cycletime.application.dto.LIST_PAGE
+import io.spiralhouse.cycletime.application.dto.ListPage
 import io.spiralhouse.cycletime.application.dto.ProjectDto
 import io.spiralhouse.cycletime.application.exceptions.ValidationException
 import io.spiralhouse.cycletime.application.services.IssueApplicationService
@@ -74,17 +76,27 @@ class DefaultProjectToolProvider(
                 "list_projects",
                 "List projects",
                 "All projects; deleted=true for deleted ones.",
-                listOf(flag("deleted"), flag("includeDeleted")),
+                listOf(flag("deleted"), flag("includeDeleted"), integer("offset")),
                 workspaces,
                 READ
             ) { args ->
-                val projects = when {
-                    args.flag("deleted") -> projectService.listDeletedProjects().projects
-                    args.flag("includeDeleted") ->
-                        projectService.listProjects().projects + projectService.listDeletedProjects().projects
-                    else -> projectService.listProjects().projects
+                val offset = (args.int("offset") ?: 0).coerceAtLeast(0)
+                val deleted = if (args.flag("deleted") || args.flag("includeDeleted")) {
+                    projectService.listDeletedProjects().projects
+                } else {
+                    emptyList()
                 }
-                compact("projects" to JsonArray(projects.map { summary(it) }))
+                // The live ones first, then the deleted ones: one list to page through
+                val live = if (args.flag("deleted")) null else projectService.listProjects(ListPage(offset))
+                val liveTotal = live?.totalCount ?: 0
+                val shown = live?.projects.orEmpty().let { page ->
+                    page + deleted.drop((offset - liveTotal).coerceAtLeast(0)).take(LIST_PAGE - page.size)
+                }
+                val total = liveTotal + deleted.size
+                compact(
+                    "projects" to JsonArray(shown.map { summary(it) }),
+                    "total" to total.takeIf { it > shown.size }
+                )
             },
             tool(
                 "get_status",
@@ -189,6 +201,8 @@ class DefaultProjectToolProvider(
         val held = issueService.heldElsewhere(open)
         val ready = open.filter { it.id !in held && graph.isReady(it) }
         val blocked = open.filter { !graph.isReady(it) && it.status != IssueStatus.IN_REVIEW }
+        val started = open.filter { it.status == IssueStatus.IN_PROGRESS }
+        val stuck = open.filter { it.blockedReason != null }
         return compact(
             "project" to project.key,
             "name" to project.name,
@@ -196,9 +210,10 @@ class DefaultProjectToolProvider(
             "ready" to ready.size,
             "heldElsewhere" to held.size.takeIf { it > 0 },
             "waiting" to blocked.size,
-            "inProgress" to open.filter { it.status == IssueStatus.IN_PROGRESS }.take(MAX_SHOWN)
-                .map { brief(board, it) },
-            "blocked" to open.filter { it.blockedReason != null }.take(MAX_SHOWN).map { brief(board, it) },
+            "inProgress" to started.take(MAX_SHOWN).map { brief(board, it) },
+            "inProgressTotal" to started.size.takeIf { it > MAX_SHOWN },
+            "blocked" to stuck.take(MAX_SHOWN).map { brief(board, it) },
+            "blockedTotal" to stuck.size.takeIf { it > MAX_SHOWN },
             "next" to result.choice?.issue?.let { brief(board, it) }
         )
     }

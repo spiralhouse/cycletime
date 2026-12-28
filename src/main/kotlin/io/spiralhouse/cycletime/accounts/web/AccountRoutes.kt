@@ -131,7 +131,7 @@ fun Route.accountRoutes(
             call.respondPage(
                 activityPage(
                     signedIn, accounts.membership(user, teamId), accounts.auditLog(user, teamId),
-                    accounts.members(user, teamId)
+                    accounts.members(user, teamId), accounts.auditCount(user, teamId)
                 )
             )
         }

@@ -31,6 +31,7 @@ import kotlinx.html.label
 import kotlinx.html.li
 import kotlinx.html.ol
 import kotlinx.html.option
+import kotlinx.html.nav
 import kotlinx.html.p
 import kotlinx.html.searchInput
 import kotlinx.html.section
@@ -180,7 +181,8 @@ private fun kotlinx.html.OL.card(view: ProjectBoard, issue: Issue) {
     }
 }
 
-fun FlowContent.issueDetails(view: IssueDetails, now: Instant) {
+/** @param from how far into the lists of other tasks the page starts */
+fun FlowContent.issueDetails(view: IssueDetails, now: Instant, from: Int = 0) {
     val (_, issue, board) = view
     val graph = board.graph
     val key = board.key(issue)
@@ -199,10 +201,14 @@ fun FlowContent.issueDetails(view: IssueDetails, now: Instant) {
         moveButtons(key, issue, IssueStatus.entries, issuePath(issue.id))
     }
 
-    related(board, "Subtasks", graph.children(issue))
+    val children = graph.children(issue)
+    val blockers = graph.blockers(issue)
+    val blocking = graph.blocking(issue)
+    related(board, "Subtasks", children, from)
     if (!graph.isLeaf(issue)) p("hint") { +"Its status follows its subtasks." }
-    related(board, "Blocked by", graph.blockers(issue))
-    related(board, "Blocks", graph.blocking(issue))
+    related(board, "Blocked by", blockers, from)
+    related(board, "Blocks", blocking, from)
+    relatedPages(issue, maxOf(children.size, blockers.size, blocking.size), from)
 
     h2 { +"Details" }
     dl("facts") {
@@ -231,8 +237,27 @@ private fun DL.fact(name: String, value: FlowContent.() -> Unit) {
     dd { value() }
 }
 
-private fun FlowContent.related(board: Board, title: String, issues: List<Issue>) {
+private const val MAX_RELATED = 50
+
+private fun FlowContent.related(board: Board, title: String, issues: List<Issue>, from: Int) {
     if (issues.isEmpty()) return
     h2 { +title }
-    ul("rows") { issues.sortedWith(TaskGraph.projectOrder).forEach { issueRow(board, it) } }
+    if (issues.size > MAX_RELATED) {
+        val shown = if (from < issues.size) "${from + 1} to ${minOf(from + MAX_RELATED, issues.size)}" else "None"
+        p("hint") { +"$shown of ${issues.size}" }
+    }
+    ul("rows") {
+        issues.sortedWith(TaskGraph.projectOrder).drop(from).take(MAX_RELATED).forEach { issueRow(board, it) }
+    }
+}
+
+/** The way through lists of other tasks too long to show at once. */
+private fun FlowContent.relatedPages(issue: Issue, longest: Int, from: Int) {
+    if (longest <= MAX_RELATED && from == 0) return
+    nav("pager") {
+        attributes["aria-label"] = "Pages"
+        fun to(offset: Int) = address(issuePath(issue.id), "from" to offset.takeIf { it > 0 })
+        if (from > 0) a(href = to(maxOf(0, from - MAX_RELATED)), classes = "button quiet") { +"Previous" }
+        if (from + MAX_RELATED < longest) a(href = to(from + MAX_RELATED), classes = "button quiet") { +"Next" }
+    }
 }

@@ -2,14 +2,16 @@ package io.spiralhouse.cycletime.domain.repositories
 
 import io.spiralhouse.cycletime.domain.entities.Issue
 import io.spiralhouse.cycletime.domain.services.TaskGraph
+import io.spiralhouse.cycletime.domain.valueobjects.IssueId
 import io.spiralhouse.cycletime.domain.valueobjects.IssueStatus
 import io.spiralhouse.cycletime.domain.valueobjects.IssueType
 import io.spiralhouse.cycletime.domain.valueobjects.Priority
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
 
-/** Which issues of one project to show, in which order, and which part of them. */
+/** Which live issues to show, in which order, and which part of them. */
 data class IssueQuery(
-    val projectId: ProjectId,
+    /** null for every project */
+    val projectId: ProjectId?,
     val status: IssueStatus? = null,
     val type: IssueType? = null,
     val priority: Priority? = null,
@@ -18,7 +20,10 @@ data class IssueQuery(
     val text: String? = null,
     val sort: IssueSort = IssueSort.ORDER,
     val offset: Int = 0,
-    val limit: Int = 50
+    val limit: Int = 50,
+    val parentId: IssueId? = null,
+    /** When set, only issues of these projects: what keeps a team to its own. */
+    val among: Set<ProjectId>? = null
 )
 
 /** [ORDER] is the order tasks are picked in when nothing else decides. */
@@ -26,6 +31,8 @@ enum class IssueSort { ORDER, PRIORITY, UPDATED }
 
 internal fun IssueQuery.matches(issue: Issue): Boolean =
     (status == null || issue.status == status) &&
+        (parentId == null || issue.parentId == parentId) &&
+        (among == null || issue.projectId in among) &&
         (type == null || issue.type == type) &&
         (priority == null || issue.priority == priority) &&
         (label == null || issue.labels.any { it.equals(label, ignoreCase = true) }) &&

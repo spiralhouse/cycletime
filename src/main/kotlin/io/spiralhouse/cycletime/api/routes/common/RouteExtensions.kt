@@ -8,6 +8,7 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.spiralhouse.cycletime.api.dto.ErrorResponse
 import io.spiralhouse.cycletime.api.middleware.ValidationMiddleware
+import io.spiralhouse.cycletime.application.dto.ListPage
 import io.spiralhouse.cycletime.application.exceptions.BusinessRuleViolationException
 import io.spiralhouse.cycletime.application.exceptions.ValidationException
 import io.spiralhouse.cycletime.application.exceptions.*
@@ -520,3 +521,10 @@ fun ApplicationCall.logApiOperation(operation: String, details: Map<String, Any?
     }
     logger.debug(logDetails)
 }
+/** The part of a list the caller asked for with `offset` and `limit`. */
+fun ApplicationCall.listPage(): ListPage =
+    ListPage.of(request.queryParameters["offset"], request.queryParameters["limit"])
+
+/** The address of the part after [page] of a list of [total] at [path], or null when it was the last. */
+fun ApplicationCall.following(page: ListPage, total: Int, path: String = request.path()): String? =
+    page.following(total)?.let { "$path?offset=$it&limit=${page.limit}" }

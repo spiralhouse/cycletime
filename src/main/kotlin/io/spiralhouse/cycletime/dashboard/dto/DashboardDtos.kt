@@ -108,8 +108,14 @@ data class ProjectHierarchyDTO(
     val project: ProjectViewDTO,
     val epics: List<IssueHierarchyNode>,
     val orphanedStories: List<IssueHierarchyNode>,
-    val statistics: ProjectStatistics
+    /** Of every issue, however many the tree shows. */
+    val statistics: ProjectStatistics,
+    val page: HierarchyPage
 )
+
+/** The tree holds [limit] issues from [offset] in project order, with their parents, of [total]. */
+@Serializable
+data class HierarchyPage(val offset: Int, val limit: Int, val total: Int, val next: String? = null)
 
 /**
  * Recursive issue hierarchy node for tree visualization.
