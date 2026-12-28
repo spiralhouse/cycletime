@@ -11,7 +11,7 @@ last_updated: 2025-11-22
 
 # ADR-008: Soft Deletion with Paranoid Pattern and 30-Day Retention
 
-> **Status of the retention job (December 2026):** not running. Nothing is removed after 30 days yet. See [Restore deleted projects and tasks](../../guides/operations/soft-deletion-recovery.md).
+> **Status of the retention job (December 2026):** running daily, with the period chosen in Settings (30 days unless changed). See [Restore deleted projects and tasks](../../guides/operations/soft-deletion-recovery.md).
 
 ## Status
 Accepted
@@ -144,6 +144,11 @@ graph TD
    - **Parent-First Validation**: Cannot restore child if parent is deleted
    - **No Auto-Restore**: Children are not automatically restored with parent
    - **Idempotent Operations**: Restore on already-active item succeeds silently
+
+> **Note, 2026-12-28 (awaiting the owner's confirmation).** Restoring a project now departs from "No Auto-Restore":
+> it also restores the issues that the same project deletion removed, and reports how many came back. Issues
+> deleted earlier by hand stay deleted. Restoring a single issue still does not restore its children. The switch is
+> `restoresIssuesWithProject` in `ExposedProjectRepository`; setting it to `false` returns to the rule above.
 
 ## Implementation Strategy
 

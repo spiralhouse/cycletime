@@ -6,7 +6,7 @@ description: "What CycleTime does not do, on purpose or not yet, and the limits 
 dependencies: []
 related: [../architecture/decisions/ADR-010-launch-architecture.md, next-task.md, ../guides/sync.md, ../guides/team-server.md, PRD.md]
 keywords: [limits, limitations, scope, boundaries, platforms]
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 ---
 
 # Limits
@@ -45,8 +45,7 @@ These are left out so that CycleTime stays small. We do not plan to add them.
 - **Do not put `~/.cycletime` on a network drive or in a synced folder.** The database needs a real local disk.
 - **Automatic backups are on the same disk.** Copy one elsewhere if you need it to survive the disk.
 - **Backups are for everything.** You cannot restore a single project from one.
-- **Restoring a deleted project does not restore its tasks.** They are [restored one at a time](../guides/operations/soft-deletion-recovery.md).
-- **Deleted things are not erased yet.** They are hidden and kept, also after the 30 days for which restoring is promised. If something must be gone, delete the database and its backups.
+- **Deleting hides first and erases later.** Deleted things are kept for 30 days unless you chose otherwise in Settings, then a daily clean-up removes them. Backups made before that still hold them. If something must be gone now, delete the database and its backups.
 
 ## Tasks
 
