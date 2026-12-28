@@ -136,11 +136,11 @@ jobs:
         run: |
           for asset in assets/*.gz; do
             platform=${asset#assets/cycletime-"$VERSION"-}
-            folder=try/${platform%.gz}/cycletime-plugin
-            python3 scripts/assemble_plugin.py --version "$VERSION" --out "$folder" --bundle --program ./program "$asset"
-            tar -czf "try/cycletime-plugin-$platform" -C "try/${platform%.gz}" cycletime-plugin
+            platform=${platform%.gz}
+            folder=cycletime-$VERSION-$platform
+            python3 scripts/assemble_plugin.py --version "$VERSION" --out "try/$folder" --bundle --program ./program "$asset"
+            tar -czf "try/$folder.tar.gz" -C try "$folder"
           done
-          for file in try/*.gz; do mv "$file" "${file%.gz}.tar.gz"; done
 
       - uses: actions/upload-artifact@v4
         with:
@@ -158,28 +158,28 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: try-macos-arm64
-          path: try/cycletime-plugin-macos-arm64.tar.gz
+          path: try/cycletime-${{ inputs.version }}-macos-arm64.tar.gz
           compression-level: 0
           retention-days: 7
 
       - uses: actions/upload-artifact@v4
         with:
           name: try-macos-x64
-          path: try/cycletime-plugin-macos-x64.tar.gz
+          path: try/cycletime-${{ inputs.version }}-macos-x64.tar.gz
           compression-level: 0
           retention-days: 7
 
       - uses: actions/upload-artifact@v4
         with:
           name: try-linux-x64
-          path: try/cycletime-plugin-linux-x64.tar.gz
+          path: try/cycletime-${{ inputs.version }}-linux-x64.tar.gz
           compression-level: 0
           retention-days: 7
 
       - uses: actions/upload-artifact@v4
         with:
           name: try-linux-arm64
-          path: try/cycletime-plugin-linux-arm64.tar.gz
+          path: try/cycletime-${{ inputs.version }}-linux-arm64.tar.gz
           compression-level: 0
           retention-days: 7
 
@@ -241,17 +241,17 @@ jobs:
       - name: Install the try-out plugin the way someone who downloaded it does
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         env:
-          PLATFORM: ${{ matrix.platform }}
+          FOLDER: cycletime-${{ inputs.version }}-${{ matrix.platform }}
         run: |
           spctl --status || true
           cd try
-          xattr -w com.apple.quarantine "0083;00000000;Safari;" "cycletime-plugin-$PLATFORM.tar.gz"
-          tar -xzf "cycletime-plugin-$PLATFORM.tar.gz"
-          echo "Files marked after unpacking: $(xattr -lr cycletime-plugin | grep -c com.apple.quarantine || true)"
-          xattr -w -r com.apple.quarantine "0083;00000000;Safari;" cycletime-plugin
-          xattr -d -r com.apple.quarantine cycletime-plugin
+          xattr -w com.apple.quarantine "0083;00000000;Safari;" "$FOLDER.tar.gz"
+          tar -xzf "$FOLDER.tar.gz"
+          echo "Files marked after unpacking: $(xattr -lr "$FOLDER" | grep -c com.apple.quarantine || true)"
+          xattr -w -r com.apple.quarantine "0083;00000000;Safari;" "$FOLDER"
+          xattr -d -r com.apple.quarantine "$FOLDER"
           env -i HOME="$HOME" TMPDIR="$RUNNER_TEMP" PATH="$OLDPWD/claude:/usr/bin:/bin:/usr/sbin:/sbin" \
-            /bin/sh ../scripts/test-plugin-install.sh cycletime-plugin
+            /bin/sh ../scripts/test-plugin-install.sh "$FOLDER"
 
       - name: Install and use the plugin on a clean Linux
         if: ${{ !cancelled() && runner.os == 'Linux' }}
