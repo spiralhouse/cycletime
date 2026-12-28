@@ -4,6 +4,9 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.http.content.LocalFileContent
+import kotlinx.coroutines.withTimeoutOrNull
+import java.nio.file.Files
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
@@ -40,6 +43,29 @@ private const val STRIPE_PAGES = "https://checkout.stripe.com https://billing.st
 
 private val logger = LoggerFactory.getLogger("Billing")
 
+/** Not behind the sign-in gate, so it takes its own place among the requests worked on. */
+private suspend fun ApplicationCall.sendExport(
+    export: TeamExport,
+    gate: WorkGate,
+    userId: String,
+    teamId: String
+) {
+    val file = Files.createTempFile("cycletime-export-", ".json")
+    try {
+        gate.serve(this, userId) {
+            export.write(userId, teamId, file)
+            response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"cycletime-export.json\"")
+            response.header(HttpHeaders.CacheControl, "no-store")
+            // The place is free again by now; the download itself has its own limit.
+            withTimeoutOrNull(export.timeLimit) {
+                respond(LocalFileContent(file.toFile(), ContentType.Application.Json))
+            } ?: logger.info("Gave up on an export download that took longer than {}", export.timeLimit)
+        }
+    } finally {
+        Files.deleteIfExists(file)
+    }
+}
+
 fun Route.billingRoutes(
     billing: BillingService,
     webhook: StripeWebhook?,
@@ -50,13 +76,15 @@ fun Route.billingRoutes(
 ) {
     get("/teams/{teamId}/export") {
         val signedIn = auth.requireSignedIn(call) ?: return@get
-        // Not behind the sign-in gate, so it takes its own place among the requests worked on.
-        gate.serve(call, signedIn.user.id) {
-            call.handlingAccountErrors {
-                val data = export.export(signedIn.user.id, call.parameters["teamId"].orEmpty())
-                call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"cycletime-export.json\"")
-                call.response.header(HttpHeaders.CacheControl, "no-store")
-                call.respondText(data.toString(), ContentType.Application.Json)
+        call.handlingAccountErrors {
+            val teamId = call.parameters["teamId"].orEmpty()
+            accounts.membership(signedIn.user.id, teamId) // a stranger learns nothing about downloads
+            val started = export.alone(teamId) { call.sendExport(export, gate, signedIn.user.id, teamId) }
+            if (!started) {
+                call.respondText(
+                    "This team's export is already being downloaded. Try again when that has finished.",
+                    status = HttpStatusCode.TooManyRequests
+                )
             }
         }
     }

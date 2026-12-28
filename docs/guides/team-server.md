@@ -89,6 +89,8 @@ we ship does so.
   `CYCLETIME_CONCURRENT_REQUESTS` changes the number. Further requests wait their turn. One that
   would wait more than 20 seconds, or finds the queue full, is answered `503` before anything is
   done, so it is safe to send again. A higher number needs more memory.
+- "Download everything as JSON" runs once at a time per team; a second request meanwhile is
+  answered `429`. A download still unfinished after 10 minutes is cut off.
 
 `scripts/test-team-compose.sh` checks this set-up against floods of connections and running out of
 memory.
