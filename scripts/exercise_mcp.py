@@ -126,6 +126,8 @@ def main():
     tools = call("tools/list")["result"]["tools"]
 
     second, third = walk(use)
+    if sys.argv[1] == "--stdio":
+        use("project_link_folder", {"project": "EXE"}, "EXE")
     state = pathlib.Path(os.environ.get("CYCLETIME_HOME", "/nonexistent"), "server.json")
     if sys.argv[1] == "--stdio" and state.exists():
         info = json.loads(state.read_text())

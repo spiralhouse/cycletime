@@ -24,10 +24,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: macos-arm64, runner: macos-15 }
-          - { platform: macos-x64, runner: macos-15-intel }
-          - { platform: linux-x64, runner: ubuntu-24.04, container: 'ubuntu:20.04' }
-          - { platform: linux-arm64, runner: ubuntu-24.04-arm, container: 'ubuntu:20.04' }
+          - { platform: macos-arm64, runner: macos-15, graalvm: '25.0.2' }
+          # The last community build of GraalVM for Intel Macs
+          - { platform: macos-x64, runner: macos-15-intel, graalvm: '25.0.1' }
+          - { platform: linux-x64, runner: ubuntu-24.04, graalvm: '25.0.2', container: 'ubuntu:20.04' }
+          - { platform: linux-arm64, runner: ubuntu-24.04-arm, graalvm: '25.0.2', container: 'ubuntu:20.04' }
     env:
       ASSET: cycletime-${{ inputs.version }}-${{ matrix.platform }}.gz
     steps:
@@ -42,8 +43,14 @@ jobs:
 
       - uses: graalvm/setup-graalvm@v1
         with:
-          java-version: '21'
+          java-version: ${{ matrix.graalvm }}
           distribution: graalvm-community
+
+      # Gradle and the Kotlin compiler stay on 21, the version the jar is made for
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -58,6 +65,21 @@ jobs:
             -Dorg.gradle.jvmargs="-Xmx1536m -XX:MaxMetaspaceSize=768m"
           gzip -9 -n -c build/native/nativeCompile/cycletime >"$ASSET"
           ls -l build/native/nativeCompile/cycletime "$ASSET"
+
+      - name: Check the oldest macOS it runs on
+        if: runner.os == 'macOS'
+        run: |
+          minimum=$(otool -l build/native/nativeCompile/cycletime |
+            awk '/LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX/ { found = 1 } found && ($1 == "minos" || $1 == "version") { print $2; exit }')
+          echo "The program asks for macOS $minimum"
+          [ "$minimum" = 11.0 ]
+
+      - name: Check the oldest glibc it runs on
+        if: runner.os == 'Linux'
+        run: |
+          newest=$(readelf -VW build/native/nativeCompile/cycletime | grep -oE 'Name: GLIBC_[0-9.]+' | cut -c7- | sort -Vu | tail -1)
+          echo "The program asks for $newest"
+          [ "$(printf '%s\n' "$newest" GLIBC_2.31 | sort -V | tail -1)" = GLIBC_2.31 ]
 
       - uses: actions/upload-artifact@v4
         with:

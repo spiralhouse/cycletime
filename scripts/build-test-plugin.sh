@@ -32,7 +32,7 @@ if [ "$kind" = jar ]; then
     cp "$program" "$asset"
 else
     if [ -z "$binary" ]; then
-        : "${GRAALVM_HOME:?set GRAALVM_HOME to a GraalVM 21, or use --jar}"
+        : "${GRAALVM_HOME:?set GRAALVM_HOME to a GraalVM 25, or use --jar}"
         ${GRADLE:-./gradlew} -q nativeCompile
         binary=$repo/build/native/nativeCompile/cycletime
     fi
