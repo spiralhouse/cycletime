@@ -218,6 +218,12 @@ class Issue private constructor(
         claimedAt = timeProvider.now()
     }
 
+    /** Keeps the claim under another name, as last alive at [since]. */
+    fun moveClaim(session: String, since: Instant) {
+        claimedBy = session
+        claimedAt = since
+    }
+
     /**
      * The claiming session went away with the work unfinished. It holds nothing any more, but
      * the claim is remembered so that the task is offered first.

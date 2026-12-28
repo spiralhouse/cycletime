@@ -13,6 +13,8 @@ import io.ktor.server.response.*
 import io.ktor.sse.*
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.spiralhouse.cycletime.application.context.McpSession
+import io.spiralhouse.cycletime.application.context.currentCaller
+import io.spiralhouse.cycletime.application.context.ownedSessionName
 import io.spiralhouse.cycletime.application.context.currentRequestContext
 import io.spiralhouse.cycletime.application.dto.SessionDto
 import io.spiralhouse.cycletime.application.exceptions.ApplicationException
@@ -65,14 +67,25 @@ class StreamableHttpHandler(
     private val toolProviders: List<io.spiralhouse.cycletime.mcp.tools.ToolProvider> = emptyList(),
     private val resourceProviders: List<io.spiralhouse.cycletime.mcp.resources.ResourceProvider> = emptyList(),
     private val config: StreamableHttpConfig = StreamableHttpConfig(),
-    private val onSessionEnd: suspend (String) -> Unit = {}
+    private val onSessionEnd: suspend (String) -> Unit = {},
+    /** The server itself ended a session, named as its claims are held. */
+    private val onSessionEnded: suspend (String) -> Unit = {}
 ) {
     private val liveSessions = LiveSessions(config.maxSessionsPerCaller, config.maxSessions)
 
     /** Ends what [sessionId]'s use pushes over the limits. A local server has none. */
     private suspend fun count(call: ApplicationCall, sessionId: String) {
         val person = call.signedIn?.takeUnless { it.isLocalOwner } ?: return
-        liveSessions.used(person.userId, sessionId).forEach { sessionManager.endSession(it) }
+        liveSessions.used(person.userId, sessionId).forEach { end(it) }
+    }
+
+    /** Ends every session of a person who has signed out everywhere; their programs open new ones. */
+    suspend fun endAll(userId: String) = liveSessions.endAll(userId).forEach { end(it) }
+
+    private suspend fun end(session: String) {
+        sessionManager.endSession(session)
+        val owner = liveSessions.ownerOfEnded(session) ?: return
+        onSessionEnded(ownedSessionName(owner, session, plain = true))
     }
 
     companion object {
@@ -748,7 +761,7 @@ class StreamableHttpHandler(
                 buildToolsCallResponse(id, requestObj)
             }
             METHOD_SESSION_END -> {
-                onSessionEnd(currentRequestContext()?.clientSession ?: sessionId ?: "anonymous")
+                onSessionEnd(withContext(McpSession(sessionId ?: "anonymous")) { currentCaller() })
                 buildSuccessResponse(id, buildJsonObject {})
             }
             else -> buildErrorResponse(id, ERROR_CODE_METHOD_NOT_FOUND, "Method not found: $method")

@@ -67,6 +67,7 @@ internal suspend fun describeNext(
         "ready" to choice.readyCount,
         "alsoInProgress" to alsoInProgress(board, result),
         "alsoInProgressTotal" to result.othersInProgress.size.takeIf { it > MAX_SHOWN },
+        "resume" to howToResume(board, result),
         "done" to "${result.total - result.unfinished}/${result.total}",
         "then" to if (claim) {
             "issue_start_issue, and issue_complete_issue when finished"
@@ -80,6 +81,11 @@ private fun alsoInProgress(board: Board, result: NextTaskResult): List<String> =
     result.othersInProgress.take(MAX_SHOWN)
         .map { (issue, who) -> "${board.key(issue)} ${OneLine.shown(issue.title)} ($who)" }
 
+private fun howToResume(board: Board, result: NextTaskResult): String? =
+    board.keys(result.leftInOwnSessions.take(MAX_SHOWN)).takeIf { it.isNotEmpty() }?.joinToString(", ")?.let {
+        "Another session of yours started $it. If that session is over, go on with it: issue_start_issue"
+    }
+
 private fun nothingReady(board: Board, result: NextTaskResult): JsonObject = compact(
     "message" to when {
         result.total == 0 -> "No tasks yet. Add them with issue_create_issue_hierarchy"
@@ -89,6 +95,7 @@ private fun nothingReady(board: Board, result: NextTaskResult): JsonObject = com
     "done" to "${result.total - result.unfinished}/${result.total}",
     "alsoInProgress" to alsoInProgress(board, result),
     "alsoInProgressTotal" to result.othersInProgress.size.takeIf { it > MAX_SHOWN },
+    "resume" to howToResume(board, result),
     "waiting" to result.waiting.take(MAX_SHOWN).map {
         compact(
             "key" to board.key(it.issue),

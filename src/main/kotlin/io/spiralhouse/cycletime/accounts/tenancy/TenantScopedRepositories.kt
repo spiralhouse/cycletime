@@ -10,12 +10,14 @@ import io.spiralhouse.cycletime.domain.exceptions.ProjectNotFoundException
 import io.spiralhouse.cycletime.domain.exceptions.SessionNotFoundException
 import io.spiralhouse.cycletime.domain.exceptions.ValidationException
 import io.spiralhouse.cycletime.domain.repositories.AgentStateRepository
+import io.spiralhouse.cycletime.domain.repositories.Takeover
 import io.spiralhouse.cycletime.domain.repositories.AuditLogRepository
 import io.spiralhouse.cycletime.domain.repositories.SessionHolder
 import io.spiralhouse.cycletime.domain.repositories.SessionRepository
 import io.spiralhouse.cycletime.domain.repositories.WorkflowRepository
 import io.spiralhouse.cycletime.domain.valueobjects.AuditLogId
 import io.spiralhouse.cycletime.domain.valueobjects.OneLine
+import io.spiralhouse.cycletime.domain.valueobjects.IssueId
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
 import io.spiralhouse.cycletime.domain.valueobjects.SessionKey
 import io.spiralhouse.cycletime.domain.valueobjects.WorkflowId
@@ -175,6 +177,17 @@ class TenantScopedAgentStateRepository(
             }
         }
     }
+
+    override suspend fun program(clientSession: String): String? =
+        tenancy.teams().firstNotNullOfOrNull { inner.program("$it/$clientSession") }
+
+    // A session's name has its person's id in it, and the caller has already found the task.
+    override suspend fun recordTakeover(issue: IssueId, from: String, takeover: Takeover) =
+        inner.recordTakeover(issue, from, takeover)
+
+    override suspend fun takeover(issue: IssueId, session: String): Takeover? = inner.takeover(issue, session)
+
+    override suspend fun forgetTakeover(issue: IssueId, session: String) = inner.forgetTakeover(issue, session)
 
     private fun holdersIn(team: String): Query = IssuesTable.innerJoin(ProjectsTable)
         .select(concat(stringLiteral("$team/"), IssuesTable.claimedBy))

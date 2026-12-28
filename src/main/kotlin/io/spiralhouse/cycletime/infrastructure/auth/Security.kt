@@ -19,11 +19,11 @@ import io.ktor.server.response.header
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.response.respondText
 import io.ktor.util.AttributeKey
+import io.spiralhouse.cycletime.application.context.ownedSessionName
 import io.spiralhouse.cycletime.application.context.Principal
 import io.spiralhouse.cycletime.application.context.RequestContext
 import io.spiralhouse.cycletime.infrastructure.config.RunMode
 import kotlinx.coroutines.withContext
-import java.security.MessageDigest
 
 /**
  * A successful sign-in.
@@ -32,6 +32,13 @@ import java.security.MessageDigest
  *   so writes must also prove they come from our own pages
  */
 data class Authenticated(val principal: Principal, val ambient: Boolean = false)
+
+/** What ends the agent sessions of a user who signs out everywhere; set by what keeps them. */
+fun interface SignedOutEverywhere {
+    suspend fun endSessions(userId: String)
+}
+
+val SignedOutEverywhereKey = AttributeKey<SignedOutEverywhere>("cycletime.signed-out-everywhere")
 
 /** One way of signing in. Returns null when the call does not carry this kind of credential. */
 fun interface RequestAuthenticator {
@@ -176,10 +183,9 @@ fun Application.installSecurity(security: Security) {
  */
 private fun ownSession(signIn: Authenticated, clientSession: String?, mcpSession: String?): String? {
     if (signIn.principal.isLocalOwner && !signIn.ambient) return clientSession
-    return (clientSession ?: mcpSession)?.let { named ->
-        val digest = MessageDigest.getInstance("SHA-256").digest(named.toByteArray())
-        "${signIn.principal.userId}|" + digest.take(16).joinToString("") { "%02x".format(it) }
-    }
+    val userId = signIn.principal.userId
+    return clientSession?.let { ownedSessionName(userId, it, plain = false) }
+        ?: mcpSession?.let { ownedSessionName(userId, it, plain = true) }
 }
 
 private fun decodeWorkspace(header: String): String? {

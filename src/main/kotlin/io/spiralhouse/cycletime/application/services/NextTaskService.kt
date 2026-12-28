@@ -1,6 +1,7 @@
 package io.spiralhouse.cycletime.application.services
 
 import io.spiralhouse.cycletime.application.context.currentCaller
+import io.spiralhouse.cycletime.application.context.endedSessionName
 import io.spiralhouse.cycletime.domain.entities.Issue
 import io.spiralhouse.cycletime.domain.repositories.AgentStateRepository
 import io.spiralhouse.cycletime.domain.repositories.IssueRepository
@@ -29,7 +30,9 @@ data class NextTaskResult(
     /** Tasks of the project that other live sessions are working on, each with whose session it is. */
     val othersInProgress: List<Pair<Issue, String>> = emptyList(),
     /** The description of the chosen task. */
-    val description: String? = null
+    val description: String? = null,
+    /** Started by another session of the caller's person that cannot say when it is over. */
+    val leftInOwnSessions: List<Issue> = emptyList()
 ) {
     /** Why [choice] is the next task, in words. */
     fun why(board: Board): String? = choice?.let {
@@ -82,7 +85,10 @@ class NextTaskService(
                         .filter { it.status == IssueStatus.IN_PROGRESS && it.id in held && it.id != choice?.issue?.id }
                         .sortedWith(TaskGraph.projectOrder)
                         .map { it to (held.getValue(it.id).who ?: "another session") },
-                    description = choice?.let { issueRepository.findById(it.issue.id)?.description }
+                    description = choice?.let { issueRepository.findById(it.issue.id)?.description },
+                    leftInOwnSessions = open
+                        .filter { it.status == IssueStatus.IN_PROGRESS && held[it.id]?.takeable == true }
+                        .sortedWith(TaskGraph.projectOrder)
                 )
             }
         }
@@ -100,6 +106,23 @@ class NextTaskService(
      * comes first for the next session.
      */
     suspend fun interrupted(clientSession: String) = letGo(clientSession) { false }
+
+    /**
+     * The server ended this session itself. Its person's next session is offered what it had;
+     * others only once its hold would have run out.
+     */
+    suspend fun ended(clientSession: String) {
+        graphLock.withLock {
+            unitOfWork.execute {
+                val heard = agentState.lastActivity(listOf(clientSession))[clientSession]
+                issueRepository.findOutlines().filter { it.claimedBy == clientSession }.forEach { issue ->
+                    val since = issue.claimedAt ?: return@forEach
+                    issue.moveClaim(endedSessionName(clientSession), listOfNotNull(since, heard).max())
+                    issueRepository.save(issue)
+                }
+            }
+        }
+    }
 
     private suspend fun letGo(clientSession: String, forget: (Issue) -> Boolean) {
         graphLock.withLock {

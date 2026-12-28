@@ -12,7 +12,8 @@ class LiveSessions(private val perCaller: Int, private val total: Int) {
     private val held = HashMap<String, LinkedHashSet<String>>()
     private val owners = HashMap<String, String>()
     private val programs = HashMap<String, String>()
-    private val ended = LinkedHashSet<String>()
+    /** Ended sessions and whose they were. */
+    private val ended = LinkedHashMap<String, String>()
 
     /** Notes that [caller] has just used [session] and returns the sessions to end for it. */
     @Synchronized
@@ -26,6 +27,13 @@ class LiveSessions(private val perCaller: Int, private val total: Int) {
         while (owners.size > total) over += end(held.maxBy { it.value.size }.key)
         return over
     }
+
+    /** Ends all of [caller]'s sessions and returns them. */
+    @Synchronized
+    fun endAll(caller: String): List<String> = List(held[caller]?.size ?: 0) { end(caller) }
+
+    @Synchronized
+    fun ownerOfEnded(session: String): String? = ended[session]
 
     /** Remembers what [caller]'s program calls itself, for as long as their [session] lives. */
     @Synchronized
@@ -46,8 +54,8 @@ class LiveSessions(private val perCaller: Int, private val total: Int) {
         if (own.isEmpty()) held.remove(caller)
         owners.remove(session)
         programs.remove(session)
-        ended.add(session)
-        if (ended.size > REMEMBERED_ENDED) ended.remove(ended.first())
+        ended[session] = caller
+        if (ended.size > REMEMBERED_ENDED) ended.remove(ended.keys.first())
         return session
     }
 }

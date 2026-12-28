@@ -2,11 +2,14 @@ package io.spiralhouse.cycletime.infrastructure.persistence
 
 import io.spiralhouse.cycletime.domain.repositories.AgentStateRepository
 import io.spiralhouse.cycletime.domain.repositories.SessionHolder
+import io.spiralhouse.cycletime.domain.repositories.Takeover
 import io.spiralhouse.cycletime.domain.services.SystemTimeProvider
 import io.spiralhouse.cycletime.domain.services.TimeProvider
+import io.spiralhouse.cycletime.domain.valueobjects.IssueId
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
 import io.spiralhouse.cycletime.infrastructure.database.ClientSessionsTable
 import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
+import io.spiralhouse.cycletime.infrastructure.database.TaskTakeoversTable
 import io.spiralhouse.cycletime.infrastructure.database.WorkspacesTable
 import kotlinx.datetime.Instant
 import org.jetbrains.exposed.sql.Database
@@ -81,6 +84,36 @@ class ExposedAgentStateRepository(
 
     /** One person's own server has nobody to name. */
     override suspend fun holders(clientSessions: Collection<String>): Map<String, SessionHolder> = emptyMap()
+
+    override suspend fun program(clientSession: String): String? = dbQuery {
+        ClientSessionsTable
+            .selectAll()
+            .where { ClientSessionsTable.id eq clientSession }
+            .singleOrNull()
+            ?.get(ClientSessionsTable.clientName)
+    }
+
+    override suspend fun recordTakeover(issue: IssueId, from: String, takeover: Takeover): Unit = dbQuery {
+        TaskTakeoversTable.deleteWhere { (issueId eq issue.value) and (clientSession eq from) }
+        TaskTakeoversTable.insert {
+            it[issueId] = issue.value
+            it[clientSession] = from
+            it[program] = takeover.program
+            it[takenAt] = takeover.at
+        }
+    }
+
+    override suspend fun takeover(issue: IssueId, session: String): Takeover? = dbQuery {
+        TaskTakeoversTable
+            .selectAll()
+            .where { (TaskTakeoversTable.issueId eq issue.value) and (TaskTakeoversTable.clientSession eq session) }
+            .singleOrNull()
+            ?.let { Takeover(it[TaskTakeoversTable.program], it[TaskTakeoversTable.takenAt]) }
+    }
+
+    override suspend fun forgetTakeover(issue: IssueId, session: String): Unit = dbQuery {
+        TaskTakeoversTable.deleteWhere { (issueId eq issue.value) and (clientSession eq session) }
+    }
 
     override suspend fun lastActivity(clientSessions: Collection<String>): Map<String, Instant> = dbQuery {
         if (clientSessions.isEmpty()) {

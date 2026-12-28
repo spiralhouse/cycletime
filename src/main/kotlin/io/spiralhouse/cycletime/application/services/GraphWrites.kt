@@ -1,6 +1,9 @@
 package io.spiralhouse.cycletime.application.services
 
 import io.spiralhouse.cycletime.application.context.currentRequestContext
+import io.spiralhouse.cycletime.application.context.isEndedSessionName
+import io.spiralhouse.cycletime.application.context.isPlainSessionName
+import io.spiralhouse.cycletime.application.context.isSessionOfCallingAgentsPerson
 import io.spiralhouse.cycletime.domain.entities.Issue
 import io.spiralhouse.cycletime.domain.repositories.AgentStateRepository
 import io.spiralhouse.cycletime.domain.repositories.SessionHolder
@@ -8,6 +11,7 @@ import io.spiralhouse.cycletime.domain.services.TimeProvider
 import io.spiralhouse.cycletime.domain.valueobjects.IssueId
 import io.spiralhouse.cycletime.domain.valueobjects.IssueStatus
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.datetime.Instant
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -35,7 +39,17 @@ internal val Issue.isStartedOnDashboard: Boolean get() = claimedBy?.startsWith(D
  * @property unnamed the same without a name, for text that is kept with the task: others read
  *   that too, and it may be copied to an issue tracker outside the team
  */
-internal class Hold(val who: String?, val via: String?, val note: String, val unnamed: String)
+internal class Hold(val who: String?, val via: String?, val note: String, val unnamed: String) {
+    /** The session holding it, and when it was last heard from. */
+    lateinit var session: String
+    lateinit var lastHeard: Instant
+
+    /**
+     * The calling agent's person holds it in a session that cannot say when it is over: starting
+     * or finishing the task is not refused, and moves it.
+     */
+    var takeable = false
+}
 
 /** The issues claimed by a live session other than [caller]. */
 internal suspend fun heldByOthers(
@@ -54,8 +68,16 @@ internal suspend fun heldByOthers(
     return claimed.mapNotNull { issue ->
         val heard = listOfNotNull(issue.claimedAt, lastSeen[issue.claimedBy]).maxOrNull()
         if (heard == null || now - heard >= CLAIM_TIMEOUT) return@mapNotNull null
+        val session = checkNotNull(issue.claimedBy)
+        val own = isSessionOfCallingAgentsPerson(session)
+        // What a session that the server ended had is free to its person, and to others in time.
+        if (own && session.isEndedSessionName) return@mapNotNull null
         val minutes = issue.claimedAt?.let { (now - it).inWholeMinutes } ?: 0
-        issue.id to hold(issue, holders[issue.claimedBy], minutes, onPage)
+        val hold = hold(issue, holders[session], minutes, onPage)
+        hold.session = session
+        hold.lastHeard = heard
+        hold.takeable = own && session.isPlainSessionName
+        issue.id to hold
     }.toMap()
 }
 

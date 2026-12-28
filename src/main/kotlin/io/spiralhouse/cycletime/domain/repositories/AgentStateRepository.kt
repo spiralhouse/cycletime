@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.domain.repositories
 
+import io.spiralhouse.cycletime.domain.valueobjects.IssueId
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
 import kotlinx.datetime.Instant
 
@@ -10,6 +11,9 @@ import kotlinx.datetime.Instant
  * @property client the program it works with, such as "Claude Code"
  */
 data class SessionHolder(val name: String, val client: String?, val isCaller: Boolean)
+
+/** A task moved from one session of a person to another, which works with [program], at [at]. */
+data class Takeover(val program: String?, val at: Instant)
 
 /**
  * What the server remembers about agents: which folder belongs to which project,
@@ -34,6 +38,16 @@ interface AgentStateRepository {
     suspend fun forgetSurplus(newcomer: String): Int
 
     suspend fun lastActivity(clientSessions: Collection<String>): Map<String, Instant>
+
+    /** The program a session said it works with, if it did. */
+    suspend fun program(clientSession: String): String?
+
+    suspend fun recordTakeover(issue: IssueId, from: String, takeover: Takeover)
+
+    /** How [issue] was taken from [session], unless it has had it again since. */
+    suspend fun takeover(issue: IssueId, session: String): Takeover?
+
+    suspend fun forgetTakeover(issue: IssueId, session: String)
 
     /** Forgets sessions last heard from before [before], unless one still holds a task. */
     suspend fun forgetSilent(before: Instant): Int

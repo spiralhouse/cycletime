@@ -7,6 +7,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.server.application.*
 import io.ktor.server.routing.*
 import io.ktor.server.plugins.di.*
+import io.spiralhouse.cycletime.infrastructure.auth.SignedOutEverywhere
+import io.spiralhouse.cycletime.infrastructure.auth.SignedOutEverywhereKey
 import io.spiralhouse.cycletime.application.services.NextTaskService
 import io.spiralhouse.cycletime.mcp.providers.ProjectResourceProvider
 import io.spiralhouse.cycletime.mcp.providers.IssueResourceProvider
@@ -96,8 +98,10 @@ fun Routing.configureMCPStreamableHttp(config: StreamableHttpConfig? = null) {
         toolProviders = toolProviders,
         resourceProviders = resourceProviders,
         config = handlerConfig,
-        onSessionEnd = nextTasks::release
+        onSessionEnd = nextTasks::release,
+        onSessionEnded = nextTasks::ended
     )
+    application.attributes.put(SignedOutEverywhereKey, SignedOutEverywhere(handler::endAll))
 
     // The database closes once the server has stopped: let the calls still running finish first.
     application.monitor.subscribe(ApplicationStopping) {

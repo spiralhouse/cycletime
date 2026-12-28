@@ -3,6 +3,7 @@ package io.spiralhouse.cycletime.application.services
 import io.spiralhouse.cycletime.domain.TextLimits
 import io.spiralhouse.cycletime.domain.exceptions.RefusedException
 import io.spiralhouse.cycletime.application.commands.*
+import io.spiralhouse.cycletime.application.context.McpSession
 import io.spiralhouse.cycletime.application.context.currentCaller
 import io.spiralhouse.cycletime.application.dto.*
 import io.spiralhouse.cycletime.application.exceptions.*
@@ -10,6 +11,7 @@ import io.spiralhouse.cycletime.domain.entities.Issue
 import io.spiralhouse.cycletime.domain.exceptions.DomainException
 import io.spiralhouse.cycletime.domain.repositories.IssueQuery
 import io.spiralhouse.cycletime.domain.repositories.AgentStateRepository
+import io.spiralhouse.cycletime.domain.repositories.Takeover
 import io.spiralhouse.cycletime.domain.repositories.IssueRepository
 import io.spiralhouse.cycletime.domain.repositories.ProjectRepository
 import io.spiralhouse.cycletime.domain.repositories.UnitOfWork
@@ -18,6 +20,8 @@ import io.spiralhouse.cycletime.domain.services.TimeProvider
 import io.spiralhouse.cycletime.domain.valueobjects.*
 import io.spiralhouse.cycletime.infrastructure.persistence.queries.HierarchyQueries
 import kotlinx.coroutines.sync.withLock
+import kotlin.coroutines.coroutineContext
+import kotlinx.datetime.Instant
 import java.util.UUID
 
 /** What finishing an issue changed. */
@@ -27,8 +31,12 @@ data class Completion(
     val parentsDone: List<Issue> = emptyList(),
     /** Tasks that became ready because of this. */
     val unblocked: List<Issue> = emptyList(),
-    val canceled: List<Issue> = emptyList()
+    val canceled: List<Issue> = emptyList(),
+    /** Said when this took a task from another session of the same person. */
+    val takenOver: List<String> = emptyList()
 )
+
+data class Started(val board: Board, val issue: Issue, val takenOver: List<String>)
 
 /** Which issues to list; null or empty means "any". */
 data class IssueFilter(
@@ -182,9 +190,15 @@ class IssueApplicationService(
      * @throws CircularDependencyException if the new blockers or parent would form a cycle
      * @throws BusinessRuleViolationException if the status change is not allowed now
      */
-    suspend fun updateIssue(command: UpdateIssueCommand): IssueDto = write { work ->
+    suspend fun updateIssue(
+        command: UpdateIssueCommand,
+        onTakeover: (List<String>) -> Unit = {}
+    ): IssueDto = write { work ->
         var issue = work.get(command.id)
         val caller = currentCaller()
+        if (command.status != null && command.status != IssueStatus.IN_PROGRESS && !command.force) {
+            work.requireNotTakenAway(issue, "change")
+        }
         if (command.expectedStatus != null && command.expectedStatus != issue.status) {
             throw StatusChangeRefusedException(
                 "${work.name(issue)} was not changed: it moved to " +
@@ -221,6 +235,7 @@ class IssueApplicationService(
         }
         work.rollUp(oldParent.takeIf { moved })
         work.rollUp(issue.parentId)
+        onTakeover(work.takenOver)
         IssueDto.fromIssue(issue)
     }
 
@@ -233,8 +248,8 @@ class IssueApplicationService(
      *
      * @param force start although blockers are open or another session holds it; needs [reason]
      */
-    suspend fun startIssue(id: IssueId, force: Boolean = false, reason: String? = null): Pair<Board, Issue> {
-        val issue = write { work ->
+    suspend fun startIssue(id: IssueId, force: Boolean = false, reason: String? = null): Started {
+        val (issue, takenOver) = write { work ->
             val issue = work.get(id)
             val graph = work.graph()
             if (!graph.isLeaf(issue)) {
@@ -251,9 +266,9 @@ class IssueApplicationService(
             }
             work.changeStatus(issue, IssueStatus.IN_PROGRESS, force, reason, currentCaller())
             work.rollUp(issue.parentId)
-            issue
+            issue to work.takenOver
         }
-        return board() to issue
+        return Started(board(), issue, takenOver)
     }
 
     /**
@@ -266,6 +281,7 @@ class IssueApplicationService(
             val before = work.graph()
             val readyBefore = before.byId.values.filter { before.isReady(it) }.map { it.id }.toSet()
             val openBefore = before.byId.values.filter { !it.isFinished }.map { it.id }.toSet()
+            if (!force) work.requireNotTakenAway(issue, "complete")
             when (issue.status) {
                 IssueStatus.DONE -> Completion(work.board(), issue)
                 IssueStatus.CANCELED -> throw BusinessRuleViolationException(
@@ -284,7 +300,8 @@ class IssueApplicationService(
                             .sortedWith(TaskGraph.projectOrder),
                         canceled = after.byId.values
                             .filter { it.status == IssueStatus.CANCELED && it.id in openBefore }
-                            .sortedWith(TaskGraph.projectOrder)
+                            .sortedWith(TaskGraph.projectOrder),
+                        takenOver = work.takenOver
                     )
                 }
             }
@@ -297,6 +314,7 @@ class IssueApplicationService(
         }
         val issue = write { work ->
             val issue = work.get(id)
+            work.requireNotTakenAway(issue, "block")
             blockers.forEach { issue.addBlockedBy(work.get(it).id) }
             reason?.takeIf { it.isNotBlank() }?.let { issue.block(it) }
             // Another session's hold stays: blocking and unblocking must not free its task.
@@ -312,6 +330,7 @@ class IssueApplicationService(
     suspend fun unblockIssue(id: IssueId, blockers: List<IssueId> = emptyList()): Pair<Board, Issue> {
         val issue = write { work ->
             val issue = work.get(id)
+            work.requireNotTakenAway(issue, "unblock")
             if (blockers.isEmpty()) issue.unblock() else blockers.forEach { issue.removeBlockedBy(it) }
             work.put(issue)
             issue
@@ -781,6 +800,44 @@ class IssueApplicationService(
         private var complete = false
         private val touched = LinkedHashSet<IssueId>()
 
+        /** What this change took from other sessions of the caller's person, to be told. */
+        val takenOver = mutableListOf<String>()
+
+        /**
+         * Stops a session from changing a task that another one of the same person has taken from
+         * it. Starting the task takes it back.
+         */
+        suspend fun requireNotTakenAway(issue: Issue, verb: String) {
+            val caller = currentCaller()
+            if (issue.claimedBy == caller) return
+            val takeover = agentState?.takeover(issue.id, caller) ?: return
+            val who = listOfNotNull(takeover.program, ago(takeover.at)).joinToString(", ")
+            throw StatusChangeRefusedException(
+                "Cannot $verb ${name(issue)}: another session of yours took it over ($who)" +
+                    (if (issue.isFinished) " and has finished it" else "") + ". Nothing was changed.",
+                if (issue.isFinished) {
+                    " To change it all the same, pass force=true with a reason"
+                } else {
+                    " To go on with it yourself, start it with issue_start_issue first"
+                }
+            )
+        }
+
+        private fun ago(at: Instant): String {
+            val minutes = (timeProvider.now() - at).inWholeMinutes
+            return if (minutes < 1) "just now" else "$minutes min ago"
+        }
+
+        /** Notes for both sides that [from] no longer has these tasks. */
+        private suspend fun takeOver(from: Map<IssueId, Hold>) {
+            val program = coroutineContext[McpSession]?.program
+            from.forEach { (id, hold) ->
+                val old = listOfNotNull(agentState?.program(hold.session), "last heard ${ago(hold.lastHeard)}")
+                takenOver += "${name(get(id))} taken over from another session of yours (${old.joinToString(", ")})"
+                agentState?.recordTakeover(id, hold.session, Takeover(program, timeProvider.now()))
+            }
+        }
+
         /** Every live issue, as changed so far. */
         suspend fun graph(): TaskGraph {
             if (!complete) {
@@ -908,12 +965,15 @@ class IssueApplicationService(
             if (force && reason.isNullOrBlank()) throw ValidationException("force needs a reason")
             val graph = graph()
             val starting = status == IssueStatus.IN_PROGRESS
+            if (!starting && !force) requireNotTakenAway(issue, verbFor(status))
             val finishing = status == IssueStatus.DONE
             val openChildren = graph.children(issue).filter { !it.isFinished }
             // Finishing or canceling a parent ends the work under it too.
             val ending = finishing || status == IssueStatus.CANCELED
             val below = if (ending) unfinishedBelow(openChildren, graph) else emptyList()
-            val held = heldByOthersAmong(listOf(issue) + below)
+            val (takeable, held) = heldByOthersAmong(listOf(issue) + below).entries
+                .partition { it.value.takeable }
+                .let { (own, others) -> own.associate { it.toPair() } to others.associate { it.toPair() } }
 
             val blocking = if (starting || finishing) blockers(issue, graph) else emptyList()
             val unfinished = openChildren.takeIf { finishing && it.isNotEmpty() }
@@ -940,9 +1000,11 @@ class IssueApplicationService(
             if (finishing) issue.unblock()
             when {
                 starting && caller != null && graph.isLeaf(issue) -> issue.claim(caller)
-                !starting || issue.id in held -> issue.releaseClaim()
+                !starting || issue.id in held || issue.id in takeable -> issue.releaseClaim()
             }
             put(issue)
+            agentState?.forgetTakeover(issue.id, currentCaller())
+            takeOver(takeable)
 
             below.forEach { child ->
                 child.setStatus(IssueStatus.CANCELED)
