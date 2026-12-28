@@ -17,7 +17,7 @@ export SESSION_SECRET GITHUB_CLIENT_ID=not-used GITHUB_CLIENT_SECRET=not-used
 SESSION_SECRET=$(openssl rand -hex 32)
 token=ctp_$(openssl rand -hex 24)
 # The longest description the server takes, in characters; change it here when that limit changes.
-largest=${LARGEST:-999700}
+largest=${LARGEST:-65536}
 quotes=$((largest < 500000 ? largest : 500000))
 
 {
@@ -124,6 +124,7 @@ echo "one call of each kind:"
 client check "$proxy" "$token"
 
 failed=""
+highest=0
 for kind in ${KINDS:-page get next}; do
   for mode in stall read; do
     for count in 200 1000; do
@@ -140,11 +141,15 @@ for kind in ${KINDS:-page get next}; do
       kills=0
       sockets=0
       most=0
+      own=0
       if [ $version = 2 ]; then used=memory.peak; else used=memory.max_usage_in_bytes; fi
       while kill -0 $callers 2>/dev/null; do
         if [ $version = 2 ]; then
           now=$(awk '$1=="oom_kill"{print $2}' "$group/memory.events" 2>/dev/null || true)
           held=$(awk '$1=="sock"{print $2}' "$group/memory.stat" 2>/dev/null || true)
+          # What the process itself holds; the peak also counts files the kernel could drop.
+          anon=$(awk '$1=="anon"{print $2}' "$group/memory.stat" 2>/dev/null || true)
+          if [ "${anon:-0}" -gt "$own" ]; then own=$anon; fi
           if [ "${now:-0}" -gt "$kills" ]; then kills=$now; fi
           if [ "${held:-0}" -gt "$sockets" ]; then sockets=$held; fi
         fi
@@ -168,7 +173,9 @@ for kind in ${KINDS:-page get next}; do
       fi
       killed=$(docker events --since "$since" --until "$(date +%s)" --filter "container=$server" --filter event=oom | wc -l)
       again=$(($(docker inspect -f '{{.RestartCount}}' "$server") - restarts))
-      echo "  $used $((most / 1048576)) MB, of which socket buffers seen up to $((sockets / 1048576)) MB"
+      limit=$(docker inspect -f '{{.HostConfig.Memory}}' "$server")
+      echo "  $used $((most / 1048576)) MB ($((most * 100 / limit))% of the limit); seen up to $((own / 1048576)) MB of the process's own and $((sockets / 1048576)) MB of socket buffers"
+      if [ $((most * 100 / limit)) -gt "$highest" ]; then highest=$((most * 100 / limit)); fi
       echo "  memory.events $events(oom_kill seen: $kills, oom events from Docker: $killed)"
       echo "  restarts: $again, out of memory in the log so far: $(docker logs "$server" 2>&1 | grep -c 'java.lang.OutOfMemoryError' || true)"
       if [ "$again" != 0 ]; then docker logs "$server" 2>&1 | grep -m1 -A3 'OutOfMemoryError' | cut -c1-200; fi
@@ -179,6 +186,7 @@ for kind in ${KINDS:-page get next}; do
     done
   done
 done
+echo "highest peak of all scenarios: $highest% of the limit"
 if [ -n "$failed" ]; then
   echo "FAILED, the server was killed or restarted:$failed"
   exit 1

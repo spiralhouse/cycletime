@@ -6,8 +6,6 @@ name: Team server memory
 on:
   workflow_dispatch:
     inputs:
-      memory:
-        description: Memory limit of the server's container, such as 768m (empty = as shipped)
       java_options:
         description: JAVA_TOOL_OPTIONS of the server (empty = as shipped)
   push:
@@ -19,8 +17,14 @@ permissions:
 
 jobs:
   memory:
+    name: ${{ matrix.memory }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # The server's container, with half of it for the heap as shipped
+        memory: ['512m', '768m']
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,6 +44,6 @@ jobs:
 
       - name: Worst cases against the running set-up
         env:
-          MEMORY: ${{ inputs.memory }}
+          MEMORY: ${{ matrix.memory }}
           JAVA_OPTIONS: ${{ inputs.java_options }}
         run: scripts/test-team-memory.sh
