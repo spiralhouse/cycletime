@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.dashboard.views
 
+import io.spiralhouse.cycletime.domain.TextLimits
 import io.ktor.http.formUrlEncode
 import io.ktor.http.parametersOf
 import io.spiralhouse.cycletime.application.services.Board
@@ -176,7 +177,7 @@ fun FlowContent.takeOverForm(issue: IssueId, from: IssueStatus, to: IssueStatus,
             id = "reason"
             attributes["aria-describedby"] = NOTICE_TEXT
             required = true
-            maxLength = "$MAX_REASON"
+            maxLength = "${TextLimits.REASON}"
         }
         button(type = ButtonType.submit) { +"Take it over" }
     }
@@ -231,4 +232,3 @@ fun FlowContent.empty(text: String, more: FlowContent.() -> Unit = {}) = div("em
 }
 
 private const val MAX_NAMED = 3
-private const val MAX_REASON = 500

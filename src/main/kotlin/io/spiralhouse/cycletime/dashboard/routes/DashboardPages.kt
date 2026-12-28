@@ -28,6 +28,7 @@ import io.spiralhouse.cycletime.dashboard.views.projectPath
 import io.spiralhouse.cycletime.dashboard.views.projectSearch
 import io.spiralhouse.cycletime.dashboard.views.projectTabs
 import io.spiralhouse.cycletime.dashboard.views.takeOverForm
+import io.spiralhouse.cycletime.domain.exceptions.DomainException
 import io.spiralhouse.cycletime.domain.entities.Project
 import io.spiralhouse.cycletime.domain.repositories.IssueQuery
 import io.spiralhouse.cycletime.domain.repositories.IssueSort
@@ -196,6 +197,8 @@ private suspend fun ApplicationCall.move(id: IssueId, form: Parameters, action: 
         else Outcome(false, e.summary)
     } catch (e: TeamReadOnlyException) {
         Outcome(false, e.message.orEmpty())
+    } catch (e: DomainException) {
+        Outcome(false, e.message.orEmpty()) // for example a reason that is too long
     }
 }
 

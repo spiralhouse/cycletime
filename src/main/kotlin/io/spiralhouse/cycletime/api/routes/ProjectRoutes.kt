@@ -91,7 +91,7 @@ private fun Route.configureProjectCrudRoutes() {
  * 
  * ## Validation Rules
  * - Name is required and must not exceed 255 characters
- * - Description is optional but must not exceed 2000 characters if provided
+ * - Description is optional but must not exceed 65536 characters if provided
  */
 private fun Route.createProjectRoute() {
     post {

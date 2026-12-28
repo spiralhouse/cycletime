@@ -63,6 +63,10 @@ many there are (`unblockedTotal`, `childrenTotal`, `blockedByTotal` and so on). 
 no descriptions; `issue_get_issue` gives one task in full. What is next, the order and
 what blocks what are worked out over all tasks, however many are shown.
 
+A description takes 65,536 characters at most, a reason 2,000, a title 255 and a label 100,
+with 50 labels a task. A longer one is refused and nothing is changed
+([details](api/rest-api-reference.md#text-limits)).
+
 ## Projects
 
 | Tool | Arguments | What it does |

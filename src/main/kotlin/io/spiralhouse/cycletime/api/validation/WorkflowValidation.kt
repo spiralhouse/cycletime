@@ -19,7 +19,7 @@ import io.spiralhouse.cycletime.domain.valueobjects.IssueStatus
  *
  * ## Business Rules Enforced
  * - Workflow names must be non-empty and <= 255 characters
- * - Descriptions are optional but limited to 2000 characters
+ * - Descriptions are optional; their limit is the domain's (TextLimits)
  * - Initial status must be included in allowed statuses
  * - Allowed statuses must contain at least one valid status
  * - Status names must follow IssueStatus enum constraints
@@ -38,11 +38,6 @@ object WorkflowValidation {
      * Maximum allowed length for workflow names.
      */
     const val MAX_NAME_LENGTH = 255
-
-    /**
-     * Maximum allowed length for workflow descriptions.
-     */
-    const val MAX_DESCRIPTION_LENGTH = 2000
 
     /**
      * Minimum number of allowed statuses in a workflow.
@@ -71,7 +66,6 @@ object WorkflowValidation {
     fun validateCreateRequest(request: CreateWorkflowRequest) {
         // Structural validations
         validateName(request.name)
-        request.description?.let { validateDescription(it) }
 
         // Status validations
         validateInitialStatus(request.initialStatus)
@@ -91,7 +85,6 @@ object WorkflowValidation {
      */
     fun validateUpdateRequest(request: UpdateWorkflowRequest) {
         request.name?.let { validateName(it) }
-        request.description?.let { validateDescription(it) }
     }
 
     /**
@@ -121,20 +114,6 @@ object WorkflowValidation {
                 throw IllegalArgumentException(
                     "Workflow name exceeds maximum length of $MAX_NAME_LENGTH characters (actual: ${name.length})"
                 )
-        }
-    }
-
-    /**
-     * Validates a workflow description.
-     *
-     * @param description The description to validate
-     * @throws IllegalArgumentException if validation fails
-     */
-    fun validateDescription(description: String) {
-        if (description.length > MAX_DESCRIPTION_LENGTH) {
-            throw IllegalArgumentException(
-                "Workflow description exceeds maximum length of $MAX_DESCRIPTION_LENGTH characters (actual: ${description.length})"
-            )
         }
     }
 

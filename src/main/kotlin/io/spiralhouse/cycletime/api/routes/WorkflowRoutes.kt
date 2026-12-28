@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.api.routes
 
+import io.spiralhouse.cycletime.domain.exceptions.ValidationException
+import io.spiralhouse.cycletime.application.dto.excerpt
 import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.routing.*
@@ -184,6 +186,8 @@ private fun Route.createWorkflowWithTemplateRoute() {
                             "Validation failed",
                             e.message ?: "Invalid request"
                         )
+                    } catch (e: ValidationException) {
+                        call.respondBadRequest("Validation error", e.message) // a text over its limit
                     } catch (e: Exception) {
                         call.respondBadRequest(
                             "Missing template parameter or request body required",
@@ -329,7 +333,7 @@ private fun Route.listWorkflowsRoute() {
             val workflows = service.listWorkflows()
             val shown = workflows.drop(page.offset).take(page.limit)
             call.respondOk(
-                WorkflowListResponse.fromWorkflowList(shown).copy(
+                WorkflowListResponse.fromWorkflowList(shown.map { it.copy(description = excerpt(it.description)) }).copy(
                     totalCount = workflows.size,
                     offset = page.offset,
                     next = call.following(page, workflows.size)

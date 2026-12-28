@@ -18,11 +18,6 @@ object ValidationMiddleware {
     const val MAX_PROJECT_NAME_LENGTH = 255
     
     /**
-     * Maximum allowed length for project descriptions.
-     */
-    const val MAX_PROJECT_DESCRIPTION_LENGTH = 2000
-    
-    /**
      * Validates a create project request.
      * 
      * @param request The request to validate
@@ -30,7 +25,6 @@ object ValidationMiddleware {
      */
     fun validateCreateProjectRequest(request: CreateProjectRequest) {
         validateProjectName(request.name)
-        request.description?.let { validateProjectDescription(it) }
     }
     
     /**
@@ -41,7 +35,6 @@ object ValidationMiddleware {
      */
     fun validateUpdateProjectRequest(request: UpdateProjectRequest) {
         request.name?.let { validateProjectName(it) }
-        request.description?.let { validateProjectDescription(it) }
     }
     
     /**
@@ -55,18 +48,6 @@ object ValidationMiddleware {
             name.isBlank() -> throw IllegalArgumentException("Project name must not be empty")
             name.length > MAX_PROJECT_NAME_LENGTH -> 
                 throw IllegalArgumentException("Project name length exceeds maximum ($MAX_PROJECT_NAME_LENGTH characters)")
-        }
-    }
-    
-    /**
-     * Validates a project description.
-     * 
-     * @param description The project description to validate
-     * @throws IllegalArgumentException if validation fails
-     */
-    fun validateProjectDescription(description: String) {
-        require(description.length <= MAX_PROJECT_DESCRIPTION_LENGTH) {
-            "Project description length exceeds maximum ($MAX_PROJECT_DESCRIPTION_LENGTH characters)"
         }
     }
     

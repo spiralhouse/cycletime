@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
  * 
  * ## Validation Rules
  * - Name must be non-empty and <= 255 characters
- * - Description is optional but limited to 2000 characters
+ * - Description is optional but limited by TextLimits.DESCRIPTION
  * - Initial status must be a valid IssueStatus value
  * - Initial status must be included in allowed statuses
  * - Allowed statuses must contain at least one valid status
