@@ -58,6 +58,9 @@ jobs:
         run: |
           ./gradlew koverLog -x unitTest -x integrationTest --no-daemon --no-build-cache | tee kover.txt
           grep -i coverage kover.txt >>"$GITHUB_STEP_SUMMARY"
+          # The rule above leaves out infrastructure; this figure counts every class
+          ./gradlew koverLog -PcoverEverything -x unitTest -x integrationTest --no-daemon --no-build-cache | tee kover-all.txt
+          grep -i coverage kover-all.txt | sed 's/^/Everything, infrastructure included: /' >>"$GITHUB_STEP_SUMMARY"
 
       - name: Results
         if: ${{ !cancelled() }}
