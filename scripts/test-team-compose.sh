@@ -130,8 +130,16 @@ sleep 5
 client office "$(address proxy public)" 60 "$token"
 wait "$attacker"
 
-echo "== more connections from one address than allowed (1000)"
-client limit "$(address proxy public)" 1000 "$token"
+echo "== more connections from one address than allowed (400)"
+client limit "$(address proxy public)" 400 "$token"
+sleep 12
+
+echo "== one address does its worst with slow signed-in uploads, someone else works from another"
+client uploads "$(address proxy public)" 2000 45 "${token}1" &
+attacker=$!
+sleep 10
+probe 25
+wait "$attacker"
 sleep 12
 
 echo "== anonymous bodies larger than the proxy's buffer, sent slowly"
