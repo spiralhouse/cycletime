@@ -78,7 +78,7 @@ class StreamableHttpSecurityTest : StringSpec({
     // SESSION VALIDATION TESTS (Security Hole Fix)
     // ========================================
 
-    "POST /mcp with invalid session ID should return 401 Unauthorized" {
+    "POST /mcp with invalid session ID should return 404 Not Found" {
         testSDKApplication {
             val response = client.post("/mcp") {
                 header("Content-Type", "application/json")
@@ -87,14 +87,14 @@ class StreamableHttpSecurityTest : StringSpec({
             }
 
             // Should reject invalid session ID
-            response.status shouldBe HttpStatusCode.Unauthorized
+            response.status shouldBe HttpStatusCode.NotFound
 
             val errorBody = response.bodyAsText()
             errorBody shouldContain "Invalid or expired session"
         }
     }
 
-    "POST /mcp with random UUID session ID should return 401 Unauthorized" {
+    "POST /mcp with random UUID session ID should return 404 Not Found" {
         testSDKApplication {
             // Attack scenario: Attacker tries random UUIDs hoping to hijack sessions
             val randomSessionId = "00000000-0000-0000-0000-000000000001"
@@ -106,7 +106,7 @@ class StreamableHttpSecurityTest : StringSpec({
             }
 
             // Should reject - session not in database
-            response.status shouldBe HttpStatusCode.Unauthorized
+            response.status shouldBe HttpStatusCode.NotFound
         }
     }
 

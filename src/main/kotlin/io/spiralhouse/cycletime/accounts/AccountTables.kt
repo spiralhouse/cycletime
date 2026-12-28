@@ -146,6 +146,11 @@ val Accounts21 = Migration(21, "projects and sessions belong to teams") {
     exec("DROP INDEX IF EXISTS projects_project_key_unique")
 }
 
+/** Sessions from before have no owner, so nobody can use them any more; their clients start new ones. */
+val Accounts53 = Migration(53, "agent sessions belong to their user") {
+    exec("ALTER TABLE session_states ADD COLUMN IF NOT EXISTS owner_id VARCHAR(36)")
+}
+
 val Accounts20 = Migration(20, "accounts, teams and agent sign-in tables") {
     SchemaUtils.create(*ACCOUNT_TABLES.toTypedArray())
 }

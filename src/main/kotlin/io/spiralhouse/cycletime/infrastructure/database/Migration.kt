@@ -2,6 +2,7 @@ package io.spiralhouse.cycletime.infrastructure.database
 
 import io.spiralhouse.cycletime.accounts.Accounts20
 import io.spiralhouse.cycletime.accounts.Accounts21
+import io.spiralhouse.cycletime.accounts.Accounts53
 import io.spiralhouse.cycletime.billing.Billing40
 import io.spiralhouse.cycletime.settings.SessionUseMigration
 import io.spiralhouse.cycletime.settings.SettingsMigration
@@ -30,6 +31,7 @@ object Migrations {
         SessionUseMigration,
         Migration(52, "session client names") {
             exec("ALTER TABLE client_sessions ADD COLUMN IF NOT EXISTS client_name VARCHAR(100)")
-        }
+        },
+        Accounts53
     )
 }

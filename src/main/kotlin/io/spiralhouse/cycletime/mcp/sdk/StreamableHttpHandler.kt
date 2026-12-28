@@ -15,6 +15,7 @@ import io.ktor.sse.*
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.spiralhouse.cycletime.application.context.McpSession
 import io.spiralhouse.cycletime.application.context.currentRequestContext
+import io.spiralhouse.cycletime.application.dto.SessionDto
 import io.spiralhouse.cycletime.application.exceptions.ApplicationException
 import io.spiralhouse.cycletime.domain.exceptions.DomainException
 import io.spiralhouse.cycletime.domain.services.BuildInfo
@@ -96,6 +97,8 @@ class StreamableHttpHandler(
 
         /** Programs that give an identifier instead of a name. */
         private val PROGRAMS = mapOf("claude-code" to "Claude Code")
+
+        private const val UNKNOWN_SESSION = "Invalid or expired session ID"
         private const val INSTRUCTIONS =
             "CycleTime keeps this project's tasks, their order and dependencies between sessions. " +
                 "For what to work on, call session_get_next_task before starting; never guess the order. " +
@@ -517,27 +520,10 @@ class StreamableHttpHandler(
             var sessionId = call.request.header("Mcp-Session-Id")
 
             if (sessionId != null) {
-                // Session ID provided - validate against database
-                // Security: Wrap in try-catch to handle invalid UUID formats gracefully
-                val session = try {
-                    sessionManager.getSessionOrNull(sessionId)
-                } catch (e: Exception) {
-                    logger.warn("Invalid session ID format rejected: $sessionId (error: ${e.message})")
-                    null
-                }
-
-                if (session == null && liveSessions.hasEnded(sessionId)) {
-                    // 404 tells a client to start a new session; 401 would tell it to sign in again.
-                    return call.respond(HttpStatusCode.NotFound, mapOf("error" to "Session has ended"))
-                }
-
-                if (session == null) {
-                    // Invalid or expired session ID
-                    logger.warn("Invalid session ID rejected: $sessionId (method: $method)")
-                    return call.respond(HttpStatusCode.Unauthorized, mapOf(
-                        "error" to "Invalid or expired session ID",
-                        "details" to "Please create a new session"
-                    ))
+                // 404 is what tells a client to start a new session; 401 would tell it to sign in again.
+                // Ended, unknown and another person's sessions all get the same answer.
+                if (existingSession(sessionId) == null || liveSessions.hasEnded(sessionId)) {
+                    return call.respond(HttpStatusCode.NotFound, mapOf("error" to UNKNOWN_SESSION))
                 }
                 logger.debug("Validated existing session: $sessionId")
                 count(call, sessionId)
@@ -612,6 +598,14 @@ class StreamableHttpHandler(
         }
     }
 
+    /** The caller's session of that id, or null. A failing database is an error, not an unknown session. */
+    private suspend fun existingSession(sessionId: String): SessionDto? = try {
+        sessionManager.getSessionOrNull(sessionId)
+    } catch (e: IllegalArgumentException) {
+        logger.debug("Not a session id: {}", e.javaClass.simpleName)
+        null
+    }
+
     /** A cancelled request, or an answer with nowhere to go, is no error here. */
     private suspend fun rethrowIfCallerLeft(failure: Exception, method: String) {
         if (currentCoroutineContext().isActive && failure !is ClosedByteChannelException) return
@@ -670,20 +664,12 @@ class StreamableHttpHandler(
 
             // 3. Session Validation: Verify session exists in database
             // Security: Database-backed validation prevents session hijacking
-            val session = try {
-                sessionManager.getSessionOrNull(sessionId)
-            } catch (e: Exception) {
-                logger.warn("Invalid session ID format: $sessionId (error: ${e.message})")
-                null
-            }
-
-            if (session == null) {
-                logger.warn("Invalid or expired session ID: $sessionId")
+            if (existingSession(sessionId) == null || liveSessions.hasEnded(sessionId)) {
                 // Return JSON error explicitly (ignore Accept header)
                 return call.respondText(
-                    """{"error":"Invalid or expired session","details":"Please create a new session"}""",
+                    """{"error":"$UNKNOWN_SESSION"}""",
                     ContentType.Application.Json,
-                    HttpStatusCode.Unauthorized
+                    HttpStatusCode.NotFound
                 )
             }
 

@@ -37,7 +37,7 @@ Test files are under `src/integrationTest/kotlin/io/spiralhouse/cycletime/`.
 | Threat | Defence | Code | Test |
 |---|---|---|---|
 | Cross-team read or write (IDOR, guessed ids and keys) | Repositories are wrapped in team mode and deny without a principal; agent credentials reach one team | `accounts/tenancy/` | `accounts/CrossTenantTest` enumerates tools, resources and routes with two teams |
-| Stolen MCP session id | The session id gives nothing without a token of its own team | MCP transport and `accounts/tenancy/` | `CrossTenantTest` |
+| Stolen MCP session id | A session is its user's alone: anybody else gets the same 404 as for an unknown id, and ids of others are not listed | MCP transport and `accounts/tenancy/` | `CrossTenantTest` |
 | Unauthenticated or teamless access | Every path needs a sign-in unless listed public; a user with no team does not authenticate | `TeamServer.secure` | `CrossTenantTest`, `OAuthFlowTest` |
 | Session fixation | New server-side session at sign-in; `__Host-` cookie, HttpOnly, SameSite=Lax | `web/WebAuth.kt` | `WebPagesTest` |
 | Login CSRF | Sign-in state bound to a cookie of the same browser | `web/SignInRoutes.kt` | `WebPagesTest` |
@@ -97,6 +97,9 @@ Test files are under `src/integrationTest/kotlin/io/spiralhouse/cycletime/`.
   address begin, while it is still arriving; the sender then has to retry. From many addresses that
   takes bandwidth. Behind a proxy without `CYCLETIME_TRUST_PROXY=true` all callers have one address,
   and a steady stream of new uploads of over 16 KB can then displace real deliveries.
+- A request with broken chunked framing is answered 400 by the server's engine. One that is refused
+  before its body is read (no sign-in, no webhook signature) may get that refusal, the engine's 400,
+  or a closed connection. None of them reaches a handler.
 - A chunked request body that ends exactly between two chunks, without the final empty chunk, is
   taken as whole: the server's engine does not report it.
 - With no `CYCLETIME_TEAM_CREATORS`, whoever signs in first may create the first team.

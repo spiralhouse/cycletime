@@ -171,6 +171,11 @@ CYCLETIME_MODE=team CYCLETIME_BASE_URL=https://tasks.example.com HOST=127.0.0.1 
   CYCLETIME_TRUST_PROXY=true java -XX:+ExitOnOutOfMemoryError -jar cycletime-server.jar serve
 ```
 
+Behind any proxy, `CYCLETIME_TRUST_PROXY=true` is required. Without it every caller seems to come from
+the proxy's address and shares its limits: anybody can then block new sign-ins, and with a steady
+stream of uploads to `/billing/webhook` can keep Stripe's updates about subscriptions from arriving
+until Stripe delivers them again.
+
 Set the other variables from the table the same way, from a secret store rather than a script in the
 repository, and have your service manager restart the server when it exits.
 

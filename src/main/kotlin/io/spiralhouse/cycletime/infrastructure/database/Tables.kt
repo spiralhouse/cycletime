@@ -102,6 +102,7 @@ object SessionStatesTable : IdTable<String>("session_states") {
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")
     val teamId = varchar("team_id", 36).nullable()
+    val ownerId = varchar("owner_id", 36).nullable()
 
     override val primaryKey = PrimaryKey(id)
 

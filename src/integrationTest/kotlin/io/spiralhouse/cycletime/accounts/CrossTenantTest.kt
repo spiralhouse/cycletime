@@ -102,6 +102,14 @@ private class Server(private val builder: ApplicationTestBuilder) {
         return Tenant(user, created, token, "/work/$login")
     }
 
+    suspend fun teammate(of: Tenant, login: String): Tenant {
+        val user = team.accounts.signIn(GitHubUser(login.hashCode().toLong(), login))
+        val (_, invitation) = team.accounts.invite(of.user.id, of.team.id, Role.MEMBER)
+        team.accounts.acceptInvitation(user.id, invitation)
+        val (_, token) = team.credentials.createToken(user.id, of.team.id, "agent", 1)
+        return Tenant(user, of.team, token, "/work/$login")
+    }
+
     suspend fun rpc(tenant: Tenant, method: String, params: JsonObject, workspace: String = tenant.workspace): String {
         val response = client.request("/mcp") {
             this.method = HttpMethod.Post
@@ -391,11 +399,32 @@ class CrossTenantTest : StringSpec({
         }
     }
 
-    "another team's MCP session id is not accepted" {
+    "another person's MCP session id is as good as an unknown one, in the same team or another" {
         server { a, b ->
-            val stolen = b.session!!
-            a.session = stolen
-            runCatching { rpc(a, "tools/list", json()) }.exceptionOrNull()?.message.orEmpty() shouldContain "401"
+            val colleague = teammate(a, "carl")
+            rpc(a, "ping", json())
+            rpc(colleague, "ping", json())
+            val own = colleague.session!!
+
+            suspend fun refusal(session: String): String {
+                colleague.session = session
+                return shouldThrow<IllegalStateException> { rpc(colleague, "ping", json()) }.message!!
+            }
+            val unknown = refusal(UUID.randomUUID().toString())
+            unknown shouldContain "404"
+            refusal(a.session!!) shouldBe unknown
+            refusal(b.session!!) shouldBe unknown
+
+            // Nor is anybody else's id shown, in the list or by asking for it.
+            colleague.session = own
+            val listed = rpc(colleague, "resources/read", json("uri" to "cycletime://sessions"))
+            listed shouldContain own
+            listed shouldNotContain a.session!!
+            listed shouldNotContain b.session!!
+            rpc(colleague, "resources/read", json("uri" to "cycletime://sessions/${a.session}")) shouldNotContain
+                "lastActivity"
+            // The owner carries on.
+            rpc(a, "ping", json())
         }
     }
 

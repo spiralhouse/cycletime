@@ -26,6 +26,7 @@ import io.spiralhouse.cycletime.infrastructure.database.ProjectsTable
 import io.spiralhouse.cycletime.infrastructure.database.SessionStatesTable
 import io.spiralhouse.cycletime.infrastructure.persistence.deleteSurplusSessions
 import kotlinx.datetime.Instant
+import org.jetbrains.exposed.sql.Op
 import org.jetbrains.exposed.sql.Query
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
@@ -52,12 +53,22 @@ class TenantScopedSessionRepository(
     private val tenancy: Tenancy
 ) : SessionRepository {
 
+    /** The person whose sessions alone are seen; null for the server's own work on a team's data. */
+    private suspend fun person(): String? =
+        currentRequestContext()?.principal?.userId?.takeUnless { it.startsWith("system:") }
+
+    /** An agent session is its user's alone: teammates neither use it nor learn that it exists. */
+    private suspend fun reachable(): Op<Boolean> {
+        val inTeam = SessionStatesTable.teamId inList tenancy.teams()
+        return person()?.let { inTeam and (SessionStatesTable.ownerId eq it) } ?: inTeam
+    }
+
     private suspend fun visibleKeys(): Set<String> {
-        val teams = tenancy.teams()
-        if (teams.isEmpty()) return emptySet()
+        if (tenancy.teams().isEmpty()) return emptySet()
+        val reachable = reachable()
         return tenancy.tx {
             SessionStatesTable.select(SessionStatesTable.sessionKey)
-                .where { SessionStatesTable.teamId inList teams }
+                .where { reachable }
                 .mapTo(HashSet()) { it[SessionStatesTable.sessionKey] }
         }
     }
@@ -86,12 +97,17 @@ class TenantScopedSessionRepository(
         val stored = SessionStatesTable.selectAll().where { SessionStatesTable.sessionKey eq key }.singleOrNull()
         val teams = tenancy.teams()
         val team = if (stored != null) stored[SessionStatesTable.teamId] else teams.firstOrNull()
-        if (team == null || team !in teams) throw SessionNotFoundException(key)
+        val person = person()
+        val foreign = stored != null && person != null && stored[SessionStatesTable.ownerId] != person
+        if (team == null || team !in teams || foreign) throw SessionNotFoundException(key)
         session.projectId?.let {
             if (tenancy.projects()[it.value] != team) throw ProjectNotFoundException(it.value)
         }
         inner.save(session)
-        SessionStatesTable.update({ SessionStatesTable.sessionKey eq key }) { it[teamId] = team }
+        SessionStatesTable.update({ SessionStatesTable.sessionKey eq key }) {
+            it[teamId] = team
+            if (stored == null) it[ownerId] = person
+        }
         Unit
     }
 
@@ -101,11 +117,9 @@ class TenantScopedSessionRepository(
 
     override suspend fun deleteExpiredSessions(before: Instant): Int {
         if (background()) return inner.deleteExpiredSessions(before)
-        val teams = tenancy.teams()
+        val reachable = reachable()
         return tenancy.tx {
-            SessionStatesTable.deleteWhere {
-                (SessionStatesTable.teamId inList teams) and (SessionStatesTable.lastActivity less before)
-            }
+            SessionStatesTable.deleteWhere { reachable and (SessionStatesTable.lastActivity less before) }
         }
     }
 }

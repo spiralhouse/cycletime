@@ -40,7 +40,7 @@ class EdgeCaseTest : StringSpec() {
                 setBody("""{"jsonrpc":"2.0","method":"tools/list","id":1}""")
             }
 
-            response.status shouldBe HttpStatusCode.Unauthorized
+            response.status shouldBe HttpStatusCode.NotFound
             response.bodyAsText() shouldContain "Invalid or expired session ID"
         }
     }

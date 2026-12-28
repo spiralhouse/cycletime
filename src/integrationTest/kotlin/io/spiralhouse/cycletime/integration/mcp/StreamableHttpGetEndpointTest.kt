@@ -41,7 +41,7 @@ import org.slf4j.LoggerFactory
  * **Expected Behavior** (MCP Spec 2025-06-18):
  * - GET /mcp with `Mcp-Session-Id` header → 200 OK with `text/event-stream` content type
  * - GET /mcp without session ID → 400 Bad Request
- * - GET /mcp with invalid session ID → 401 Unauthorized
+ * - GET /mcp with invalid session ID → 404 Not Found
  * - SSE stream should stay open for server-initiated messages
  *
  * **Fix Strategy**:
@@ -137,7 +137,7 @@ class StreamableHttpGetEndpointTest : StringSpec({
         }
     }
 
-    "GET /mcp with invalid session ID should return 401 Unauthorized".config(
+    "GET /mcp with invalid session ID should return 404 Not Found".config(
         timeout = kotlin.time.Duration.parse("5s")
     ) {
         testSDKApplication {
@@ -150,16 +150,16 @@ class StreamableHttpGetEndpointTest : StringSpec({
                 header("Mcp-Session-Id", fakeSessionId)
             }
 
-            // ASSERT: Should return 401 Unauthorized
+            // ASSERT: Should return 404 Not Found
             logger.info("Response status: ${response.status}")
-            response.status shouldBe HttpStatusCode.Unauthorized
+            response.status shouldBe HttpStatusCode.NotFound
 
             val errorBody = response.bodyAsText()
             logger.info("Error message: $errorBody")
 
             // Verify error message mentions invalid/expired session
             errorBody.lowercase() shouldContain "session"
-            logger.info("✓ GET /mcp correctly rejects invalid session ID with 401 Unauthorized")
+            logger.info("✓ GET /mcp correctly rejects invalid session ID with 404 Not Found")
         }
     }
 
