@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.domain.entities
 
+import io.spiralhouse.cycletime.domain.TextLimits
 import io.spiralhouse.cycletime.domain.exceptions.DomainException
 import io.spiralhouse.cycletime.domain.services.TimeProvider
 import io.spiralhouse.cycletime.domain.valueobjects.IssueStatus
@@ -141,6 +142,7 @@ class Workflow private constructor(
      * @param newDescription The new description (can be null)
      */
     fun updateDescription(newDescription: String?) {
+        if (newDescription != _description) TextLimits.checkDescription("Workflow", newDescription)
         _description = newDescription
         updateTimestamp()
     }
@@ -192,6 +194,7 @@ class Workflow private constructor(
         ): Workflow {
             requireNotNull(timeProvider) { "TimeProvider cannot be null" }
             validateName(name)
+            TextLimits.checkDescription("Workflow", description)
             validateAllowedStatuses(allowedStatuses, initialStatus)
 
             val now = timeProvider.now()

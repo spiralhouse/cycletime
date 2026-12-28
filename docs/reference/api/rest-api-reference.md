@@ -120,7 +120,7 @@ Content-Type: application/json
 
 **Validation Rules**:
 - Name is required (1-255 characters)
-- Description is optional (max 2000 characters)
+- Description is optional (see [Text limits](#text-limits))
 
 **Response**: `201 Created`
 ```json
@@ -651,6 +651,17 @@ The addresses without a version are gone:
 | `/api/workflows/{id}/validate-transition` | `/api/v1/workflows/{id}/transitions/validation` | Resource-based URL |
 
 Legacy endpoints return `404` with migration guidance.
+
+## Text limits
+
+| Text | Most characters |
+|---|---|
+| Description of an issue, project or workflow | 65,536 |
+| Reason for blocking a task or forcing an action | 2,000 |
+| Issue title, project name, workflow name | 255 |
+| Label (50 labels a task at most), assignee | 100 |
+
+The same limits hold for REST, the MCP tools and the dashboard. A longer text is refused with the limit and the length sent, and nothing is changed. Only what is being written is checked: a longer description stored earlier stays readable, other fields of that task can be changed, and sending the description back unchanged is accepted. A forced action adds a note below the description; the note is never refused or cut, so a description can grow past 65,536 characters this way.
 
 ## Pages
 

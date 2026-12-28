@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.api.routes.common
 
+import io.spiralhouse.cycletime.domain.exceptions.ValidationException as DomainValidationException
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.plugins.*
@@ -158,6 +159,8 @@ suspend fun ApplicationCall.executeServiceCall(block: suspend () -> Unit) {
         respondBadRequest("Business rule violation", e.message)
     } catch (e: ValidationException) {
         respondBadRequest("Invalid request", e.message)
+    } catch (e: DomainValidationException) {
+        respondBadRequest("Validation error", e.message) // a text over the domain's limits
     } catch (e: IllegalArgumentException) {
         // Enhanced validation error handling with specific messages
         val message = e.message ?: "Invalid request"
@@ -411,7 +414,6 @@ fun processValidationErrorMessage(message: String): Pair<String, String?> {
         // Project validation errors - return generic "Invalid request" for consistency
         message.contains("Project name must not be empty") ||
         message.contains("Project name length exceeds maximum") ||
-        message.contains("Project description length exceeds maximum") ||
         message.contains("Project name") && message.contains("cannot be empty") -> {
             "Invalid request" to message
         }

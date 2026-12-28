@@ -65,7 +65,7 @@ class WorkflowApplicationService(
      *
      * ## Business Rules:
      * - Workflow name must be non-empty and <= 255 characters
-     * - Description is optional but limited to 2000 characters if provided
+     * - Description is optional but limited by TextLimits.DESCRIPTION if provided
      * - Initial status must be included in the allowed statuses set
      * - Allowed statuses must contain at least the initial status
      * - Workflow ID is auto-generated using UUID v4
@@ -125,7 +125,7 @@ class WorkflowApplicationService(
      * ## Business Rules:
      * - Only name and description can be updated (not status configuration)
      * - Name must be non-empty and <= 255 characters if provided
-     * - Description is limited to 2000 characters if provided
+     * - Description is limited by TextLimits.DESCRIPTION if provided
      * - Updates are applied atomically within a transaction
      *
      * ## Partial Updates:

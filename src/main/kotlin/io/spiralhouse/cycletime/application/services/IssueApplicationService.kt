@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.application.services
 
+import io.spiralhouse.cycletime.domain.TextLimits
 import io.spiralhouse.cycletime.domain.exceptions.RefusedException
 import io.spiralhouse.cycletime.application.commands.*
 import io.spiralhouse.cycletime.application.context.currentCaller
@@ -862,7 +863,8 @@ class IssueApplicationService(
                 )
             }
             val note = "Forced delete (${holdNotes(issue, below, held, Hold::unnamed).joinToString("; ")}): $reason"
-            issue.updateDescription(listOfNotNull(issue.description, note).joinToString("\n\n"))
+            TextLimits.checkReason(reason.orEmpty())
+            issue.appendNote(note)
             put(issue)
             save()
         }
@@ -930,7 +932,8 @@ class IssueApplicationService(
                     )
                 }
                 val note = "Forced $verb (${reasons(Hold::unnamed).joinToString("; ")}): $reason"
-                issue.updateDescription(listOfNotNull(issue.description, note).joinToString("\n\n"))
+                TextLimits.checkReason(reason.orEmpty())
+                issue.appendNote(note)
             }
 
             issue.setStatus(status)

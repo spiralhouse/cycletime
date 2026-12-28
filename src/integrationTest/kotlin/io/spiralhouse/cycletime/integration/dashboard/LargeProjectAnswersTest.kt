@@ -46,7 +46,7 @@ private const val MARK = "DESCRIPTION-OF"
 
 private fun description(of: String) = "$MARK $of. " + "lorem ipsum ".repeat(200)
 
-private class Seeded(val server: DashboardServer, val project: ProjectDto, val epic: IssueDto) {
+internal class Seeded(val server: DashboardServer, val project: ProjectDto, val epic: IssueDto) {
     private var session: String? = null
 
     suspend fun story(number: Int): String = server.asAgent { server.issues.resolveId("APP-$number") }.value
@@ -106,7 +106,7 @@ private class Seeded(val server: DashboardServer, val project: ProjectDto, val e
     suspend fun get(path: String): String = server.browser.get(path).bodyAsText()
 }
 
-private fun json(text: String): JsonObject = Json.parseToJsonElement(text).jsonObject
+internal fun json(text: String): JsonObject = Json.parseToJsonElement(text).jsonObject
 private fun JsonObject.items(name: String): List<JsonElement> = get(name)?.jsonArray.orEmpty()
 private fun JsonObject.text(name: String): String? = get(name)?.jsonPrimitive?.content
 private fun JsonObject.number(name: String): Int = getValue(name).jsonPrimitive.int

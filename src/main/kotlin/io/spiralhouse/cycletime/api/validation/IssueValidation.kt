@@ -36,11 +36,6 @@ object IssueValidation {
     const val MAX_TITLE_LENGTH = 255
     
     /**
-     * Maximum allowed length for issue descriptions.
-     */
-    const val MAX_DESCRIPTION_LENGTH = 2000
-    
-    /**
      * Valid estimate values following Fibonacci sequence.
      */
     val VALID_ESTIMATES = setOf(1, 2, 3, 5, 8, 13)
@@ -67,7 +62,6 @@ object IssueValidation {
     fun validateCreateRequest(request: CreateIssueRequest) {
         // Structural validations
         validateTitle(request.title)
-        request.description?.let { validateDescription(it) }
         
         // Type validation
         val issueType = validateAndParseIssueType(request.type)
@@ -90,7 +84,6 @@ object IssueValidation {
      */
     fun validateUpdateRequest(request: UpdateIssueRequest) {
         request.title?.let { validateTitle(it) }
-        request.description?.let { validateDescription(it) }
         request.estimate?.let { validateEstimate(it) }
     }
     
@@ -120,18 +113,6 @@ object IssueValidation {
                 throw IllegalArgumentException(
                     "Issue title exceeds maximum length of $MAX_TITLE_LENGTH characters (actual: ${title.length})"
                 )
-        }
-    }
-    
-    /**
-     * Validates an issue description.
-     * 
-     * @param description The description to validate
-     * @throws IllegalArgumentException if validation fails
-     */
-    fun validateDescription(description: String) {
-        require(description.length <= MAX_DESCRIPTION_LENGTH) {
-            "Issue description exceeds maximum length of $MAX_DESCRIPTION_LENGTH characters (actual: ${description.length})"
         }
     }
     

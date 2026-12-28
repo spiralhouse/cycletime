@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.domain.entities
 
+import io.spiralhouse.cycletime.domain.TextLimits
 import io.spiralhouse.cycletime.domain.valueobjects.OneLine
 import io.spiralhouse.cycletime.domain.exceptions.DomainException
 import io.spiralhouse.cycletime.domain.services.TimeProvider
@@ -146,10 +147,21 @@ class Issue private constructor(
     }
 
     /**
-     * Updates the issue description.
+     * Updates the issue description. Writing back what is there is always allowed.
      */
     fun updateDescription(newDescription: String?) {
+        if (descriptionOmitted || newDescription != text) TextLimits.checkDescription("Issue", newDescription)
         description = newDescription
+        updateTimestamp()
+    }
+
+    /**
+     * Records what was done to the issue, below its description. It is never refused or cut for
+     * length, so a description can end up longer than a caller may write one; the reason in a
+     * note has its own limit.
+     */
+    fun appendNote(note: String) {
+        description = listOfNotNull(description, note).joinToString("\n\n")
         updateTimestamp()
     }
 
@@ -180,8 +192,10 @@ class Issue private constructor(
             throw DomainException("Labels cannot exceed $MAX_LABEL_LENGTH characters")
         }
         if (!cleaned.all(OneLine::isClean)) throw DomainException("A label ${OneLine.RULE}")
+        val distinct = cleaned.toSet()
+        if (distinct != _labels) TextLimits.checkLabels(distinct.size)
         _labels.clear()
-        _labels.addAll(cleaned)
+        _labels.addAll(distinct)
         updateTimestamp()
     }
 
@@ -189,6 +203,7 @@ class Issue private constructor(
         if (reason.isBlank()) {
             throw DomainException("A reason is required to mark an issue blocked")
         }
+        TextLimits.checkReason(reason.trim())
         blockedReason = reason.trim()
         updateTimestamp()
     }
@@ -346,6 +361,7 @@ class Issue private constructor(
         ): Issue {
             requireNotNull(timeProvider) { "TimeProvider cannot be null" }
             validateTitle(title)
+            TextLimits.checkDescription("Issue", description)
 
             // Validate hierarchy - deferred full validation to application layer
             // The domain entity performs basic validation only. Full hierarchy validation

@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.domain.entities
 
+import io.spiralhouse.cycletime.domain.TextLimits
 import io.spiralhouse.cycletime.domain.valueobjects.OneLine
 import io.spiralhouse.cycletime.domain.exceptions.DomainException
 import io.spiralhouse.cycletime.domain.services.TimeProvider
@@ -106,6 +107,7 @@ class Project private constructor(
      * @param newDescription The new description (can be null)
      */
     fun updateDescription(newDescription: String?) {
+        if (newDescription != _description) TextLimits.checkDescription("Project", newDescription)
         _description = newDescription
         updateTimestamp()
     }
@@ -179,6 +181,7 @@ class Project private constructor(
         ): Project {
             requireNotNull(timeProvider) { "TimeProvider cannot be null" }
             validateName(name)
+            TextLimits.checkDescription("Project", description)
 
             val now = timeProvider.now()
             return Project(

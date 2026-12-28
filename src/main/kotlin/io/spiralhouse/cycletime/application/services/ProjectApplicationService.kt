@@ -68,7 +68,7 @@ class ProjectApplicationService(
      *
      * ## Business Rules:
      * - Project name must be non-empty and <= 255 characters
-     * - Description is optional but limited to 2000 characters if provided
+     * - Description is optional but limited by TextLimits.DESCRIPTION if provided
      * - New projects always start in ACTIVE status
      * - Project ID is auto-generated using UUID v4
      *
@@ -125,7 +125,7 @@ class ProjectApplicationService(
      * ## Business Rules:
      * - Project must exist or ProjectNotFoundException is thrown
      * - Name updates must comply with validation rules (non-empty, <= 255 chars)
-     * - Description updates are optional but limited to 2000 characters
+     * - Description updates are optional but limited by TextLimits.DESCRIPTION
      * - Status cannot be updated via this method (use specific status transition methods)
      *
      * ## Atomicity:
