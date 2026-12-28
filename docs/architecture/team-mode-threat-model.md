@@ -81,6 +81,9 @@ Test files are under `src/integrationTest/kotlin/io/spiralhouse/cycletime/`.
   passes at most 1,000 requests to the server at once, so one address cannot use them all (with 1,000
   per address, slow signed-in uploads could). Many addresses together can still fill those 1,000, or
   the 8,000 connections the proxy takes. That stays open and is for the hoster's network protection.
+- A task description is at most 65,536 characters over MCP, the API, the dashboard and sync. The one
+  exception: a restored backup of an earlier version may hold longer ones, and an answer with one of
+  about a megabyte takes enough memory for a few of them to stop a server of the shipped size.
 - A proxy that only passes bytes on, or none, leaves the server writing to whoever does not read:
   200 such connections, with no sign-in, exhaust the heap. The shipped proxy cuts a caller that
   stops reading off after a minute or two.
