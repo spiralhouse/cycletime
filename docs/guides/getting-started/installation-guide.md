@@ -96,6 +96,19 @@ Earlier versions kept the database as `cycletime.mv.db` in the folder the server
 
 Projects and tasks are upgraded to the new format and get keys such as `APP-1`. The old file is left as it was, and the data CycleTime held before the restore is saved first.
 
+### Changed since 0.7
+
+Scripts and instructions written for 0.7 may need these changes.
+
+| Before | Now |
+|---|---|
+| `session_create_session`, `session_get_session`, `session_get_active_session` | Gone. The server knows which session is calling. Just call `session_get_next_task` |
+| `session_list_sessions`, `session_list_active_sessions` | Gone. Read the resources `cycletime://sessions` and `cycletime://sessions/active` |
+| The `workflow_*` tools and workflow resources | Gone, without a replacement. They returned placeholders. Use tasks, their order and what blocks them |
+| Making a task wait twice for the same task was an error | It changes nothing |
+| Restoring a project left its tasks deleted | The tasks deleted together with it come back. Tasks deleted earlier stay deleted |
+| Titles, project names and labels could hold line breaks | They are one line. Line breaks, control characters and text-direction overrides are refused |
+
 ## Update
 
 ```bash
