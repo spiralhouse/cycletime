@@ -50,7 +50,7 @@ These apply to `cycletime serve`, for example in a container. The server that Cl
 | `CYCLETIME_ALLOWED_HOSTS` | only names of the local machine | More host names a request may be addressed to, separated by commas |
 | `DATABASE_URL` | the file in `CYCLETIME_HOME/data` | Another H2 database, as a JDBC address. Without `WRITE_DELAY=0` in the address, a crash can lose the last changes. |
 | `METRICS_ENABLED` | `true` | `false` turns off `/metrics` |
-| `OPENAPI_ENABLED` | `true` | `false` turns off `/swagger` |
+| `OPENAPI_ENABLED` | `true` | `false` turns off `/openapi.yaml` |
 
 ## Plugin launcher, for testing
 

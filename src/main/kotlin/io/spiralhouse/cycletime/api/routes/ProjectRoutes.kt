@@ -269,14 +269,14 @@ private fun Route.configureLegacyProjectRoutes() {
     get {
         call.respondNotFound(
             "Legacy endpoint not found",
-            "This endpoint has been removed. Use /api/v1/projects instead. See documentation at /swagger"
+            "This endpoint has been removed. Use /api/v1/projects instead. $SEE_API_DESCRIPTION"
         )
     }
 
     post {
         call.respondNotFound(
             "Legacy endpoint not found",
-            "This endpoint has been removed. Use /api/v1/projects instead. See documentation at /swagger"
+            "This endpoint has been removed. Use /api/v1/projects instead. $SEE_API_DESCRIPTION"
         )
     }
 
@@ -284,21 +284,21 @@ private fun Route.configureLegacyProjectRoutes() {
         get {
             call.respondNotFound(
                 "Legacy endpoint not found",
-                "This endpoint has been removed. Use /api/v1/projects/{id} instead. See documentation at /swagger"
+                "This endpoint has been removed. Use /api/v1/projects/{id} instead. $SEE_API_DESCRIPTION"
             )
         }
 
         put {
             call.respondNotFound(
                 "Legacy endpoint not found",
-                "This endpoint has been removed. Use /api/v1/projects/{id} instead. See documentation at /swagger"
+                "This endpoint has been removed. Use /api/v1/projects/{id} instead. $SEE_API_DESCRIPTION"
             )
         }
 
         delete {
             call.respondNotFound(
                 "Legacy endpoint not found",
-                "This endpoint has been removed. Use /api/v1/projects/{id} instead. See documentation at /swagger"
+                "This endpoint has been removed. Use /api/v1/projects/{id} instead. $SEE_API_DESCRIPTION"
             )
         }
     }

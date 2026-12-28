@@ -431,14 +431,14 @@ private fun Route.configureLegacyWorkflowRoutes() {
     get {
         call.respondNotFound(
             "Legacy endpoint not found",
-            "This endpoint has been removed. Use /api/v1/workflows instead. See documentation at /swagger"
+            "This endpoint has been removed. Use /api/v1/workflows instead. $SEE_API_DESCRIPTION"
         )
     }
 
     post {
         call.respondNotFound(
             "Legacy endpoint not found",
-            "This endpoint has been removed. Use /api/v1/workflows instead. See documentation at /swagger"
+            "This endpoint has been removed. Use /api/v1/workflows instead. $SEE_API_DESCRIPTION"
         )
     }
 
@@ -446,21 +446,21 @@ private fun Route.configureLegacyWorkflowRoutes() {
     post("/default") {
         call.respondNotFound(
             "Legacy endpoint not found",
-            "This endpoint has been removed. Use /api/v1/workflows?template=default instead. See documentation at /swagger"
+            "This endpoint has been removed. Use /api/v1/workflows?template=default instead. $SEE_API_DESCRIPTION"
         )
     }
 
     post("/bug") {
         call.respondNotFound(
             "Legacy endpoint not found",
-            "This endpoint has been removed. Use /api/v1/workflows?template=bug instead. See documentation at /swagger"
+            "This endpoint has been removed. Use /api/v1/workflows?template=bug instead. $SEE_API_DESCRIPTION"
         )
     }
 
     post("/feature") {
         call.respondNotFound(
             "Legacy endpoint not found",
-            "This endpoint has been removed. Use /api/v1/workflows?template=feature instead. See documentation at /swagger"
+            "This endpoint has been removed. Use /api/v1/workflows?template=feature instead. $SEE_API_DESCRIPTION"
         )
     }
 
@@ -469,21 +469,21 @@ private fun Route.configureLegacyWorkflowRoutes() {
         get {
             call.respondNotFound(
                 "Legacy endpoint not found",
-                "This endpoint has been removed. Use /api/v1/workflows/{id} instead. See documentation at /swagger"
+                "This endpoint has been removed. Use /api/v1/workflows/{id} instead. $SEE_API_DESCRIPTION"
             )
         }
 
         put {
             call.respondNotFound(
                 "Legacy endpoint not found",
-                "This endpoint has been removed. Use /api/v1/workflows/{id} instead. See documentation at /swagger"
+                "This endpoint has been removed. Use /api/v1/workflows/{id} instead. $SEE_API_DESCRIPTION"
             )
         }
 
         delete {
             call.respondNotFound(
                 "Legacy endpoint not found",
-                "This endpoint has been removed. Use /api/v1/workflows/{id} instead. See documentation at /swagger"
+                "This endpoint has been removed. Use /api/v1/workflows/{id} instead. $SEE_API_DESCRIPTION"
             )
         }
 
@@ -491,7 +491,7 @@ private fun Route.configureLegacyWorkflowRoutes() {
         post("/validate-transition") {
             call.respondNotFound(
                 "Legacy endpoint not found",
-                "This endpoint has been removed. Use /api/v1/workflows/{id}/transitions/validation instead. See documentation at /swagger"
+                "This endpoint has been removed. Use /api/v1/workflows/{id}/transitions/validation instead. $SEE_API_DESCRIPTION"
             )
         }
     }

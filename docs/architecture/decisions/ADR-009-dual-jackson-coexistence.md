@@ -12,7 +12,8 @@ last_updated: 2025-12-13
 # ADR-009: Jackson 2.x and 3.x Coexistence
 
 ## Status
-Accepted
+Accepted, and since overtaken: Ktor's Swagger module has been removed. The only Jackson 2.x library still
+shipped is `jackson-annotations`, which Jackson 3.x uses itself.
 
 ## Context
 

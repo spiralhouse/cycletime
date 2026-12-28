@@ -44,7 +44,10 @@ class FakeGitHub : GitHubIdentity {
 
     fun codeFor(login: String): String {
         val code = UUID.randomUUID().toString()
-        codes[code] = GitHubUser(id = login.hashCode().toLong(), login = login, name = "Name of $login")
+        codes[code] = GitHubUser(
+            id = login.hashCode().toLong(), login = login, name = "Name of $login",
+            avatarUrl = "https://avatars.githubusercontent.com/u/1"
+        )
         return code
     }
 

@@ -113,7 +113,7 @@ it. [The next-task rule](../../reference/next-task.md) has the rules.
 |---|---|---|
 | For | AI assistants | Scripts and other programs |
 | Address | `/mcp` | `/api/v1/...` |
-| Finding out what there is | `tools/list`, `resources/list` | [REST API reference](../../reference/api/rest-api-reference.md), `/swagger` |
+| Finding out what there is | `tools/list`, `resources/list` | [REST API reference](../../reference/api/rest-api-reference.md), `/openapi.yaml` |
 | Project | The folder's, unless named | Always in the address |
 
 Both use the same services and follow the same rules.
