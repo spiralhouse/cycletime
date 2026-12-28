@@ -3,7 +3,6 @@ package io.spiralhouse.cycletime.infrastructure.persistence
 import io.spiralhouse.cycletime.domain.services.TimeProvider
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.transactions.TransactionManager
-import org.jetbrains.exposed.sql.transactions.experimental.newSuspendedTransaction
 
 /**
  * Base repository class for Exposed ORM implementations.
@@ -70,7 +69,7 @@ abstract class BaseExposedRepository(
             block()
         } else {
             // No transaction - create one on the injected database (thread-safe)
-            newSuspendedTransaction(transactionContext(), database) { block() }
+            retryingTransaction(database) { block() }
         }
     }
 

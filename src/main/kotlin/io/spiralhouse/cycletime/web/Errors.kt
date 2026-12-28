@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.web
 
+import io.spiralhouse.cycletime.infrastructure.persistence.DATABASE_BUSY_MESSAGE
+import io.spiralhouse.cycletime.infrastructure.persistence.isDatabaseBusy
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.plugins.BadRequestException
@@ -57,6 +59,10 @@ private suspend fun ApplicationCall.respondFailure(failure: Exception) {
                 HttpStatusCode.BadRequest, "That did not work",
                 "The server could not read what was sent. Nothing was changed. Go back, reload the page and try again."
             )
+        }
+        failure.isDatabaseBusy() -> {
+            logger.warn("Page gave up, the database was busy")
+            respondProblem(HttpStatusCode.ServiceUnavailable, "CycleTime is busy", "$DATABASE_BUSY_MESSAGE.")
         }
         else -> {
             logger.error("Page failed: {}", ExceptionLogger.outline(failure))

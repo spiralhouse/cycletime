@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.api.middleware
 
+import io.spiralhouse.cycletime.infrastructure.persistence.DATABASE_BUSY_MESSAGE
+import io.spiralhouse.cycletime.infrastructure.persistence.isDatabaseBusy
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.plugins.*
@@ -231,6 +233,18 @@ class ErrorHandler {
                 }
 
                 exception<Throwable> { call, cause ->
+                    if (cause.isDatabaseBusy()) {
+                        logError(cause, call)
+                        call.respond(
+                            HttpStatusCode.ServiceUnavailable,
+                            ErrorResponse(
+                                error = "Busy",
+                                details = DATABASE_BUSY_MESSAGE,
+                                timestamp = timeProvider.now().toString()
+                            )
+                        )
+                        return@exception
+                    }
                     // Check if this is a JSON parsing exception based on class name or message
                     val isJsonError = cause::class.simpleName?.contains("Json", ignoreCase = true) == true ||
                                      cause.javaClass.name.contains("json", ignoreCase = true) ||

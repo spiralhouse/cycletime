@@ -1,6 +1,8 @@
 package io.spiralhouse.cycletime.mcp.sdk
 
 import io.spiralhouse.cycletime.infrastructure.http.parseJsonBody
+import io.spiralhouse.cycletime.infrastructure.persistence.DATABASE_BUSY_MESSAGE
+import io.spiralhouse.cycletime.infrastructure.persistence.isDatabaseBusy
 import io.spiralhouse.cycletime.domain.valueobjects.OneLine
 import io.spiralhouse.cycletime.domain.exceptions.RefusedException
 import io.ktor.http.*
@@ -389,7 +391,10 @@ class StreamableHttpHandler(
     private fun failureMessage(error: Throwable): String = when (error) {
         is ApplicationException, is DomainException, is IllegalArgumentException, is RefusedException ->
             OneLine.clean(error.message ?: "The request was refused")
-        else -> {
+        else -> if (error.isDatabaseBusy()) {
+            logger.warn("Tool gave up, the database was busy")
+            DATABASE_BUSY_MESSAGE
+        } else {
             logger.error("Tool failed unexpectedly", error)
             "CycleTime could not do that because of an internal error; nothing was changed. See the server log"
         }

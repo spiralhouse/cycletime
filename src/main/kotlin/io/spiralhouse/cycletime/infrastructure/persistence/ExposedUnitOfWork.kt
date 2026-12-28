@@ -3,7 +3,6 @@ package io.spiralhouse.cycletime.infrastructure.persistence
 import io.spiralhouse.cycletime.domain.repositories.UnitOfWork
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.Transaction
-import org.jetbrains.exposed.sql.transactions.experimental.newSuspendedTransaction
 import org.jetbrains.exposed.sql.transactions.transaction
 
 /**
@@ -20,11 +19,8 @@ import org.jetbrains.exposed.sql.transactions.transaction
 class ExposedUnitOfWork(private val database: Database) : UnitOfWork {
     
     override suspend fun <T> execute(block: suspend () -> T): T {
-        return newSuspendedTransaction(transactionContext(), database) {
-            // Transaction will auto-commit at the end of newSuspendedTransaction
-            // Transaction will auto-rollback on exception in newSuspendedTransaction
-            block()
-        }
+        // Commits at the end, rolls back on an exception; the block may run again after a collision
+        return retryingTransaction(database) { block() }
     }
 
     suspend fun begin() {

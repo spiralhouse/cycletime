@@ -40,8 +40,10 @@ class WorkspaceService(
 
     /** The live project that the current folder, or the nearest linked folder above it, belongs to. */
     suspend fun boundProject(): Project? {
-        var path = folder() ?: return null
+        val folder = folder() ?: return null
+        // The block can run again, so it keeps everything it changes to itself
         return unitOfWork.execute {
+            var path: String = folder
             var linked: ProjectId? = null
             while (linked == null && path.isNotEmpty()) {
                 linked = agentState.projectForWorkspace(path)

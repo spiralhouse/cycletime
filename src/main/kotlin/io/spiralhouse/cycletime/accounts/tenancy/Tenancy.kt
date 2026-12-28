@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.accounts.tenancy
 
+import io.spiralhouse.cycletime.infrastructure.persistence.retryingTransaction
 import io.spiralhouse.cycletime.accounts.AccountsDb
 import io.spiralhouse.cycletime.application.context.Principal
 import io.spiralhouse.cycletime.application.context.RequestContext
@@ -8,12 +9,10 @@ import io.spiralhouse.cycletime.billing.BillingService
 import io.spiralhouse.cycletime.domain.exceptions.DomainException
 import io.spiralhouse.cycletime.domain.services.TimeProvider
 import io.spiralhouse.cycletime.infrastructure.database.ProjectsTable
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.TransactionManager
-import org.jetbrains.exposed.sql.transactions.experimental.newSuspendedTransaction
 
 /** The team has not paid: its data can be read and exported, not changed. */
 class TeamReadOnlyException(reason: String) : DomainException(reason)
@@ -57,7 +56,7 @@ class Tenancy(
     /** Joins the caller's transaction when there is one, as the Exposed repositories do. */
     suspend fun <T> tx(block: suspend () -> T): T =
         if (TransactionManager.currentOrNull() != null) block()
-        else newSuspendedTransaction(Dispatchers.IO, database) { block() }
+        else retryingTransaction(database) { block() }
 }
 
 /** Runs [block] with access to one team, for background work such as sync. */

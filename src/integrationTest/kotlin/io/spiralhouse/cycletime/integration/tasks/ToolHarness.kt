@@ -7,6 +7,7 @@ import io.spiralhouse.cycletime.application.services.IssueApplicationService
 import io.spiralhouse.cycletime.application.services.NextTaskService
 import io.spiralhouse.cycletime.application.services.ProjectApplicationService
 import io.spiralhouse.cycletime.application.services.WorkspaceService
+import io.spiralhouse.cycletime.domain.repositories.UnitOfWork
 import io.spiralhouse.cycletime.domain.services.MockTimeProvider
 import io.spiralhouse.cycletime.infrastructure.database.AuditLogsTable
 import io.spiralhouse.cycletime.infrastructure.database.SessionStatesTable
@@ -35,22 +36,22 @@ import org.jetbrains.exposed.sql.transactions.TransactionManager
 import org.jetbrains.exposed.sql.transactions.transaction
 import java.util.UUID
 
-/** The task tools as an agent calls them, over the real services and an in-memory H2. */
-class ToolHarness {
+private fun inMemoryDatabase(): Database = Database.connect(
+    "jdbc:h2:mem:tools_${UUID.randomUUID()};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+    driver = "org.h2.Driver"
+).also { transaction(it) { createProductSchema() } }
+
+/** The task tools as an agent calls them, over the real services and, unless given another, an in-memory H2. */
+class ToolHarness(
+    val database: Database = inMemoryDatabase(),
+    unitOfWorkFor: (Database) -> UnitOfWork = ::ExposedUnitOfWork
+) {
     val time = MockTimeProvider(Instant.parse("2026-01-01T00:00:00Z"))
-    val database = Database.connect(
-        "jdbc:h2:mem:tools_${UUID.randomUUID()};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
-        driver = "org.h2.Driver"
-    ).also {
-        transaction(it) {
-            createProductSchema()
-        }
-    }
 
     val projects = ExposedProjectRepository(time, database)
     val issues = ExposedIssueRepository(time, database)
     val agents = ExposedAgentStateRepository(time, database)
-    val unitOfWork = ExposedUnitOfWork(database)
+    val unitOfWork = unitOfWorkFor(database)
 
     val workspaces = WorkspaceService(projects, agents, unitOfWork, time)
     val nextTasks = NextTaskService(issues, agents, unitOfWork, time)
