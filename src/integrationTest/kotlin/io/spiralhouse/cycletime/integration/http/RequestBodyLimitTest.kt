@@ -6,8 +6,11 @@ import io.ktor.server.engine.embeddedServer
 import java.net.Socket
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
@@ -63,6 +66,15 @@ private fun statuses(port: Int, requests: String): List<Int> = Socket("127.0.0.1
     found()
 }
 
+/** Sends [request], says there is nothing more to come, and returns the answer. */
+private fun cutOff(port: Int, request: String): String = Socket("127.0.0.1", port).use { socket ->
+    socket.soTimeout = 15_000
+    socket.getOutputStream().write(request.toByteArray())
+    socket.shutdownOutput()
+    val buffer = ByteArray(4096)
+    String(buffer, 0, socket.getInputStream().read(buffer).coerceAtLeast(0))
+}
+
 private fun Application.wire(limits: BodyLimits): () -> Long {
     val security = Security(RunMode.TEAM)
     security.addAuthenticator(RequestAuthenticator {
@@ -110,6 +122,25 @@ class RequestBodyLimitTest : StringSpec({
             statuses(port, chunked("/oauth/token", 16 * KB + 1)) shouldBe listOf(413)
             statuses(port, chunked("/mcp", 4 * MB)) shouldBe listOf(200)
             statuses(port, chunked("/mcp", 4 * MB + 1)) shouldBe listOf(413)
+        }
+    }
+
+    "a body that stops before its end is refused, not taken for a whole one" {
+        listening(BodyLimits()) { port, _ ->
+            val head = "POST /oauth/form HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n" +
+                "Content-Type: application/x-www-form-urlencoded\r\n"
+            val whole = cutOff(port, "${head}Content-Length: 7\r\n\r\na=hello")
+            whole shouldContain " 200 "
+            whole shouldContain "hello"
+            val broken = mapOf(
+                "length" to "Content-Length: 50\r\n\r\na=hello",
+                "inside a chunk" to "Transfer-Encoding: chunked\r\n\r\n32\r\na=hello"
+            )
+            for ((where, rest) in broken) withClue(where) {
+                val answer = cutOff(port, head + rest)
+                answer shouldContain " 400 "
+                answer shouldNotContain "hello"
+            }
         }
     }
 

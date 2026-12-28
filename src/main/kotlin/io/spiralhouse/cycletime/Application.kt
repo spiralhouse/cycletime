@@ -28,6 +28,7 @@ import io.spiralhouse.cycletime.infrastructure.metrics.MetricsConfiguration
 import io.spiralhouse.cycletime.infrastructure.metrics.MetricsConfiguration.configureMetrics
 import io.spiralhouse.cycletime.infrastructure.auth.installDashboardSignIn
 import io.spiralhouse.cycletime.infrastructure.auth.installSecurity
+import io.spiralhouse.cycletime.infrastructure.http.hideUnreadableBodies
 import io.spiralhouse.cycletime.infrastructure.http.installRequestBodyLimit
 import io.spiralhouse.cycletime.infrastructure.auth.installTeamMode
 import io.spiralhouse.cycletime.infrastructure.auth.security
@@ -281,6 +282,7 @@ fun Application.module(context: ServerContext) {
     installSecurity(context.security)
     // After the gate, so a refused request is never read; before every handler
     installRequestBodyLimit(context.security)
+    hideUnreadableBodies()
 
     // Initialize database provider
     val databaseProvider = configureDatabaseConnection(context.settings, logger, performanceMetrics)

@@ -63,7 +63,7 @@ class ErrorHandler {
                         HttpStatusCode.BadRequest,
                         ErrorResponse(
                             error = "Invalid JSON format",
-                            details = cause.message,
+                            details = "Malformed JSON in request body",
                             timestamp = timeProvider.now().toString()
                         )
                     )
@@ -76,7 +76,8 @@ class ErrorHandler {
                         HttpStatusCode.BadRequest,
                         ErrorResponse(
                             error = "Bad Request",
-                            details = cause.message ?: "Invalid request format",
+                            // With a cause, the message is a parser's and may quote the request.
+                            details = cause.message.takeIf { cause.cause == null } ?: "Invalid request format",
                             timestamp = timeProvider.now().toString()
                         )
                     )
@@ -267,28 +268,18 @@ class ErrorHandler {
         }
         
         /**
-         * Log error details for debugging and monitoring.
+         * Log what failed and where. Never an exception's message or a query value: they may hold a secret.
          */
         private fun logError(
             cause: Throwable,
             call: ApplicationCall,
             isUnexpected: Boolean = false
         ) {
-            val context = mapOf(
-                "path" to call.request.path(),
-                "method" to call.request.httpMethod.value,
-                "queryParams" to call.request.queryParameters.entries().toString()
-            )
-            
+            val outline = ExceptionLogger.outline(cause)
             if (isUnexpected) {
-                ExceptionLogger.logException(
-                    logger,
-                    cause,
-                    "Unexpected error during request processing",
-                    context
-                )
+                logger.error("{} {} failed: {}", call.request.httpMethod.value, call.request.path(), outline)
             } else {
-                logger.debug("Handled exception: ${cause.message}", cause)
+                logger.debug("Handled exception: {}", outline)
             }
         }
     }
