@@ -6,7 +6,7 @@ const val LIST_PAGE = 100
 /** Which part of a list a caller asked for, from the `offset` and `limit` of an address. */
 data class ListPage(val offset: Int = 0, val limit: Int = LIST_PAGE) {
     /** The offset of the following part of a list of [total], or null when this one ends it. */
-    fun following(total: Int): Int? = (offset + limit).takeIf { it < total }
+    fun following(total: Int): Int? = (offset + limit).takeIf { offset < total - limit } // no sum to overflow
 
     companion object {
         fun of(offset: String?, limit: String?): ListPage = ListPage(

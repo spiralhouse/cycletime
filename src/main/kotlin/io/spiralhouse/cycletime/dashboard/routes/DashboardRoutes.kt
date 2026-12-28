@@ -118,10 +118,11 @@ private fun Route.getProjectHierarchyRoute() {
                 return@executeServiceCall
             }
 
+            val page = call.listPage() // a bad one is a bad request, not "not found"
             val service = call.service<DashboardApplicationService>()
 
             try {
-                val hierarchy = service.getProjectHierarchy(projectId, call.listPage())
+                val hierarchy = service.getProjectHierarchy(projectId, page)
                 call.respondOk(hierarchy)
             } catch (e: IllegalArgumentException) {
                 // Project not found
@@ -182,10 +183,10 @@ private fun Route.getStorySubtasksRoute() {
                 return@executeServiceCall
             }
 
+            val page = call.listPage()
             val service = call.service<DashboardApplicationService>()
 
             try {
-                val page = call.listPage()
                 val subtasks = service.getStorySubtasks(storyId, page)
                 call.sayWhatIsLeftOut(page, subtasks.total)
                 call.respondOk(subtasks.items)

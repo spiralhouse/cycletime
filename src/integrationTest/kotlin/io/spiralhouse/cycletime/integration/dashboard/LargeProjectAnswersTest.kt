@@ -1,6 +1,8 @@
 package io.spiralhouse.cycletime.integration.dashboard
 
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
@@ -14,6 +16,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.spiralhouse.cycletime.application.dto.IssueDto
 import io.spiralhouse.cycletime.application.dto.ProjectDto
@@ -23,6 +26,7 @@ import io.spiralhouse.cycletime.application.commands.NewIssue
 import io.spiralhouse.cycletime.domain.valueobjects.IssueType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
@@ -106,6 +110,8 @@ private fun json(text: String): JsonObject = Json.parseToJsonElement(text).jsonO
 private fun JsonObject.items(name: String): List<JsonElement> = get(name)?.jsonArray.orEmpty()
 private fun JsonObject.text(name: String): String? = get(name)?.jsonPrimitive?.content
 private fun JsonObject.number(name: String): Int = getValue(name).jsonPrimitive.int
+/** `next` is null or left out when there is nothing further. */
+private fun JsonObject.nextOrNull(): JsonElement = get("next") ?: JsonNull
 private fun JsonElement.field(name: String): String = jsonObject.getValue(name).jsonPrimitive.content
 
 private fun largeProject(test: suspend Seeded.() -> Unit) = dashboardServer {
@@ -260,6 +266,83 @@ class LargeProjectAnswersTest : StringSpec({
             page shouldContain "1 to 50 of $STORIES"
             page shouldNotContain "Story 60<"
             get("/dashboard/issues/${epic.id.value}?from=50") shouldContain "51 to 100 of $STORIES"
+        }
+    }
+
+    "an offset at the end of the numbers or past the end of the list, or a limit of 0, is no error" {
+        largeProject {
+            val base = "/api/v1/projects/${project.id.value}"
+            val hierarchy = "$base/issues/${epic.id.value}/hierarchy"
+            val tree = "/api/v1/dashboard/projects/${project.id.value}"
+            val subtasks = "/api/v1/dashboard/stories/${story(2)}/subtasks"
+            val issuePage = "/dashboard/issues/${epic.id.value}"
+
+            suspend fun answer(path: String): HttpResponse =
+                server.browser.get(path).also { withClue(path) { it.status shouldBe HttpStatusCode.OK } }
+
+            for (offset in listOf(Int.MAX_VALUE, Int.MAX_VALUE - 40, 100_000)) {
+                val past = "?offset=$offset&limit=100"
+                listOf("$base/issues", "/api/v1/projects", hierarchy, "/api/v1/workflows").forEach { path ->
+                    json(answer(path + past).bodyAsText()).nextOrNull() shouldBe JsonNull
+                }
+                json(answer(tree + past).bodyAsText()).getValue("page").jsonObject.nextOrNull() shouldBe JsonNull
+                answer("/api/v1/dashboard$past").headers[HttpHeaders.Link] shouldBe null
+                answer(subtasks + past).headers[HttpHeaders.Link] shouldBe null
+
+                listOf("issues", "projects", "sessions", "sessions/active").forEach { name ->
+                    val page = json(resource("cycletime://$name$past"))
+                    page.items(name.substringBefore('/')).shouldBeEmpty()
+                    page.text("next") shouldBe null
+                }
+
+                // Past the end a page offers no further one, and the way back leads to the last entries.
+                val related = answer("$issuePage?from=$offset").bodyAsText()
+                related shouldContain "None of $STORIES"
+                related shouldContain "from=${STORIES - 50}"
+                related shouldNotContain ">Next<"
+                val table = answer("/dashboard/projects/APP/issues?page=$offset&size=100").bodyAsText()
+                table shouldContain "201 to $ALL of $ALL issues" // the last page there is
+                table shouldNotContain "id=\"next\""
+                answer("/dashboard?page=$offset")
+
+                val shown = tool("issue_get_issue", "id" to "APP-1", "offset" to "$offset")
+                shown.items("children").shouldBeEmpty()
+                shown.number("childrenTotal") shouldBe STORIES
+                tool("project_list_projects", "offset" to "$offset").number("total") shouldBe 1
+                tool("issue_list_deleted_issues", "offset" to "$offset").items("issues").shouldBeEmpty()
+            }
+
+            // A part that is not the whole list says how long the list is, also when the list is short.
+            tool("issue_get_issue", "id" to "APP-2", "offset" to "1").number("blockedByTotal") shouldBe 1
+
+            val none = json(answer("$base/issues?limit=0").bodyAsText())
+            none.items("issues") shouldHaveSize 1
+            none.text("next") shouldBe "$base/issues?offset=1&limit=1"
+            json(answer("$hierarchy?limit=0").bodyAsText()).items("children") shouldHaveSize 1
+            json(answer("$tree?limit=0").bodyAsText()).getValue("page").jsonObject.number("limit") shouldBe 1
+            answer("/api/v1/dashboard?limit=0")
+            answer("$subtasks?limit=0")
+            json(resource("cycletime://issues?limit=0")).items("issues") shouldHaveSize 1
+            answer("/dashboard/projects/APP/issues?size=0")
+        }
+    }
+
+    "an offset or limit that is no number from 0 up is the caller's mistake, not the server's" {
+        largeProject {
+            val base = "/api/v1/projects/${project.id.value}"
+            listOf(
+                "$base/issues",
+                "/api/v1/projects",
+                "/api/v1/dashboard",
+                "/api/v1/dashboard/projects/${project.id.value}",
+                "/api/v1/dashboard/stories/${story(2)}/subtasks"
+            ).forEach { path ->
+                listOf("offset=-1", "limit=many", "offset=2147483648").forEach { query ->
+                    withClue("$path?$query") {
+                        server.browser.get("$path?$query").status shouldBe HttpStatusCode.BadRequest
+                    }
+                }
+            }
         }
     }
 
