@@ -28,6 +28,7 @@ import io.spiralhouse.cycletime.infrastructure.metrics.MetricsConfiguration
 import io.spiralhouse.cycletime.infrastructure.metrics.MetricsConfiguration.configureMetrics
 import io.spiralhouse.cycletime.infrastructure.auth.installDashboardSignIn
 import io.spiralhouse.cycletime.infrastructure.auth.installSecurity
+import io.spiralhouse.cycletime.infrastructure.http.installRequestBodyLimit
 import io.spiralhouse.cycletime.infrastructure.auth.installTeamMode
 import io.spiralhouse.cycletime.infrastructure.auth.security
 import io.spiralhouse.cycletime.infrastructure.config.RunMode
@@ -278,6 +279,8 @@ fun Application.module(context: ServerContext) {
 
     // The sign-in gate goes first: nothing below may answer before it has run
     installSecurity(context.security)
+    // After the gate, so a refused request is never read; before every handler
+    installRequestBodyLimit(context.security)
 
     // Initialize database provider
     val databaseProvider = configureDatabaseConnection(context.settings, logger, performanceMetrics)

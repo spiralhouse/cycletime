@@ -12,6 +12,7 @@ import io.spiralhouse.cycletime.accounts.oauth.oauthRoutes
 import io.spiralhouse.cycletime.accounts.web.GitHubIdentity
 import io.spiralhouse.cycletime.accounts.web.WebAuth
 import io.spiralhouse.cycletime.accounts.web.accountRoutes
+import io.spiralhouse.cycletime.accounts.web.clientAddress
 import io.spiralhouse.cycletime.accounts.web.signInRoutes
 import io.spiralhouse.cycletime.billing.BillingService
 import io.spiralhouse.cycletime.billing.StripeClient
@@ -73,6 +74,7 @@ class TeamServer(
 
     fun secure(security: Security) {
         security.addAuthenticator(RequestAuthenticator(::authenticate))
+        security.clientAddress = { it.clientAddress(config) }
         security.challenge = { call ->
             bearerChallenge(config, invalidToken = call.request.headers[HttpHeaders.Authorization] != null)
         }

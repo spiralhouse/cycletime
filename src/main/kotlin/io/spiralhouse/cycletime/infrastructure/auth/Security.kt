@@ -8,6 +8,7 @@ import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.application.call
+import io.ktor.server.plugins.origin
 import io.ktor.server.request.header
 import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
@@ -50,6 +51,9 @@ class Security(val mode: RunMode) {
 
     /** Whether this caller may read /metrics, which describes the whole server. */
     var mayReadMetrics: (ApplicationCall) -> Boolean = { true }
+
+    /** The address that per-caller limits count against. */
+    var clientAddress: (ApplicationCall) -> String = { it.request.origin.remoteAddress }
 
     /** Called for every authenticated request. */
     var onActivity: () -> Unit = {}
