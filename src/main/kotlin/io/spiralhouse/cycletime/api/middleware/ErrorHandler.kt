@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.api.middleware
 
+import kotlinx.coroutines.CancellationException
 import io.spiralhouse.cycletime.infrastructure.persistence.DATABASE_BUSY_MESSAGE
 import io.spiralhouse.cycletime.infrastructure.persistence.isDatabaseBusy
 import io.ktor.http.*
@@ -231,6 +232,10 @@ class ErrorHandler {
                         )
                     )
                 }
+
+                // A request that was cancelled (the caller left, or the server is stopping) is no
+                // failure of ours; what stands outside decides what to do with it.
+                exception<CancellationException> { _, cause -> throw cause }
 
                 exception<Throwable> { call, cause ->
                     if (cause.isDatabaseBusy()) {

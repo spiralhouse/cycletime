@@ -11,6 +11,7 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.spiralhouse.cycletime.infrastructure.http.webhook
 import io.spiralhouse.cycletime.accounts.AccountException
 import io.spiralhouse.cycletime.accounts.AccountService
 import io.spiralhouse.cycletime.accounts.TeamMembership
@@ -83,15 +84,15 @@ fun Route.billingRoutes(
         call.toStripe(auth) { signedIn, teamId -> billing.portalUrl(signedIn.user.id, teamId) }
     }
 
-    post("/billing/webhook") {
+    webhook("/billing/webhook", { StripeSignature.wellFormed(it.request.headers["Stripe-Signature"]) }) {
         val length = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
         if (webhook == null) {
             call.respond(HttpStatusCode.NotFound, "")
-            return@post
+            return@webhook
         }
         if (length == null || length > MAX_WEBHOOK_BYTES) {
             call.respond(HttpStatusCode.PayloadTooLarge, "")
-            return@post
+            return@webhook
         }
         val status = try {
             when (webhook.handle(call.receiveText(), call.request.headers["Stripe-Signature"])) {

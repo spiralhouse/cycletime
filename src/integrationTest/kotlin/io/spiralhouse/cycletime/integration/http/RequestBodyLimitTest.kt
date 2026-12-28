@@ -34,6 +34,7 @@ import io.spiralhouse.cycletime.infrastructure.auth.installSecurity
 import io.spiralhouse.cycletime.infrastructure.config.RunMode
 import io.spiralhouse.cycletime.infrastructure.http.BodyLimits
 import io.spiralhouse.cycletime.infrastructure.http.installRequestBodyLimit
+import io.spiralhouse.cycletime.infrastructure.http.webhook
 import io.spiralhouse.cycletime.application.context.Principal
 
 private const val KB = 1024
@@ -82,13 +83,13 @@ private fun Application.wire(limits: BodyLimits): () -> Long {
     })
     security.allowPublicPrefix("/oauth/")
     security.allowPublic("/hook")
-    security.allowPublicPrefix("/webhooks/")
     installSecurity(security)
     val held = installRequestBodyLimit(security, limits)
     routing {
-        listOf("/oauth/token", "/hook", "/mcp", "/api/thing", "/webhooks/tracker").forEach { path ->
+        listOf("/oauth/token", "/hook", "/mcp", "/api/thing").forEach { path ->
             post(path) { call.respondText(call.receiveText().length.toString()) }
         }
+        webhook("/webhooks/tracker", { true }) { call.respondText(call.receiveText().length.toString()) }
         get("/hook") { call.respondText("ok") }
         post("/oauth/form") { call.respondText(call.receiveParameters()["a"].orEmpty()) }
     }

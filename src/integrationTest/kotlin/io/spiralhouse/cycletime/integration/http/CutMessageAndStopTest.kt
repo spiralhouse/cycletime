@@ -1,6 +1,10 @@
 package io.spiralhouse.cycletime.integration.http
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -16,6 +20,8 @@ import io.spiralhouse.cycletime.infrastructure.database.DatabaseProvider
 import io.spiralhouse.cycletime.module
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.exposed.sql.transactions.transaction
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import java.net.Socket
 import java.nio.file.Files
 import java.nio.file.Path
@@ -56,6 +62,18 @@ private class Server(private val directory: Path) {
     fun message(name: String, arguments: String) =
         """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"$name","arguments":$arguments}}"""
 
+    /** Sends [chunks] as a chunked body, unfinished, and says there is nothing more. */
+    fun breakOff(chunks: String = "32\r\n{\"json\"", signedIn: Boolean = true): String = Socket("127.0.0.1", port).use {
+        it.soTimeout = PATIENCE.toInt() * 1000
+        val authorization = if (signedIn) "Authorization: Bearer $token\r\n" else ""
+        it.getOutputStream().write(
+            ("POST /mcp HTTP/1.1\r\nHost: localhost\r\n${authorization}Connection: close\r\n" +
+                "Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n$chunks").toByteArray()
+        )
+        it.shutdownOutput()
+        it.getInputStream().readBytes().decodeToString()
+    }
+
     fun stop() = server.stop(0, 0)
 }
 
@@ -76,6 +94,20 @@ class CutMessageAndStopTest : StringSpec({
                 server.request(sent, announced).apply { setSoLinger(true, 0) }.close()
             }
 
+            // The same in chunks: all of the JSON arrives, but the sender never ends the body.
+            val chunked = server.message("project_create_project", """{"name":"Sent in chunks"}""")
+            val size = chunked.toByteArray().size
+            val broken = listOf(
+                "${(size + 9).toString(16)}\r\n$chunked",
+                "${size.toString(16)}\r\n$chunked",
+                "${size.toString(16)}\r\n$chunked\r",
+                "${size.toString(16)}\r\n$chunked\r\n0",
+                "${size.toString(16)}\r\n$chunked\r\nzz\r\n"
+            )
+            repeat(20) {
+                broken.forEach { server.breakOff(it) shouldContain " 400 " }
+            }
+
             val projects = server.tool("project_list_projects")
             projects shouldContain "200 OK"
             projects shouldNotContain "Sent"
@@ -83,6 +115,29 @@ class CutMessageAndStopTest : StringSpec({
             server.stop()
             directory.toFile().deleteRecursively()
         }
+    }
+
+    "a chunked body that breaks off is a bad request, never an error of the server" {
+        val directory = Files.createTempDirectory("cycletime-chunk")
+        val server = Server(directory)
+        val log = ListAppender<ILoggingEvent>().apply { start() }
+        (LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME) as ch.qos.logback.classic.Logger).addAppender(log)
+        try {
+            // Ktor answers these with a 400 of its own, in a race with ours; many, so that both win.
+            repeat(100) {
+                server.breakOff() shouldContain " 400 "
+            }
+            // Refused before the body is read: Ktor may then drop the connection before anything is said.
+            repeat(300) {
+                server.breakOff(signedIn = false) shouldNotContain " 500 "
+            }
+        } finally {
+            server.stop()
+            directory.toFile().deleteRecursively()
+        }
+
+        log.list.toList().filter { it.level.isGreaterOrEqual(Level.ERROR) }.map { it.formattedMessage }
+            .shouldBeEmpty()
     }
 
     "stopping the server waits for a call whose caller has gone" {

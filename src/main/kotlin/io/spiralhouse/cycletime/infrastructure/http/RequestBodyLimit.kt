@@ -17,11 +17,19 @@ import io.ktor.util.AttributeKey
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
 import io.spiralhouse.cycletime.infrastructure.auth.Security
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.io.IOException
+import org.slf4j.LoggerFactory
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** How much request body the server takes, and how much of it all requests together may hold. */
@@ -35,6 +43,10 @@ data class BodyLimits(
     val signedInBudget: Long = 64L * MB,
     /** Webhooks have their own, so that uploads elsewhere cannot hold up Stripe or a tracker. */
     val webhookBudget: Long = 8L * MB,
+    /** Webhook bodies above [form] that one address may have open; a further one displaces the oldest. */
+    val webhookPerAddress: Int = 4,
+    /** A service that calls a webhook sends its body at once. */
+    val webhookReadTimeout: Duration = 5.seconds,
     /**
      * Bodies above [form] that one address may have open without a sign-in. Smaller ones are never
      * counted: behind a proxy everyone can share one address.
@@ -53,8 +65,6 @@ data class BodyLimits(
         }
     }
 
-    fun isWebhook(path: String) = firstSegment(path) == "webhooks"
-
     private fun firstSegment(path: String): String? = path.split('/').firstOrNull { it.isNotEmpty() }
         ?.let { runCatching { it.decodeURLPart() }.getOrDefault(it) }
 
@@ -66,6 +76,9 @@ data class BodyLimits(
 
 private val BodyKey = AttributeKey<ByteArray>("cycletime.request-body")
 private const val CHUNK = 8 * 1024
+/** Ktor writes its answer the moment after it fails our read; this is far more than it needs. */
+private val KTOR_ANSWERS = 200.milliseconds
+private val logger = LoggerFactory.getLogger("RequestBodyLimit")
 
 private class Budget(private val max: Long) {
     private val used = AtomicLong()
@@ -95,7 +108,7 @@ private class Refusal(val status: HttpStatusCode, val message: String)
 fun Application.installRequestBodyLimit(security: Security, limits: BodyLimits = BodyLimits()): () -> Long {
     val anonymous = Budget(limits.anonymousBudget)
     val signedIn = Budget(limits.signedInBudget)
-    val webhooks = Budget(limits.webhookBudget)
+    val webhooks = WebhookUploads(limits.webhookBudget, limits.webhookPerAddress)
     val open = ConcurrentHashMap<String, Int>()
 
     receivePipeline.intercept(ApplicationReceivePipeline.Before) {
@@ -107,29 +120,31 @@ fun Application.installRequestBodyLimit(security: Security, limits: BodyLimits =
         val limit = limits.forPath(path)
         val declared = call.request.header(HttpHeaders.ContentLength)?.toLongOrNull()
         val public = security.isPublic(path)
-        val webhook = limits.isWebhook(path)
-        val budget = when {
-            webhook -> webhooks
-            public -> anonymous
-            else -> signedIn
-        }
+        val webhook = security.webhook(path)
+        val budget = if (public) anonymous else signedIn
         val tooLarge = Refusal(HttpStatusCode.PayloadTooLarge, "Request body is larger than $limit bytes")
         var address: String? = null
         var held = 0L
+        var upload: WebhookUploads.Upload? = null
+        val busy = Refusal(HttpStatusCode.ServiceUnavailable, "Server busy")
 
         /** Whether [count] more bytes, making [total], may be kept; the reason if not. */
-        fun refusalFor(total: Int, count: Int): Refusal? {
+        fun refusalFor(total: Int, count: Int, reading: Job): Refusal? {
             if (total > limit) return tooLarge
             // What every form fits in is free, so that large uploads cannot shut sign-in out.
             val counted = (total - limits.form).coerceIn(0, count)
             if (counted == 0) return null
+            if (webhook != null) {
+                val own = upload ?: webhooks.begin(security.clientAddress(call), reading).also { upload = it }
+                return busy.takeUnless { webhooks.take(own, counted) }
+            }
             if (public && address == null) {
-                address = (if (webhook) "webhook " else "") + security.clientAddress(call)
+                address = security.clientAddress(call)
                 if (open.merge(address!!, 1, Int::plus)!! > limits.anonymousPerAddress) {
                     return Refusal(HttpStatusCode.TooManyRequests, "Too many large requests at once")
                 }
             }
-            if (!budget.take(counted)) return Refusal(HttpStatusCode.ServiceUnavailable, "Server busy")
+            if (!budget.take(counted)) return busy
             held += counted
             return null
         }
@@ -142,25 +157,56 @@ fun Application.installRequestBodyLimit(security: Security, limits: BodyLimits =
             return@intercept
         }
 
+        val timeout = when {
+            webhook != null -> limits.webhookReadTimeout
+            public -> limits.anonymousReadTimeout
+            else -> limits.readTimeout
+        }
+
         try {
-            if (declared != null && declared > limit) {
-                call.refuseBody(tooLarge)
+            val unreadable = when {
+                declared != null && declared > limit -> tooLarge
+                webhook != null && !webhook.looksSigned(call) ->
+                    Refusal(HttpStatusCode.BadRequest, "Signature missing or malformed")
+                else -> null
+            }
+            if (unreadable != null) {
+                call.refuseBody(unreadable)
                 return@intercept finish()
             }
             val body = ByteArrayOutputStream()
             var refusal: Refusal? = null
-            var cutOff = false
-            val finished = withTimeoutOrNull(if (public) limits.anonymousReadTimeout else limits.readTimeout) {
-                val source = call.request.receiveChannel()
-                val chunk = ByteArray(CHUNK)
-                while (refusal == null) {
-                    val count = source.readAvailable(chunk)
-                    if (count < 0) break
-                    refusal = refusalFor(body.size() + count, count)
-                    if (refusal == null) body.write(chunk, 0, count)
-                }
-                // Ktor does not report a chunked body that breaks off exactly between two chunks.
-                cutOff = source.closedCause != null || (declared != null && body.size() < declared)
+            var cutOff = true // until the body has been read to its end
+            var unframed = false
+            val finished = withTimeoutOrNull(timeout) {
+                // A job of its own, so that a webhook upload can be displaced while it waits for bytes.
+                launch {
+                    val reading = currentCoroutineContext().job
+                    try {
+                        val source = call.request.receiveChannel()
+                        val chunk = ByteArray(CHUNK)
+                        while (refusal == null) {
+                            val count = source.readAvailable(chunk)
+                            if (count < 0) break
+                            refusal = refusalFor(body.size() + count, count, reading)
+                            if (refusal == null) body.write(chunk, 0, count)
+                        }
+                        // Ktor does not report a chunked body that breaks off exactly between two chunks.
+                        cutOff = source.closedCause != null || (declared != null && body.size() < declared)
+                        unframed = declared == null && source.closedCause != null
+                        if (!cutOff && refusal == null) upload?.let(webhooks::arrived)
+                    } catch (e: IOException) {
+                        logger.debug("The request body broke off: {}", e.javaClass.simpleName)
+                        unframed = declared == null
+                    }
+                }.join()
+            }
+            if (upload?.displaced == true && cutOff) refusal = busy
+            if (unframed) {
+                // Ktor answers broken chunked framing with a 400 of its own, on the same response. Leave
+                // it the response: two writers can end in a 500, or in no answer at all.
+                delay(KTOR_ANSWERS)
+                return@intercept finish()
             }
             val failed = refusal ?: Refusal(HttpStatusCode.RequestTimeout, "Request body took too long")
                 .takeIf { finished == null }
@@ -173,6 +219,7 @@ fun Application.installRequestBodyLimit(security: Security, limits: BodyLimits =
             call.attributes.put(BodyKey, body.toByteArray())
             proceed()
         } finally {
+            upload?.let(webhooks::end)
             budget.give(held)
             address?.let { key -> open.compute(key) { _, count -> count?.minus(1)?.takeIf { it > 0 } } }
         }
@@ -180,7 +227,7 @@ fun Application.installRequestBodyLimit(security: Security, limits: BodyLimits =
     return anonymous::held
 }
 
-private suspend fun ApplicationCall.refuseBody(refusal: Refusal) {
+private suspend fun ApplicationCall.refuseBody(refusal: Refusal) = answerUnlessGone {
     // The rest of the body is not wanted, so the connection cannot be used again.
     response.header(HttpHeaders.Connection, "close")
     respondText("""{"error":"${refusal.message}"}""", ContentType.Application.Json, refusal.status)

@@ -15,14 +15,24 @@ import kotlin.math.abs
 
 /** The `Stripe-Signature` check: HMAC-SHA256 of "timestamp.body", within five minutes. */
 object StripeSignature {
+    private val SIGNATURE = Regex("[0-9a-f]{64}")
     private const val TOLERANCE_SECONDS = 300L
 
     fun sign(secret: String, timestamp: Long, payload: String): String =
         "t=$timestamp,v1=${Secrets.hmacHex(secret, "$timestamp.$payload")}"
 
+    /** Whether [header] has a time and a signature of the right shape; says nothing about the body. */
+    fun wellFormed(header: String?): Boolean {
+        val parts = parts(header)
+        return parts.any { it[0] == "t" && it[1].toLongOrNull() != null } &&
+            parts.any { it[0] == "v1" && SIGNATURE.matches(it[1]) }
+    }
+
+    private fun parts(header: String?) =
+        header?.split(',')?.map { it.trim().split('=', limit = 2) }?.filter { it.size == 2 }.orEmpty()
+
     fun verify(secret: String, header: String?, payload: String, time: TimeProvider): Boolean {
-        val parts = header?.split(',')?.map { it.trim().split('=', limit = 2) }?.filter { it.size == 2 }
-            ?: return false
+        val parts = parts(header)
         val timestamp = parts.firstOrNull { it[0] == "t" }?.get(1)?.toLongOrNull() ?: return false
         if (abs(time.now().epochSeconds - timestamp) > TOLERANCE_SECONDS) return false
         val expected = Secrets.hmacHex(secret, "$timestamp.$payload")

@@ -1,5 +1,8 @@
 package io.spiralhouse.cycletime.infrastructure.auth
 
+import io.spiralhouse.cycletime.infrastructure.http.answerUnlessGone
+import io.ktor.http.decodeURLPart
+import java.util.concurrent.CopyOnWriteArrayList
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -76,7 +79,30 @@ class Security(val mode: RunMode) {
     }
 
     fun isPublic(path: String): Boolean =
-        path in publicExact || publicPrefixes.any { path.startsWith(it) }
+        path in publicExact || publicPrefixes.any { path.startsWith(it) } || webhook(path) != null
+
+    /** A path other services post signed messages to. Declare one with `Route.webhook`. */
+    class Webhook(private val segments: List<String?>, val looksSigned: (ApplicationCall) -> Boolean) {
+        fun matches(path: List<String>) =
+            path.size == segments.size && segments.indices.all { segments[it] == null || segments[it] == path[it] }
+    }
+
+    private val webhooks = CopyOnWriteArrayList<Webhook>()
+
+    /** [route] is a route's own description, such as `/webhooks/sync/{id}/(method:POST)`. */
+    fun addWebhook(route: String, looksSigned: (ApplicationCall) -> Boolean) {
+        val segments = route.split('/').filter { it.isNotEmpty() && !it.startsWith("(") }
+        require(segments.isNotEmpty()) { "A webhook needs a path of its own" }
+        webhooks += Webhook(segments.map { segment -> segment.takeUnless { it.startsWith("{") } }, looksSigned)
+    }
+
+    /** The webhook at [path], read the way routing reads it: empty segments dropped, the rest decoded. */
+    fun webhook(path: String): Webhook? {
+        if (webhooks.isEmpty()) return null
+        val segments = path.split('/').filter { it.isNotEmpty() }
+            .map { runCatching { it.decodeURLPart() }.getOrDefault(it) }
+        return webhooks.firstOrNull { it.matches(segments) }
+    }
 
     suspend fun authenticate(call: ApplicationCall): Authenticated? =
         authenticators.firstNotNullOfOrNull { it.authenticate(call) }
@@ -113,7 +139,7 @@ fun Application.installSecurity(security: Security) {
         val signIn = security.authenticate(call)
         if (signIn == null) {
             if (wantsPage(call)) {
-                call.respondRedirect("/login")
+                answerUnlessGone { call.respondRedirect("/login") }
             } else {
                 call.response.header(HttpHeaders.WWWAuthenticate, security.challenge(call))
                 call.refuse(HttpStatusCode.Unauthorized, "Authentication required")
@@ -180,6 +206,6 @@ private fun wantsPage(call: ApplicationCall): Boolean {
         call.request.header(HttpHeaders.Accept)?.contains("text/html") == true
 }
 
-private suspend fun ApplicationCall.refuse(status: HttpStatusCode, message: String) {
+private suspend fun ApplicationCall.refuse(status: HttpStatusCode, message: String) = answerUnlessGone {
     respondText("""{"error":"$message"}""", io.ktor.http.ContentType.Application.Json, status)
 }

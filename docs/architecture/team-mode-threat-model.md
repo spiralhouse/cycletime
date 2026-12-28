@@ -46,7 +46,7 @@ Test files are under `src/integrationTest/kotlin/io/spiralhouse/cycletime/`.
 | Stolen authorization code | PKCE S256 only, single use, two minutes, bound to client, redirect URI and resource | `oauth/OAuthService.kt` | `OAuthFlowTest` |
 | Refresh token replay | Rotation; reuse revokes the whole grant and is audited | `oauth/OAuthService.kt` | `OAuthFlowTest` |
 | Stolen refresh token kept alive by rotating it | A sign-in ends 90 days after consent | `oauth/OAuthService.kt` | `HardeningTest` |
-| Huge or endless request bodies exhaust memory | Every body is read and counted before any handler: 16 KB for sign-in and OAuth, 4 MB for `/mcp`, 1 MB otherwise; a shared budget for what is held at once, with one of its own for webhooks; 30 s to arrive, 10 s without a sign-in | `infrastructure/http/RequestBodyLimit.kt` | `integration/http/RequestBodyLimitTest`, `HardeningTest` |
+| Huge or endless request bodies exhaust memory | Every body is read and counted before any handler: 16 KB for sign-in and OAuth, 4 MB for `/mcp`, 1 MB otherwise; a shared budget for what is held at once, with one of its own for webhooks; 30 s to arrive, 10 s without a sign-in, 5 s for a webhook, which is refused unread without a signature header | `infrastructure/http/RequestBodyLimit.kt` | `integration/http/RequestBodyLimitTest`, `billing/WebhookAllowanceTest`, `HardeningTest` |
 | One caller behind a shared address blocks everyone's token refresh | A presented token or code is counted by its own sign-in, made-up ones by address | `oauth/OAuthRoutes.kt` | `HardeningTest` |
 | Token meant for another service | Tokens are bound to this server's `/mcp` resource | `oauth/`, `CredentialService.kt` | `OAuthFlowTest` |
 | Consent forged or given for another team | Consent is a CSRF-protected form; the team must be one of the user's | `oauth/OAuthRoutes.kt` | `OAuthFlowTest` |
@@ -84,8 +84,15 @@ Test files are under `src/integrationTest/kotlin/io/spiralhouse/cycletime/`.
 - CycleTime listens only on its network with the proxy. Whoever can attach a container there, or
   controls the Docker daemon, reaches it around the proxy, so the host must run no untrusted workload.
 - `/health` counts uncollected garbage as memory in use and can answer 503 long after a burst.
-- Slow uploads to the webhook paths themselves can still use up the webhook allowance, so that
-  webhooks over 16 KB get 429 or 503 for up to 10 s at a time.
+- A webhook's sender is unknown until its body has arrived, so anybody can upload to
+  `/billing/webhook` with a header shaped like a signature. Such a body has 5 s, and when the 8 MB
+  for webhooks (or 4 uploads from one address) are taken, the oldest upload gives way to the new
+  one. A real delivery is refused only if 8 MB of other uploads arrive, or 4 more from its own
+  address begin, while it is still arriving; the sender then has to retry. From many addresses that
+  takes bandwidth. Behind a proxy without `CYCLETIME_TRUST_PROXY=true` all callers have one address,
+  and a steady stream of new uploads of over 16 KB can then displace real deliveries.
+- A chunked request body that ends exactly between two chunks, without the final empty chunk, is
+  taken as whole: the server's engine does not report it.
 - With no `CYCLETIME_TEAM_CREATORS`, whoever signs in first may create the first team.
 - Anyone with a GitHub account can create a user record; it reaches nothing without a team.
 - An invitation link is a bearer secret: whoever opens it first joins with its role.

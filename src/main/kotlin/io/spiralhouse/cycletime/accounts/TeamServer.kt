@@ -85,7 +85,7 @@ class TeamServer(
             bearerChallenge(config, invalidToken = call.request.headers[HttpHeaders.Authorization] != null)
         }
         // These check who is asking themselves; everything else stays behind the gate.
-        listOf("/sign-in", "/sign-out", "/sign-out-everywhere", "/account", "/teams", "/billing/webhook")
+        listOf("/sign-in", "/sign-out", "/sign-out-everywhere", "/account", "/teams")
             .forEach(security::allowPublic)
         listOf("/sign-in/", "/teams/", "/invite/", "/oauth/", "/.well-known/")
             .forEach(security::allowPublicPrefix)
