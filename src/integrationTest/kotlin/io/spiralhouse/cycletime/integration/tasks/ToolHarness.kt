@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.integration.tasks
 
+import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.spiralhouse.cycletime.application.context.Principal
 import io.spiralhouse.cycletime.application.context.RequestContext
 import io.spiralhouse.cycletime.application.services.IssueApplicationService
@@ -8,7 +9,6 @@ import io.spiralhouse.cycletime.application.services.ProjectApplicationService
 import io.spiralhouse.cycletime.application.services.WorkspaceService
 import io.spiralhouse.cycletime.domain.services.MockTimeProvider
 import io.spiralhouse.cycletime.infrastructure.database.AuditLogsTable
-import io.spiralhouse.cycletime.infrastructure.database.CoreMigrations
 import io.spiralhouse.cycletime.infrastructure.database.SessionStatesTable
 import io.spiralhouse.cycletime.infrastructure.database.WorkflowsTable
 import io.spiralhouse.cycletime.infrastructure.persistence.ExposedAgentStateRepository
@@ -31,7 +31,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.transactions.TransactionManager
 import org.jetbrains.exposed.sql.transactions.transaction
 import java.util.UUID
@@ -44,8 +43,7 @@ class ToolHarness {
         driver = "org.h2.Driver"
     ).also {
         transaction(it) {
-            CoreMigrations.run(this)
-            SchemaUtils.create(SessionStatesTable, WorkflowsTable, AuditLogsTable)
+            createProductSchema()
         }
     }
 

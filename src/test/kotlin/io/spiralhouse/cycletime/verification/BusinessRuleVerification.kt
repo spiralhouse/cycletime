@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.verification
 
+import io.spiralhouse.cycletime.test.utils.dropProductSchema
+import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.spiralhouse.cycletime.application.commands.*
 import io.spiralhouse.cycletime.application.dto.IssueDto
 import io.spiralhouse.cycletime.application.exceptions.*
@@ -16,7 +18,6 @@ import io.spiralhouse.cycletime.infrastructure.persistence.ExposedProjectReposit
 import io.spiralhouse.cycletime.infrastructure.persistence.ExposedUnitOfWork
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.deleteAll
 import org.jetbrains.exposed.sql.transactions.transaction
 
@@ -117,7 +118,7 @@ fun setupTestEnvironment(): TestContext {
 
     // Create schema
     transaction(database) {
-        SchemaUtils.create(ProjectsTable, IssuesTable, IssueDependenciesTable, IssueLabelsTable)
+        createProductSchema()
     }
 
     // Setup services
@@ -369,7 +370,7 @@ fun printFinalResults(results: TestResults) {
  */
 fun cleanupTestEnvironment(context: TestContext) {
     transaction(context.database) {
-        SchemaUtils.drop(IssueLabelsTable, IssueDependenciesTable, IssuesTable, ProjectsTable)
+        dropProductSchema()
     }
     println("Script completed successfully.")
 }

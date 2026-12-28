@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.system
 
+import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -18,7 +19,6 @@ import io.spiralhouse.cycletime.infrastructure.persistence.ExposedProjectReposit
 import io.spiralhouse.cycletime.infrastructure.persistence.ExposedUnitOfWork
 import kotlinx.coroutines.test.runTest
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.TransactionManager
@@ -67,7 +67,7 @@ class SoftDeletionE2ETest : StringSpec({
 
         // Create schema with soft-deletion support
         transaction(database) {
-            SchemaUtils.create(*TableRegistry.ALL_TABLES.toTypedArray())
+            createProductSchema()
         }
 
         // Initialize application services

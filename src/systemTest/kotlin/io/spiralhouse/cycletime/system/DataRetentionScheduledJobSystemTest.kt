@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.system
 
+import io.spiralhouse.cycletime.test.utils.dropProductSchema
+import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.ints.shouldBeExactly
 import io.kotest.matchers.shouldBe
@@ -16,7 +18,6 @@ import io.spiralhouse.cycletime.infrastructure.persistence.ExposedWorkflowReposi
 import io.spiralhouse.cycletime.infrastructure.persistence.ExposedUnitOfWork
 import kotlinx.datetime.Instant
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.transactions.TransactionManager
 import org.jetbrains.exposed.sql.transactions.transaction
 import kotlin.time.Duration.Companion.days
@@ -61,7 +62,7 @@ class DataRetentionScheduledJobSystemTest : StringSpec({
 
         // Create schema - use TableRegistry for complete schema
         transaction(database) {
-            SchemaUtils.create(*TableRegistry.ALL_TABLES.toTypedArray())
+            createProductSchema()
         }
     }
 
@@ -74,7 +75,7 @@ class DataRetentionScheduledJobSystemTest : StringSpec({
     afterSpec {
         // Clean up database after all tests
         transaction(database) {
-            SchemaUtils.drop(*TableRegistry.ALL_TABLES.reversed().toTypedArray())
+            dropProductSchema()
         }
         TransactionManager.closeAndUnregister(database)
     }

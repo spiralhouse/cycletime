@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.integration
 
+import io.spiralhouse.cycletime.test.utils.dropProductSchema
+import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
@@ -22,7 +24,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.Instant
 import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.deleteAll
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.selectAll
@@ -127,7 +128,7 @@ class ExposedSessionRepositoryTest : DescribeSpec({
 
         // Create schema - order matters for foreign key constraints
         transaction(database) {
-            SchemaUtils.create(ProjectsTable, IssuesTable, SessionStatesTable)
+            createProductSchema()
         }
 
         mockTimeProvider = MockTimeProvider()
@@ -149,7 +150,7 @@ class ExposedSessionRepositoryTest : DescribeSpec({
     afterSpec {
         // Clean up database after all tests - reverse order for foreign keys
         transaction(database) {
-            SchemaUtils.drop(SessionStatesTable, IssuesTable, ProjectsTable)
+            dropProductSchema()
         }
         TransactionManager.closeAndUnregister(database)
     }

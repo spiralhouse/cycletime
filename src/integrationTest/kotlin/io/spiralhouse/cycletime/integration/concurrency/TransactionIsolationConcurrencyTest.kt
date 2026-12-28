@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.integration.concurrency
 
+import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
@@ -67,7 +68,7 @@ class TransactionIsolationConcurrencyTest : StringSpec({
         )
 
         transaction(database) {
-            SchemaUtils.createMissingTablesAndColumns(ProjectsTable, IssuesTable, IssueDependenciesTable, SessionStatesTable)
+            createProductSchema()
         }
 
         mockTimeProvider = MockTimeProvider()
@@ -79,7 +80,7 @@ class TransactionIsolationConcurrencyTest : StringSpec({
     beforeEach {
         // Ensure schema exists (defensive programming for in-memory databases)
         transaction(database) {
-            SchemaUtils.createMissingTablesAndColumns(ProjectsTable, IssuesTable, IssueDependenciesTable, SessionStatesTable)
+            createProductSchema()
         }
         
         // Clean database before each test

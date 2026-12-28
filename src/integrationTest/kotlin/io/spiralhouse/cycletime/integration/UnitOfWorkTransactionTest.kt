@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.integration
 
+import io.spiralhouse.cycletime.test.utils.dropProductSchema
+import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -47,13 +49,7 @@ class UnitOfWorkTransactionTest : DescribeSpec({
 
         // Create all tables
         transaction(database) {
-            SchemaUtils.create(
-                ProjectsTable,
-                IssuesTable,
-                IssueDependenciesTable,
-                IssueLabelsTable,
-                SessionStatesTable
-            )
+            createProductSchema()
         }
 
         // Initialize components
@@ -82,13 +78,7 @@ class UnitOfWorkTransactionTest : DescribeSpec({
     afterSpec {
         // Clean up database after all tests
         transaction(database) {
-            SchemaUtils.drop(
-                IssueDependenciesTable,
-                IssueLabelsTable,
-                IssuesTable,
-                SessionStatesTable,
-                ProjectsTable
-            )
+            dropProductSchema()
         }
         TransactionManager.closeAndUnregister(database)
     }

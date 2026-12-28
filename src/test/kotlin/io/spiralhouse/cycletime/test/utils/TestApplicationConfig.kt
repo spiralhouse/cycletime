@@ -28,7 +28,6 @@ import io.spiralhouse.cycletime.infrastructure.database.WorkflowsTable
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.transactions.TransactionManager
 import io.ktor.http.content.*
@@ -127,7 +126,7 @@ fun testSDKApplication(
 
     // Initialize database schema
     transaction(testDatabase) {
-        SchemaUtils.create(SessionStatesTable, ProjectsTable, IssuesTable, IssueDependenciesTable, IssueLabelsTable, WorkflowsTable)
+        createProductSchema()
     }
 
     // Configure application with production DI and routing
@@ -200,7 +199,7 @@ fun testSDKApplicationWithDatabase(
 
     // Initialize database schema
     transaction(testDatabase) {
-        SchemaUtils.create(SessionStatesTable, ProjectsTable, IssuesTable, IssueDependenciesTable, IssueLabelsTable, WorkflowsTable)
+        createProductSchema()
     }
 
     application {
@@ -252,7 +251,7 @@ fun testApplicationWithDependencies(
     )
 
     transaction(testDatabase) {
-        SchemaUtils.create(SessionStatesTable, ProjectsTable, IssuesTable, WorkflowsTable)
+        createProductSchema()
     }
 
     application {
@@ -345,7 +344,7 @@ fun testSDKApplication(
 
     // Initialize database schema
     transaction(testDatabase) {
-        SchemaUtils.create(SessionStatesTable, ProjectsTable, IssuesTable, IssueDependenciesTable, IssueLabelsTable, WorkflowsTable)
+        createProductSchema()
     }
 
     // Start embedded HTTP server with ephemeral port (OS-assigned to avoid conflicts)

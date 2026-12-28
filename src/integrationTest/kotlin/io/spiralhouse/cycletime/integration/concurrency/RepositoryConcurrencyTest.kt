@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.integration.concurrency
 
+import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
@@ -21,7 +22,6 @@ import io.spiralhouse.cycletime.infrastructure.persistence.ExposedSessionReposit
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.runTest
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.deleteAll
 import org.jetbrains.exposed.sql.transactions.transaction
 import java.util.concurrent.ConcurrentHashMap
@@ -84,7 +84,7 @@ class RepositoryConcurrencyTest : StringSpec({
 
         // Create all schema (using createMissingTablesAndColumns for idempotency)
         transaction(database) {
-            SchemaUtils.createMissingTablesAndColumns(ProjectsTable, IssuesTable, IssueDependenciesTable, SessionStatesTable)
+            createProductSchema()
         }
 
         mockTimeProvider = MockTimeProvider()
@@ -98,7 +98,7 @@ class RepositoryConcurrencyTest : StringSpec({
     beforeEach {
         // Ensure schema exists (defensive programming for in-memory databases)
         transaction(database) {
-            SchemaUtils.createMissingTablesAndColumns(ProjectsTable, IssuesTable, IssueDependenciesTable, SessionStatesTable)
+            createProductSchema()
         }
         
         // Clean database before each test

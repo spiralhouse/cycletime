@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.integration
 
+import io.spiralhouse.cycletime.test.utils.dropProductSchema
+import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -30,7 +32,6 @@ import io.spiralhouse.cycletime.infrastructure.persistence.ExposedUnitOfWork
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.Instant
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteAll
 import org.jetbrains.exposed.sql.selectAll
@@ -156,7 +157,7 @@ class DataRetentionIntegrationTest : DescribeSpec({
 
         // Create schema - use TableRegistry for complete schema
         transaction(database) {
-            SchemaUtils.create(*TableRegistry.ALL_TABLES.toTypedArray())
+            createProductSchema()
         }
     }
 
@@ -183,7 +184,7 @@ class DataRetentionIntegrationTest : DescribeSpec({
     afterSpec {
         // Clean up database after all tests
         transaction(database) {
-            SchemaUtils.drop(*TableRegistry.ALL_TABLES.reversed().toTypedArray())
+            dropProductSchema()
         }
         TransactionManager.closeAndUnregister(database)
     }

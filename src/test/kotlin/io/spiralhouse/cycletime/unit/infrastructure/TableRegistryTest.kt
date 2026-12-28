@@ -2,9 +2,13 @@ package io.spiralhouse.cycletime.unit.infrastructure
 
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
-import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.spiralhouse.cycletime.infrastructure.database.*
+import io.spiralhouse.cycletime.test.utils.createProductSchema
+import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.sql.transactions.TransactionManager
+import org.jetbrains.exposed.sql.transactions.transaction
+import java.util.UUID
 
 /**
  * Unit tests for TableRegistry to ensure compile-time safety.
@@ -16,20 +20,20 @@ import io.spiralhouse.cycletime.infrastructure.database.*
  */
 class TableRegistryTest : StringSpec({
 
-    "should contain all defined tables" {
-        // Verify all expected tables are registered (added AuditLogsTable in SPI-880)
-        TableRegistry.ALL_TABLES shouldHaveSize 22
+    "should contain every table the migrations create, and no other" {
+        val database = Database.connect(
+            "jdbc:h2:mem:registry_${UUID.randomUUID()};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+            driver = "org.h2.Driver"
+        )
+        val created = transaction(database) {
+            createProductSchema()
+            exec("SELECT LOWER(table_name) FROM information_schema.tables WHERE LOWER(table_schema) = 'public'") {
+                buildSet { while (it.next()) add(it.getString(1)) }
+            }
+        }
+        TransactionManager.closeAndUnregister(database)
 
-        // Verify each table is present
-        TableRegistry.ALL_TABLES shouldContain ProjectsTable
-        TableRegistry.ALL_TABLES shouldContain IssuesTable
-        TableRegistry.ALL_TABLES shouldContain IssueDependenciesTable
-        TableRegistry.ALL_TABLES shouldContain IssueLabelsTable
-        TableRegistry.ALL_TABLES shouldContain SessionStatesTable
-        TableRegistry.ALL_TABLES shouldContain WorkflowsTable
-        TableRegistry.ALL_TABLES shouldContain AuditLogsTable
-        TableRegistry.ALL_TABLES shouldContain WorkspacesTable
-        TableRegistry.ALL_TABLES shouldContain ClientSessionsTable
+        TableRegistry.ALL_TABLES.map { it.tableName.lowercase() }.sorted() shouldBe created!!.sorted()
     }
 
     "should maintain correct dependency order" {

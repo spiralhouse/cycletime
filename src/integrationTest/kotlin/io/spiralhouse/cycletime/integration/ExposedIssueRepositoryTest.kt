@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.integration
 
+import io.spiralhouse.cycletime.test.utils.dropProductSchema
+import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
@@ -114,7 +116,7 @@ class ExposedIssueRepositoryTest : DescribeSpec({
 
         // Create schema
         transaction(database) {
-            SchemaUtils.create(ProjectsTable, IssuesTable, IssueDependenciesTable)
+            createProductSchema()
         }
 
         mockTimeProvider = MockTimeProvider()
@@ -145,7 +147,7 @@ class ExposedIssueRepositoryTest : DescribeSpec({
     afterSpec {
         // Clean up database after all tests
         transaction(database) {
-            SchemaUtils.drop(IssueDependenciesTable, IssuesTable, ProjectsTable)
+            dropProductSchema()
         }
         TransactionManager.closeAndUnregister(database)
     }

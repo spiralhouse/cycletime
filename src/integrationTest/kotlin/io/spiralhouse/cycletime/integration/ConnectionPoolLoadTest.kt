@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.integration
 
+import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.ints.shouldBeLessThan
@@ -14,7 +15,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.deleteAll
 import org.jetbrains.exposed.sql.transactions.transaction
 import java.util.concurrent.atomic.AtomicInteger
@@ -58,7 +58,7 @@ class ConnectionPoolLoadTest : StringSpec({
         database = databaseConfig.connect()
 
         transaction(database) {
-            SchemaUtils.create(ProjectsTable)
+            createProductSchema()
         }
 
         mockTimeProvider = MockTimeProvider()

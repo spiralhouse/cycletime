@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.performance
 
+import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.shouldBe
@@ -70,7 +71,7 @@ class PerformanceBaselineTest : StringSpec({
             // Enable query logging for N+1 detection
             addLogger(StdOutSqlLogger)
 
-            SchemaUtils.create(ProjectsTable, IssuesTable, IssueDependenciesTable)
+            createProductSchema()
         }
 
         // Initialize dependencies
