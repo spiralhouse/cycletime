@@ -1,0 +1,55 @@
+# A CycleTime team server: the server, reachable only through the proxy in front of it.
+# docs/guides/team-server.md says what to set.
+#
+#   ./gradlew buildFatJar
+#   docker compose -f docker-compose.team.yml up -d --build
+
+name: cycletime-team
+
+services:
+  proxy:
+    image: haproxy:lts-alpine
+    restart: unless-stopped
+    ports:
+      - "${CYCLETIME_HTTP_PORT:-80}:80"
+      - "${CYCLETIME_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/team/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      # The certificate followed by its private key, in one file.
+      - ${CYCLETIME_TLS_PEM:-./deploy/team/tls/site.pem}:/usr/local/etc/haproxy/site.pem:ro
+    ulimits:
+      nofile: 20000
+    networks: [public, internal]
+    depends_on: [cycletime]
+
+  cycletime:
+    build: .
+    image: cycletime-team
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      CYCLETIME_MODE: team
+      CYCLETIME_TRUST_PROXY: "true"
+      # Most of the 512 MB for the heap, and a restart instead of limping on if it runs out.
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError"
+      CYCLETIME_BASE_URL: ${CYCLETIME_BASE_URL:?set CYCLETIME_BASE_URL to the https address people use}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET to at least 32 random characters}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:?set GITHUB_CLIENT_ID}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:?set GITHUB_CLIENT_SECRET}
+      CYCLETIME_TEAM_CREATORS: ${CYCLETIME_TEAM_CREATORS:-}
+      CYCLETIME_METRICS_TOKEN: ${CYCLETIME_METRICS_TOKEN:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+    volumes:
+      - cycletime-data:/app/data
+    # No published ports. "outbound" lets it reach GitHub and Stripe; nothing comes in that way.
+    networks: [internal, outbound]
+
+networks:
+  public:
+  outbound:
+  internal:
+    internal: true
+
+volumes:
+  cycletime-data:

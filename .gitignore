@@ -237,3 +237,6 @@ providers/*/secrets.*
 
 # Made-up database written by the previous release, used by the upgrade test
 !src/integrationTest/resources/upgrade/*.mv.db
+
+# The team proxy's certificate and key
+deploy/team/tls/

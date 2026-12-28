@@ -12,16 +12,32 @@ data class TeamModeConfig(
     /** GitHub logins that may create teams; `*` for anyone. Empty: only the server's first team. */
     val teamCreators: Set<String> = emptySet(),
     /** Lets the operator read /metrics; without it nobody can. */
-    val metricsToken: String? = null
+    val metricsToken: String? = null,
+    /** Bound to more than this machine's loopback address, as it is unless HOST says otherwise. */
+    val listensPublicly: Boolean = false
 ) {
     /** The canonical URL of the MCP endpoint, which every agent token is issued for. */
     val mcpResource: String get() = "$baseUrl/mcp"
     val secureCookies: Boolean get() = baseUrl.startsWith("https://")
 
+    /** What the operator should hear about at start. [openFileLimit] is null when it cannot be read. */
+    fun startWarnings(openFileLimit: Long?): List<String> = listOfNotNull(
+        // This server speaks plain HTTP, so an https address means something in front of it.
+        ("CYCLETIME_TRUST_PROXY is not true. Run a team server behind a reverse proxy that ends TLS and " +
+            "limits connections, keep it unreachable around the proxy, and set CYCLETIME_TRUST_PROXY=true; " +
+            "without a proxy a stranger can stop the server with idle connections.")
+                .takeIf { !trustProxy && (listensPublicly || secureCookies) },
+        ("Only $openFileLimit files may be open at once; idle connections can use them up. Raise the limit " +
+            "to $MIN_OPEN_FILES or more.")
+                .takeIf { openFileLimit != null && openFileLimit < MIN_OPEN_FILES }
+    )
+
     override fun toString() = "TeamModeConfig(baseUrl=$baseUrl)"
 
     companion object {
         private const val MIN_SECRET = 32
+        private const val MIN_OPEN_FILES = 4096
+        private val LOOPBACK_BINDS = setOf("127.0.0.1", "localhost", "::1")
         private val LOOPBACK = Regex("http://(localhost|127\\.0\\.0\\.1|\\[::1])(:\\d+)?")
         private val HTTPS = Regex("https://[^/?#@\\s]+")
 
@@ -53,7 +69,8 @@ data class TeamModeConfig(
                 baseUrl, secret, clientId, clientSecret, hosts,
                 trustProxy = env("CYCLETIME_TRUST_PROXY")?.trim()?.lowercase() == "true",
                 teamCreators = creators,
-                metricsToken = metricsToken
+                metricsToken = metricsToken,
+                listensPublicly = env("HOST")?.trim()?.takeIf { it.isNotEmpty() } !in LOOPBACK_BINDS
             )
         }
     }
