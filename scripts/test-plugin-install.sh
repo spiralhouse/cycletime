@@ -81,4 +81,13 @@ start=$(date +%s)
 "$launcher" stop
 "$launcher" mcp </dev/null >/dev/null
 echo "cold start and stop: $(($(date +%s) - start)) s"
+
+step "uninstall as the README says, which keeps the data"
+~/.cycletime/bin/cycletime stop
+claude plugin uninstall cycletime@spiralhouse
+claude plugin marketplace remove spiralhouse
+rm -rf ~/.cycletime/bin
+[ -s ~/.cycletime/data/cycletime.mv.db ] || die "the data is gone"
+claude plugin install cycletime --marketplace "$marketplace"
+expect "$(session project_list_projects '{}')" "Install check"
 echo "All install checks passed"

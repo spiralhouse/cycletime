@@ -66,8 +66,10 @@ The program is also at `~/.cycletime/bin/cycletime` for use in a terminal: `stat
 ## Remove
 
 ```
-claude plugin uninstall cycletime
 ~/.cycletime/bin/cycletime stop
+claude plugin uninstall cycletime@spiralhouse
+claude plugin marketplace remove spiralhouse
+rm -rf ~/.cycletime/bin
 ```
 
-Your tasks stay in `~/.cycletime` until you delete that folder.
+Your tasks and backups stay in `~/.cycletime`, and a later installation finds them again. To delete them too, delete that folder.

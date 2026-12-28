@@ -87,8 +87,10 @@ Alone, you need no account and no server of your own. A team can run one shared 
 ## Remove
 
 ```bash
-claude plugin uninstall cycletime
 ~/.cycletime/bin/cycletime stop
+claude plugin uninstall cycletime@spiralhouse
+claude plugin marketplace remove spiralhouse
+rm -rf ~/.cycletime/bin
 ```
 
 Your tasks stay in `~/.cycletime`. Delete that folder if you do not want them any more.

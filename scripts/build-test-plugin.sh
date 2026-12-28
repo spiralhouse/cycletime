@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the plugin for private testing on this machine: the program is inside, nothing is downloaded or published.
 #
-#   scripts/build-test-plugin.sh [--jar | --binary PATH] [OUT_DIR]     (default: build/test-plugin)
+#   scripts/build-test-plugin.sh [--jar | --binary PATH] [OUT_DIR]     (default: build/cycletime-VERSION-PLATFORM)
 #
 # Then:  claude plugin install cycletime --marketplace OUT_DIR
 set -eu
@@ -15,8 +15,8 @@ while :; do
         *) break ;;
     esac
 done
-out=${1:-$repo/build/test-plugin}
-case $out in /*) ;; *) out=$PWD/$out ;; esac
+out=${1:-}
+case $out in "" | /*) ;; *) out=$PWD/$out ;; esac
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -30,6 +30,7 @@ if [ "$kind" = jar ]; then
     version=$base-test.$(sum "$program")
     asset=$work/cycletime-$version.jar
     cp "$program" "$asset"
+    platform=java
 else
     if [ -z "$binary" ]; then
         : "${GRAALVM_HOME:?set GRAALVM_HOME to a GraalVM 25, or use --jar}"
@@ -40,10 +41,12 @@ else
     case $(uname -s) in Darwin) os=macos ;; *) os=linux ;; esac
     case $(uname -m) in arm64 | aarch64) arch=arm64 ;; *) arch=x64 ;; esac
     version=$base-test.$(sum "$program")
-    asset=$work/cycletime-$version-$os-$arch.gz
+    platform=$os-$arch
+    asset=$work/cycletime-$version-$platform.gz
     gzip -9 -n -c "$program" >"$asset"
 fi
 
+out=${out:-$repo/build/cycletime-$version-$platform}
 rm -rf "$out" "$out.tar.gz"
 mkdir -p "$(dirname "$out")"
 python3 scripts/assemble_plugin.py --version "$version" --out "$out" --bundle --program "$program" "$asset"
