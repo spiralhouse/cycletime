@@ -23,6 +23,8 @@ import io.spiralhouse.cycletime.accounts.web.handlingAccountErrors
 import io.spiralhouse.cycletime.accounts.web.notice
 import io.spiralhouse.cycletime.accounts.web.page
 import io.spiralhouse.cycletime.accounts.web.respondPage
+import io.spiralhouse.cycletime.accounts.serve
+import io.spiralhouse.cycletime.accounts.WorkGate
 import io.spiralhouse.cycletime.accounts.web.seeOther
 import io.spiralhouse.cycletime.accounts.web.teamNav
 import kotlinx.html.FlowContent
@@ -43,15 +45,19 @@ fun Route.billingRoutes(
     webhook: StripeWebhook?,
     export: TeamExport,
     accounts: AccountService,
-    auth: WebAuth
+    auth: WebAuth,
+    gate: WorkGate
 ) {
     get("/teams/{teamId}/export") {
         val signedIn = auth.requireSignedIn(call) ?: return@get
-        call.handlingAccountErrors {
-            val data = export.export(signedIn.user.id, call.parameters["teamId"].orEmpty())
-            call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"cycletime-export.json\"")
-            call.response.header(HttpHeaders.CacheControl, "no-store")
-            call.respondText(data.toString(), ContentType.Application.Json)
+        // Not behind the sign-in gate, so it takes its own place among the requests worked on.
+        gate.serve(call, signedIn.user.id) {
+            call.handlingAccountErrors {
+                val data = export.export(signedIn.user.id, call.parameters["teamId"].orEmpty())
+                call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"cycletime-export.json\"")
+                call.response.header(HttpHeaders.CacheControl, "no-store")
+                call.respondText(data.toString(), ContentType.Application.Json)
+            }
         }
     }
 

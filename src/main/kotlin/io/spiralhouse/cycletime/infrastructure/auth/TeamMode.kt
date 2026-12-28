@@ -27,6 +27,7 @@ fun Application.installTeamMode(security: Security) {
     val factory = attributes.getOrNull(TeamServerFactory) ?: ::fromEnvironment
     val server = factory(database, time)
     server.secure(security)
+    server.limitWork(this)
     routing { server.routes(this) }
     teamDirectory = server.directory()
 }

@@ -2,7 +2,14 @@ package io.spiralhouse.cycletime.accounts
 
 import com.sun.management.UnixOperatingSystemMXBean
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.call
+import io.ktor.server.request.httpMethod
+import io.ktor.server.request.path
+import io.ktor.server.response.ApplicationSendPipeline
 import io.ktor.server.routing.Route
 import java.security.MessageDigest
 import io.spiralhouse.cycletime.accounts.oauth.ClientMetadataFetcher
@@ -25,6 +32,7 @@ import io.spiralhouse.cycletime.domain.services.TimeProvider
 import io.spiralhouse.cycletime.infrastructure.auth.Authenticated
 import io.spiralhouse.cycletime.infrastructure.auth.RequestAuthenticator
 import io.spiralhouse.cycletime.infrastructure.auth.Security
+import io.spiralhouse.cycletime.infrastructure.auth.signedIn
 import io.spiralhouse.cycletime.application.context.Principal
 import org.jetbrains.exposed.sql.Database
 import org.slf4j.LoggerFactory
@@ -53,6 +61,8 @@ class TeamServer(
 
     private val webhook = stripe?.let { StripeWebhook(store, billing, it) }
     private val auth = WebAuth(config, credentials)
+
+    val gate = WorkGate(config.concurrentRequests)
 
     private val signInLimit = RateLimiter(time, SIGN_IN_PER_MINUTE)
     private val oauthLimit = RateLimiter(time, OAUTH_PER_MINUTE)
@@ -99,11 +109,24 @@ class TeamServer(
         }
     }
 
+    /**
+     * Puts signed-in requests through the [WorkGate]. Sign-in pages, files, /health and webhooks are
+     * not behind the sign-in gate and so not counted; nor is the open stream of GET /mcp.
+     */
+    fun limitWork(application: Application) {
+        application.intercept(ApplicationCallPipeline.Plugins) {
+            val person = call.signedIn?.userId ?: return@intercept
+            if (call.request.httpMethod == HttpMethod.Get && call.request.path() == "/mcp") return@intercept
+            if (!gate.serve(call, person) { proceed() }) finish()
+        }
+        application.sendPipeline.intercept(ApplicationSendPipeline.After) { call.leaveWorkPlace() }
+    }
+
     fun routes(route: Route) = with(route) {
         signInRoutes(config, identity, accounts, credentials, auth, signInLimit)
         accountRoutes(config, accounts, credentials, auth)
         oauthRoutes(config, oauth, accounts, auth, oauthLimit, registrationLimit)
-        billingRoutes(billing, webhook, TeamExport(store), accounts, auth)
+        billingRoutes(billing, webhook, TeamExport(store), accounts, auth, gate)
     }
 
     private companion object {
