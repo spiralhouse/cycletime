@@ -70,10 +70,11 @@ private fun Application.wire(limits: BodyLimits): () -> Long {
     })
     security.allowPublicPrefix("/oauth/")
     security.allowPublic("/hook")
+    security.allowPublicPrefix("/webhooks/")
     installSecurity(security)
     val held = installRequestBodyLimit(security, limits)
     routing {
-        listOf("/oauth/token", "/hook", "/mcp", "/api/thing").forEach { path ->
+        listOf("/oauth/token", "/hook", "/mcp", "/api/thing", "/webhooks/tracker").forEach { path ->
             post(path) { call.respondText(call.receiveText().length.toString()) }
         }
         get("/hook") { call.respondText("ok") }
@@ -185,8 +186,18 @@ class RequestBodyLimitTest : StringSpec({
         }
     }
 
+    "large uploads elsewhere, from the same address, do not hold up a webhook" {
+        listening(BodyLimits(anonymousBudget = 100L * KB, anonymousPerAddress = 1)) { port, held ->
+            val first = Upload(port, "/hook", 90 * KB)
+            waitFor { held() == 90L * KB - 16 * KB }
+            status(port, "/hook", 90 * KB) shouldBe 429
+            status(port, "/webhooks/tracker", 90 * KB) shouldBe 200
+            first.finish() shouldBe 200
+        }
+    }
+
     "a body that never finishes is given up on" {
-        listening(BodyLimits(readTimeout = 200.milliseconds)) { port, _ ->
+        listening(BodyLimits(anonymousReadTimeout = 200.milliseconds)) { port, _ ->
             Upload(port, "/oauth/token", 100).response() shouldBe 408
         }
     }

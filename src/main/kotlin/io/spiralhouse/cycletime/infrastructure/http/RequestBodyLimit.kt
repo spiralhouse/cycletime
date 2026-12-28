@@ -33,23 +33,30 @@ data class BodyLimits(
     /** Bodies above [form] held at once, for requests without a sign-in and with one. */
     val anonymousBudget: Long = 16L * MB,
     val signedInBudget: Long = 64L * MB,
+    /** Webhooks have their own, so that uploads elsewhere cannot hold up Stripe or a tracker. */
+    val webhookBudget: Long = 8L * MB,
     /**
      * Bodies above [form] that one address may have open without a sign-in. Smaller ones are never
      * counted: behind a proxy everyone can share one address.
      */
     val anonymousPerAddress: Int = 8,
-    val readTimeout: Duration = 30.seconds
+    val readTimeout: Duration = 30.seconds,
+    /** Shorter without a sign-in, so that slow uploads cannot keep a share of the budget for long. */
+    val anonymousReadTimeout: Duration = 10.seconds
 ) {
     /** By path, read the way routing reads it: empty segments dropped, the rest decoded. */
     fun forPath(path: String): Int {
-        val segments = path.split('/').filter { it.isNotEmpty() }
-            .map { runCatching { it.decodeURLPart() }.getOrDefault(it) }
-        return when (segments.firstOrNull()) {
+        return when (firstSegment(path)) {
             "oauth", "sign-in", "sign-out", "sign-out-everywhere", "teams", "account", "invite", "login" -> form
             "mcp" -> mcp
             else -> standard
         }
     }
+
+    fun isWebhook(path: String) = firstSegment(path) == "webhooks"
+
+    private fun firstSegment(path: String): String? = path.split('/').firstOrNull { it.isNotEmpty() }
+        ?.let { runCatching { it.decodeURLPart() }.getOrDefault(it) }
 
     private companion object {
         const val KB = 1024
@@ -88,6 +95,7 @@ private class Refusal(val status: HttpStatusCode, val message: String)
 fun Application.installRequestBodyLimit(security: Security, limits: BodyLimits = BodyLimits()): () -> Long {
     val anonymous = Budget(limits.anonymousBudget)
     val signedIn = Budget(limits.signedInBudget)
+    val webhooks = Budget(limits.webhookBudget)
     val open = ConcurrentHashMap<String, Int>()
 
     receivePipeline.intercept(ApplicationReceivePipeline.Before) {
@@ -99,7 +107,12 @@ fun Application.installRequestBodyLimit(security: Security, limits: BodyLimits =
         val limit = limits.forPath(path)
         val declared = call.request.header(HttpHeaders.ContentLength)?.toLongOrNull()
         val public = security.isPublic(path)
-        val budget = if (public) anonymous else signedIn
+        val webhook = limits.isWebhook(path)
+        val budget = when {
+            webhook -> webhooks
+            public -> anonymous
+            else -> signedIn
+        }
         val tooLarge = Refusal(HttpStatusCode.PayloadTooLarge, "Request body is larger than $limit bytes")
         var address: String? = null
         var held = 0L
@@ -111,7 +124,7 @@ fun Application.installRequestBodyLimit(security: Security, limits: BodyLimits =
             val counted = (total - limits.form).coerceIn(0, count)
             if (counted == 0) return null
             if (public && address == null) {
-                address = security.clientAddress(call)
+                address = (if (webhook) "webhook " else "") + security.clientAddress(call)
                 if (open.merge(address!!, 1, Int::plus)!! > limits.anonymousPerAddress) {
                     return Refusal(HttpStatusCode.TooManyRequests, "Too many large requests at once")
                 }
@@ -136,7 +149,7 @@ fun Application.installRequestBodyLimit(security: Security, limits: BodyLimits =
             }
             val body = ByteArrayOutputStream()
             var refusal: Refusal? = null
-            val finished = withTimeoutOrNull(limits.readTimeout) {
+            val finished = withTimeoutOrNull(if (public) limits.anonymousReadTimeout else limits.readTimeout) {
                 val source = call.request.receiveChannel()
                 val chunk = ByteArray(CHUNK)
                 while (refusal == null) {
