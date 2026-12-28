@@ -18,7 +18,7 @@ class TableRegistryTest : StringSpec({
 
     "should contain all defined tables" {
         // Verify all expected tables are registered (added AuditLogsTable in SPI-880)
-        TableRegistry.ALL_TABLES shouldHaveSize 9
+        TableRegistry.ALL_TABLES shouldHaveSize 22
 
         // Verify each table is present
         TableRegistry.ALL_TABLES shouldContain ProjectsTable

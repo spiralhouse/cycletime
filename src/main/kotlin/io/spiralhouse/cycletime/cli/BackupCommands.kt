@@ -7,6 +7,8 @@ import io.spiralhouse.cycletime.infrastructure.config.DataHome
 import io.spiralhouse.cycletime.infrastructure.database.BackupKind
 import io.spiralhouse.cycletime.infrastructure.database.DatabaseBackups
 import io.spiralhouse.cycletime.infrastructure.database.MigrationRunner
+import io.spiralhouse.cycletime.infrastructure.database.newestBackup
+import io.spiralhouse.cycletime.infrastructure.database.rootReason
 import org.h2.jdbcx.JdbcDataSource
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.transactions.TransactionManager
@@ -71,7 +73,7 @@ private fun checkAndUpgrade(copy: Path): Contents {
     val contents = try {
         Contents(count("projects"), count("issues"))
     } catch (e: java.sql.SQLException) {
-        throw IllegalStateException("That is not a CycleTime database: ${e.message}", e)
+        throw IllegalStateException("it is not a readable CycleTime database (${rootReason(e)})")
     }
     val database = Database.connect(source)
     try {
@@ -121,8 +123,22 @@ fun restore(home: DataHome, args: List<String>): Int {
         check(stopServer(files, running)) { "The server (process ${running.pid}) did not stop" }
     }
     val lock = ServerLock.tryAcquire(home) ?: error("The server started again. Stop it and retry.")
-    lock.use { swapIn(home, source) }
-    return 0
+    return try {
+        lock.use { swapIn(home, source) }
+        0
+    } catch (e: Exception) {
+        val newest = newestBackup(home.backups)
+        System.err.println(
+            "Cannot restore from $source: ${rootReason(e)}\n" +
+                "Your data was not changed. Database file: ${home.database}\n" +
+                if (newest != null) {
+                    "Newest backup: $newest\nTo restore it, run:\n  cycletime restore \"$newest\""
+                } else {
+                    "There is no backup in ${home.backups}."
+                }
+        )
+        EXIT_ERROR
+    }
 }
 
 private fun swapIn(home: DataHome, source: Path) {

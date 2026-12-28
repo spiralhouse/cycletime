@@ -95,6 +95,9 @@ class DefaultDatabaseProvider(
         } catch (e: NewerDatabaseException) {
             opened?.close()
             throw e
+        } catch (e: UnusableDatabaseException) {
+            opened?.close()
+            throw e
         } catch (e: Exception) {
             opened?.close()
             ExceptionLogger.logException(
@@ -108,7 +111,9 @@ class DefaultDatabaseProvider(
                     "minPoolSize" to config.minPoolSize
                 )
             )
-            throw IllegalStateException("Database provider initialization failed", e)
+            val file = databaseFile(config.jdbcUrl)?.takeIf(Files::exists)
+                ?: throw IllegalStateException("Database provider initialization failed", e)
+            throw unusableDatabase(file, config.backupDirectory, e)
         }
     }
 
@@ -132,8 +137,15 @@ class DefaultDatabaseProvider(
         try {
             runner.migrate()
         } catch (e: Exception) {
-            if (backup != null) restoreAfterFailedMigration(backup)
-            throw e
+            if (backup == null) throw e
+            restoreAfterFailedMigration(backup)
+            throw UnusableDatabaseException(
+                "CycleTime could not upgrade its database: ${rootReason(e)}\n" +
+                    "Database file: ${databaseFile(config.jdbcUrl)}\n" +
+                    "It is as it was before, so the previous version still opens it. A copy is at $backup.\n" +
+                    "To put that copy back:\n  cycletime restore \"$backup\"",
+                e
+            )
         }
     }
 

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration>
+    <turboFilter class="io.spiralhouse.cycletime.infrastructure.logging.QuietDependencyCleanup"/>
+
     <!-- stderr, so that nothing here can ever mix into a protocol stream on stdout -->
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <target>System.err</target>

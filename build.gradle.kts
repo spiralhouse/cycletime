@@ -256,6 +256,9 @@ tasks.withType<KotlinCompile> {
 tasks.withType<Test> {
     useJUnitPlatform()
 
+    // So that folder names with any letters can be made, whatever the machine's locale is
+    environment("LC_ALL", "C.UTF-8")
+
     // Tests that run the real program in its own processes use exactly what ships
     val program = sourceSets.main.get().runtimeClasspath
     doFirst { systemProperty("cycletime.program.classpath", program.asPath) }
@@ -1006,7 +1009,7 @@ val devRun by tasks.registering(JavaExec::class) {
         println("🔥 Starting CycleTime development server with hot-reload...")
         println("   Server will restart automatically when source files change")
         println("   Database: cycletime-dev.db (separate from production)")
-        println("   Health check: http://localhost:8080/health")
+        println("   Health check: http://localhost:47821/health")
         println("   Press Ctrl+C to stop the server")
     }
 }
@@ -1060,7 +1063,7 @@ val devWorkflow by tasks.registering {
         println("💡 Tips:")
         println("   • Use multiple terminals for parallel workflows")
         println("   • Database file: cycletime-dev.db (isolated from production)")
-        println("   • Health check: http://localhost:8080/health")
+        println("   • Health check: http://localhost:47821/health")
         println("   • Press Ctrl+C in each terminal to stop processes")
         println("")
     }

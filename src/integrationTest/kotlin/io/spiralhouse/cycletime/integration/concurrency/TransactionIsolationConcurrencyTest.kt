@@ -292,7 +292,7 @@ class TransactionIsolationConcurrencyTest : StringSpec({
                             // Add dependencies to previous items (complex relationships)
                             if (batchItems.isNotEmpty() && Random.nextBoolean()) {
                                 val randomDep = batchItems.random()
-                                issue.addDependency(randomDep.id)
+                                issue.addBlockedBy(randomDep.id)
                             }
                             
                             batchItems.add(issue)
@@ -312,7 +312,7 @@ class TransactionIsolationConcurrencyTest : StringSpec({
                             // Verify dependencies are intact (complex atomicity test)
                             batchItems.forEach { originalIssue ->
                                 val savedIssue = savedIssues.find { it.id == originalIssue.id }
-                                if (savedIssue?.dependencies != originalIssue.dependencies) {
+                                if (savedIssue?.blockedBy != originalIssue.blockedBy) {
                                     atomicityViolations.incrementAndGet()
                                 }
                             }

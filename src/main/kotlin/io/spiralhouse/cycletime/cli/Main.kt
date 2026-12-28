@@ -47,6 +47,9 @@ private fun run(command: String, args: List<String>): Int {
     }
     val home = DataHome.resolve()
     System.setProperty("cycletime.log.dir", home.logs.toString())
+    // Another logging set-up, such as logback-prod.xml for JSON lines.
+    System.getenv("LOGBACK_CONFIGURATION_FILE")?.takeIf { it.isNotBlank() }
+        ?.let { System.setProperty("logback.configurationFile", it) }
     return when (command) {
         "serve" -> serve(daemon = "--daemon" in args)
         "mcp" -> mcp(home)

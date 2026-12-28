@@ -44,7 +44,7 @@ info:
     url: https://opensource.org/licenses/MIT
 
 servers:
-  - url: http://localhost:8080
+  - url: http://localhost:47821
     description: Development server
   - url: http://production-server:8080
     description: Production server
