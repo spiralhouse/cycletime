@@ -11,7 +11,7 @@ import io.ktor.server.application.call
 import io.ktor.server.application.install
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.routing.get
-import io.spiralhouse.cycletime.infrastructure.http.quietWhenCallerLeaves
+import io.spiralhouse.cycletime.infrastructure.http.quietWhenCancelled
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.response.ApplicationSendPipeline
@@ -28,7 +28,6 @@ import io.spiralhouse.cycletime.mcp.tools.Tool
 import io.spiralhouse.cycletime.mcp.tools.ToolHandler
 import io.spiralhouse.cycletime.mcp.tools.ToolProvider
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
@@ -43,10 +42,10 @@ import java.util.UUID
 private const val PATIENCE = 5_000L
 
 /**
- * A caller, or the proxy in front of the server, may reset its connection at any moment. CIO then
- * cancels whatever was answering it. Needs a real server: the test engine has no connection to reset.
+ * A caller, or the proxy in front of the server, may reset its connection at any moment. What was
+ * answering it carries on and finds nobody to tell. Needs a real server: the test engine has no
+ * connection to reset.
  */
-@OptIn(InternalCoroutinesApi::class) // the only way to see a job start to cancel
 class CallerLeftTest : StringSpec({
 
     fun errorsLogged(): ListAppender<ILoggingEvent> {
@@ -81,15 +80,10 @@ class CallerLeftTest : StringSpec({
         afterwards: suspend () -> Unit
     ) {
         val handler = StreamableHttpHandler(sessions, tools)
-        val connectionLost = CompletableDeferred<Unit>()
         val finished = CompletableDeferred<Unit>()
         val server = embeddedServer(CIO, port = 0, host = "127.0.0.1") {
             routing {
                 post("/mcp") {
-                    // This job is a child of the connection's, which is what CIO cancels.
-                    currentCoroutineContext().job.invokeOnCompletion(onCancelling = true) {
-                        connectionLost.complete(Unit)
-                    }
                     currentCoroutineContext().job.invokeOnCompletion { finished.complete(Unit) }
                     handler.handlePost(call)
                 }
@@ -104,7 +98,6 @@ class CallerLeftTest : StringSpec({
             )
             withTimeout(PATIENCE) { started.await() }
             caller.reset()
-            withTimeout(PATIENCE) { connectionLost.await() }
             afterwards()
             withTimeout(PATIENCE) { finished.await() }
         } finally {
@@ -145,24 +138,27 @@ class CallerLeftTest : StringSpec({
 
     "a caller who leaves before the request is taken up is not logged as an error" {
         val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
         val sessions = mockk<SDKSessionManager>()
         coEvery { sessions.getOrCreateSession(any()) } coAnswers {
             started.complete(Unit)
-            awaitCancellation()
+            release.await()
+            session()
         }
         val log = errorsLogged()
 
-        leaveDuring(sessions, emptyList(), """{"jsonrpc":"2.0","id":1,"method":"ping"}""", started) {}
+        leaveDuring(sessions, emptyList(), """{"jsonrpc":"2.0","id":1,"method":"ping"}""", started) {
+            release.complete(Unit)
+        }
 
         log.errors().shouldBeEmpty()
     }
 
-    "a cancelled request that was never answered is not logged as an error" {
+    "stopping the server with a request still waiting is not logged as an error" {
         val started = CompletableDeferred<Unit>()
-        val finished = CompletableDeferred<Unit>()
         val log = errorsLogged()
         val server = embeddedServer(CIO, port = 0, host = "127.0.0.1") {
-            quietWhenCallerLeaves()
+            quietWhenCancelled()
             // Its own coroutine scope wraps the later phases, and fails if it is cancelled.
             install(StatusPages) { exception<IllegalStateException> { _, _ -> } }
             // Stands for any plugin that suspends while answering: Ktor then fails to send its own 500
@@ -170,20 +166,15 @@ class CallerLeftTest : StringSpec({
             sendPipeline.intercept(ApplicationSendPipeline.Before) { yield() }
             routing {
                 get("/waits") {
-                    // Completes once the engine has dealt with, and logged, the way the request ended.
-                    currentCoroutineContext().job.parent?.invokeOnCompletion { finished.complete(Unit) }
                     started.complete(Unit)
                     awaitCancellation()
                 }
             }
         }.start()
-        try {
-            val caller = send(server.engine.resolvedConnectors().first().port, "GET /waits HTTP/1.1\r\nHost: x\r\n\r\n")
+        val caller = send(server.engine.resolvedConnectors().first().port, "GET /waits HTTP/1.1\r\nHost: x\r\n\r\n")
+        caller.use {
             withTimeout(PATIENCE) { started.await() }
-            caller.reset()
-            withTimeout(PATIENCE) { finished.await() }
-        } finally {
-            server.stop(0, 0)
+            server.stop(0, PATIENCE) // returns once the request is over
         }
 
         log.errors().shouldBeEmpty()

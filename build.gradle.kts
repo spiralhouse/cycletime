@@ -116,6 +116,9 @@ application {
 
 dependencies {
     // Ktor - Using native DI system
+    // The Ktor plugin brings its own version of every module; this raises all of them, also those that
+    // arrive with other libraries. 3.3.5 ends the busy loop in the writer for callers that do not read.
+    implementation(platform("io.ktor:ktor-bom:${libs.versions.ktor.get()}"))
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)
     implementation(libs.ktor.server.di)

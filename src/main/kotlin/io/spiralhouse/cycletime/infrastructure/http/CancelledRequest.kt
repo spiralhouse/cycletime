@@ -12,14 +12,13 @@ import org.slf4j.LoggerFactory
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * CIO cancels a request when its connection is reset, which callers and proxies do at will. Left to
- * Ktor, that cancellation is often logged as an "Unhandled server error", for the answer it then tries
- * to send cannot be sent.
+ * A server that stops cancels the requests it has not answered yet. Left to Ktor, such a cancellation
+ * is logged as an "Unhandled server error", for the answer it then tries to send cannot be sent.
  */
-fun Application.quietWhenCallerLeaves() {
-    val logger = LoggerFactory.getLogger("CallerLeft")
+fun Application.quietWhenCancelled() {
+    val logger = LoggerFactory.getLogger("CancelledRequest")
     // Its own phase, taken before any plugin adds one, so that this stays outside their coroutine scopes.
-    val phase = PipelinePhase("CallerLeft")
+    val phase = PipelinePhase("CancelledRequest")
     insertPhaseBefore(ApplicationCallPipeline.Setup, phase)
     intercept(phase) {
         try {
@@ -27,7 +26,7 @@ fun Application.quietWhenCallerLeaves() {
         } catch (e: CancellationException) {
             // A request that was not cancelled has failed for a reason of its own.
             if (currentCoroutineContext().isActive) throw e
-            logger.debug("The caller left before {} {} was answered", call.request.httpMethod.value, call.request.path())
+            logger.debug("{} {} was cancelled before it was answered", call.request.httpMethod.value, call.request.path())
             finish() // else the later steps still run, and fail to answer
         }
     }

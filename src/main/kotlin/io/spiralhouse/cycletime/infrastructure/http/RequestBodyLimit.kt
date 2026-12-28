@@ -19,7 +19,6 @@ import io.ktor.utils.io.readAvailable
 import io.spiralhouse.cycletime.infrastructure.auth.Security
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.io.IOException
@@ -29,7 +28,6 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** How much request body the server takes, and how much of it all requests together may hold. */
@@ -76,8 +74,6 @@ data class BodyLimits(
 
 private val BodyKey = AttributeKey<ByteArray>("cycletime.request-body")
 private const val CHUNK = 8 * 1024
-/** Ktor writes its answer the moment after it fails our read; this is far more than it needs. */
-private val KTOR_ANSWERS = 200.milliseconds
 private val logger = LoggerFactory.getLogger("RequestBodyLimit")
 
 private class Budget(private val max: Long) {
@@ -177,7 +173,6 @@ fun Application.installRequestBodyLimit(security: Security, limits: BodyLimits =
             val body = ByteArrayOutputStream()
             var refusal: Refusal? = null
             var cutOff = true // until the body has been read to its end
-            var unframed = false
             val finished = withTimeoutOrNull(timeout) {
                 // A job of its own, so that a webhook upload can be displaced while it waits for bytes.
                 launch {
@@ -193,21 +188,13 @@ fun Application.installRequestBodyLimit(security: Security, limits: BodyLimits =
                         }
                         // Ktor does not report a chunked body that breaks off exactly between two chunks.
                         cutOff = source.closedCause != null || (declared != null && body.size() < declared)
-                        unframed = declared == null && source.closedCause != null
                         if (!cutOff && refusal == null) upload?.let(webhooks::arrived)
                     } catch (e: IOException) {
                         logger.debug("The request body broke off: {}", e.javaClass.simpleName)
-                        unframed = declared == null
                     }
                 }.join()
             }
             if (upload?.displaced == true && cutOff) refusal = busy
-            if (unframed) {
-                // Ktor answers broken chunked framing with a 400 of its own, on the same response. Leave
-                // it the response: two writers can end in a 500, or in no answer at all.
-                delay(KTOR_ANSWERS)
-                return@intercept finish()
-            }
             val failed = refusal ?: Refusal(HttpStatusCode.RequestTimeout, "Request body took too long")
                 .takeIf { finished == null }
                 // Half a request must not be carried out as if it were a whole one.

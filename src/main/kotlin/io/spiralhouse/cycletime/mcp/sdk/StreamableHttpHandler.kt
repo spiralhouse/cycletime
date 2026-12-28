@@ -600,7 +600,7 @@ class StreamableHttpHandler(
         }
     }
 
-    /** A reset connection cancels the request; that is the caller's doing and not an error here. */
+    /** A cancelled request, or an answer with nowhere to go, is no error here. */
     private suspend fun rethrowIfCallerLeft(failure: Exception, method: String) {
         if (currentCoroutineContext().isActive && failure !is ClosedByteChannelException) return
         logger.debug("The caller left before {} /mcp was answered", method)
@@ -613,8 +613,8 @@ class StreamableHttpHandler(
     suspend fun awaitIdle() = calls.awaitNone()
 
     /**
-     * Carries out a request that has arrived, also if the connection is reset meanwhile: CIO would
-     * cancel it, and MCP says a disconnect is not a cancellation. Null: the caller has too many running.
+     * Carries out a request that has arrived, to its end: MCP says a disconnect is not a cancellation,
+     * and a server that stops waits for it. Null: the caller has too many running.
      */
     private suspend fun carryOut(call: ApplicationCall, request: JsonElement, sessionId: String, method: String?) =
         calls.run(limitedCaller(call)) {
