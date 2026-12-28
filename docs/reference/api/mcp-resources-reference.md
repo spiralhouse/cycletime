@@ -31,7 +31,7 @@ A list holds 100 entries at most. `totalCount` says how many there are, and `nex
 cycletime://issues?project=129db50d-b16a-4ba4-97b8-4a61ce4e4e46&offset=100
 ```
 
-A list shows only the first 200 characters of a project's description.
+A list shows only the first 200 characters of a project's description or of a task's `blockedReason`, ending in `...` when there is more.
 
 `{id}` is the long id of the entry, not a key like `DS-1`.
 

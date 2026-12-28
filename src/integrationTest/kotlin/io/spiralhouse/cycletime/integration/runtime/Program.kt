@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 private const val WAIT_SECONDS = 90L
+private const val HOOK_PATIENCE_MILLIS = 60_000L
 
 /** The real program, run as users run it: separate processes sharing one data home. */
 class Program : AutoCloseable {
@@ -39,7 +40,9 @@ class Program : AutoCloseable {
     fun builder(vararg args: String, directory: Path = root): ProcessBuilder {
         val java = Path.of(System.getProperty("java.home"), "bin", "java").toString()
         val classpath = System.getProperty("cycletime.program.classpath")
-        val command = listOf(java, "-Xmx384m", "-cp", classpath, "io.spiralhouse.cycletime.cli.MainKt") + args
+        // The session hook gives up within a second; a loaded test machine must not make it.
+        val patient = "-Dcycletime.context.patienceMillis=$HOOK_PATIENCE_MILLIS"
+        val command = listOf(java, "-Xmx384m", patient, "-cp", classpath, "io.spiralhouse.cycletime.cli.MainKt") + args
         return ProcessBuilder(command).directory(directory.toFile()).also {
             it.environment().apply {
                 remove("CLAUDE_PROJECT_DIR")

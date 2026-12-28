@@ -23,6 +23,13 @@ private const val COMMAND_TIMEOUT_MILLIS = 60_000
 private const val CONTEXT_TIMEOUT_MILLIS = 600
 private const val CONTEXT_DEADLINE_MILLIS = 800L
 private const val STDIN_WAIT_MILLIS = 150L
+
+/**
+ * Set by tests only: how long the hook waits, at each step, instead of the limits above. They run
+ * on machines too busy to keep those, and test what the hook says, not how soon it gives up.
+ */
+private const val CONTEXT_PATIENCE_PROPERTY = "cycletime.context.patienceMillis"
+private val contextPatience: Long? get() = System.getProperty(CONTEXT_PATIENCE_PROPERTY)?.toLongOrNull()
 private const val MAX_HOOK_BYTES = 64 * 1024
 private const val CONTEXT_LINE_LIMIT = 400
 
@@ -96,7 +103,7 @@ fun context(home: DataHome, input: InputStream, out: PrintStream): Int {
     val work = thread(isDaemon = true) {
         answer = runCatching { projectLines(home, hookDirectory(input)) }.getOrNull()
     }
-    work.join(CONTEXT_DEADLINE_MILLIS)
+    work.join(contextPatience ?: CONTEXT_DEADLINE_MILLIS)
     answer?.let(out::println)
     return 0
 }
@@ -106,7 +113,7 @@ private fun projectLines(home: DataHome, directory: Path?): String? {
     val workspace = findWorkspace(workingDirectory = directory ?: Paths.get(""))
     val headers = bearer(home) + ("X-CycleTime-Workspace" to encodeHeader(workspace))
     val reply = LoopbackHttp.request(
-        "GET", server.port, "/api/context", headers, ByteArray(0), CONTEXT_TIMEOUT_MILLIS
+        "GET", server.port, "/api/context", headers, ByteArray(0), contextPatience?.toInt() ?: CONTEXT_TIMEOUT_MILLIS
     )
     if (reply.status != 200) return null
     return reply.body.lines().filter { it.isNotBlank() }.take(2)
@@ -123,6 +130,6 @@ private fun hookDirectory(input: InputStream): Path? {
             Json.parseToJsonElement(text).jsonObject.getValue("cwd").jsonPrimitive.content
         }.getOrNull()
     }
-    reader.join(STDIN_WAIT_MILLIS)
+    reader.join(contextPatience ?: STDIN_WAIT_MILLIS)
     return cwd?.let(Paths::get)?.takeIf(Files::isDirectory)
 }

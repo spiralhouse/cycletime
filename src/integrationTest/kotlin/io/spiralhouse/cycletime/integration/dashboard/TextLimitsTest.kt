@@ -22,7 +22,10 @@ import io.spiralhouse.cycletime.application.commands.UpdateIssueCommand
 import io.spiralhouse.cycletime.application.dto.ProjectDto
 import io.spiralhouse.cycletime.domain.exceptions.ValidationException
 import io.spiralhouse.cycletime.domain.valueobjects.IssueStatus
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -174,6 +177,32 @@ class TextLimitsTest : StringSpec({
                 .bodyAsText().refused()
             stored(story).status shouldBe IssueStatus.IN_PROGRESS
             stored(story).description shouldBe null
+        }
+    }
+
+    "a list shows the start of a block reason, marked as cut; one task and the next task give it whole" {
+        limits { _, story ->
+            // A sign of two UTF-16 units sits where the cut falls, and is not split.
+            val reason = "w".repeat(199) + "\uD83D\uDE00" + "x".repeat(500)
+            val start = "w".repeat(199) + "..."
+            tool("issue_create_issue", "project" to "APP", "title" to "Under it", "parent" to "APP-1", "type" to "subtask")
+            tool("issue_block_issue", "id" to "APP-2", "reason" to reason)
+
+            fun JsonElement.blocked(field: String = "blocked") = jsonObject.getValue(field).jsonPrimitive.content
+            tool("issue_list_issues", "project" to "APP").getValue("issues").jsonArray
+                .single { it.jsonObject["blocked"] != null }.blocked() shouldBe start
+            tool("issue_get_issue", "id" to "APP-1").getValue("children").jsonArray.single().blocked() shouldBe start
+            tool("project_get_status", "project" to "APP").getValue("blocked").jsonArray.single().blocked() shouldBe start
+            json(resource("cycletime://issues")).getValue("issues").jsonArray
+                .single { (it.jsonObject["blockedReason"] ?: JsonNull) != JsonNull }.blocked("blockedReason") shouldBe start
+
+            val id = server.asAgent { server.issues.resolveId("APP-2") }.value
+            tool("issue_get_issue", "id" to "APP-2").getValue("blocked").jsonPrimitive.content shouldBe reason
+            json(resource("cycletime://issues/$id")).blocked("blockedReason") shouldBe reason
+
+            // Nothing left that can start: the next-task answer says why, in full.
+            tool("issue_block_issue", "id" to story.id.value, "reason" to reason)
+            tool("session_get_next_task", "project" to "APP").toString() shouldContain reason
         }
     }
 

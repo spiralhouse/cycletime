@@ -67,6 +67,9 @@ A description takes 65,536 characters at most, a reason 2,000, a title 255 and a
 with 50 labels a task. A longer one is refused and nothing is changed
 ([details](api/rest-api-reference.md#text-limits)).
 
+A list shows only the first 200 characters of a block reason, ending in `...` when there is
+more; `issue_get_issue` and the next-task answer give it whole.
+
 ## Projects
 
 | Tool | Arguments | What it does |

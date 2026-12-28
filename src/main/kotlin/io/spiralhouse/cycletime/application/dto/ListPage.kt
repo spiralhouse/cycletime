@@ -20,9 +20,11 @@ data class ListPage(val offset: Int = 0, val limit: Int = LIST_PAGE) {
     }
 }
 
-/** How much of a project's description a list shows. */
+/** How much of a long text, a description or a block reason, a list shows. */
 private const val EXCERPT = 200
 
-/** A project's description as a list carries it: its start, marked when there is more. */
-fun excerpt(description: String?): String? =
-    description?.let { if (it.length <= EXCERPT) it else it.take(EXCERPT) + "..." }
+/** A long text as a list carries it: its start, marked when there is more. */
+fun excerpt(text: String?): String? = text?.let {
+    if (it.length <= EXCERPT) it
+    else it.take(if (it[EXCERPT - 1].isHighSurrogate()) EXCERPT - 1 else EXCERPT) + "..."
+}

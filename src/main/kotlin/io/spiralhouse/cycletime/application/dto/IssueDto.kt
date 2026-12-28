@@ -47,8 +47,12 @@ data class IssueDto(
         /**
          * Creates an IssueDto from a domain Issue entity.
          */
-        /** As a list carries it: without the description, which the list may not even have read. */
-        fun listed(issue: Issue): IssueDto = fromIssue(issue, description = null)
+        /**
+         * As a list carries it: without the description, which the list may not even have read,
+         * and with the start of a block reason.
+         */
+        fun listed(issue: Issue): IssueDto =
+            fromIssue(issue, description = null).copy(blockedReason = excerpt(issue.blockedReason))
 
         fun fromIssue(issue: Issue, description: String? = issue.description): IssueDto {
             return IssueDto(
