@@ -10,7 +10,8 @@
     },
     "cycletime": {
       "type": "http",
-      "url": "http://localhost:8080/mcp"
+      "url": "http://localhost:47821/mcp",
+      "headers": { "Authorization": "Bearer ${CYCLETIME_TOKEN:-}" }
     }
   }
 }

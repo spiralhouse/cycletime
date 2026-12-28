@@ -18,7 +18,7 @@ last_updated: 2026-12-27
 ## What you need
 
 - Claude Code
-- macOS (Apple or Intel), or Linux with glibc 2.31 or newer (x86_64 or arm64). Debian 11 and Ubuntu 20.04 are new enough.
+- macOS 11 or newer (Apple or Intel), or Linux with glibc 2.31 or newer (x86_64 or arm64). Debian 11 and Ubuntu 20.04 are new enough.
 - `curl` or `wget`, and access to github.com for the first start
 
 On Alpine Linux and on other processors, CycleTime needs Java 21 or newer. On Windows, install it inside WSL.
@@ -133,6 +133,6 @@ scripts/build-test-plugin.sh --jar
 claude plugin install cycletime --marketplace "$PWD/build/test-plugin"
 ```
 
-The program is inside this plugin, so nothing is downloaded from a release. With `GRAALVM_HOME` set to a GraalVM 21, leave out `--jar` to build a program that runs without Java.
+The program is inside this plugin, so nothing is downloaded from a release. With `GRAALVM_HOME` set to a GraalVM 25, leave out `--jar` to build a program that runs without Java.
 
 A plugin built with `--jar` does not create `~/.cycletime/bin/cycletime`. Use `build/test-plugin/plugin/bin/cycletime` for the terminal commands instead.

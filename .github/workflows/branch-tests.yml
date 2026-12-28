@@ -1,0 +1,62 @@
+# Runs every test suite and the static checks for the integration branch, on Linux only.
+# Publishes nothing: read-only token, no secrets.
+name: Branch tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/dreamy-ritchie-a0cziu]
+    paths-ignore: ['docs/**', '**.md']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: branch-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Each job compiles for itself: handing over compiled classes would take about as long
+  suite:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Unit tests, tasks: unitTest, results: unitTest }
+          - { name: Integration tests, tasks: integrationTest, results: integrationTest }
+          - { name: System tests, tasks: systemTest, results: systemTest }
+          # koverVerify runs the unit and integration tests once more, to measure their coverage
+          - { name: Detekt and coverage, tasks: detekt koverVerify koverLog, results: unitTest integrationTest }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The version is read from the tags
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ matrix.tasks != 'unitTest' }}
+
+      - name: Run
+        env:
+          TASKS: ${{ matrix.tasks }}
+        run: |
+          # shellcheck disable=SC2086
+          ./gradlew $TASKS --continue --no-daemon --no-build-cache
+
+      - name: Results
+        if: ${{ !cancelled() }}
+        env:
+          NAME: ${{ matrix.name }}
+          RESULTS: ${{ matrix.results }}
+        run: |
+          # shellcheck disable=SC2086
+          python3 scripts/summarize_tests.py "$NAME" $RESULTS

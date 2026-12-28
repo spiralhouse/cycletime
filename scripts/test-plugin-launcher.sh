@@ -34,6 +34,7 @@ echo '{"tools":[{"name":"recorded_tool"}]}' >"$plugin/mcp/tools_list.json"
 
 cat >"$work/program" <<'P'
 #!/bin/sh
+if [ "$1" = locale ]; then echo "${LC_ALL:-} ${LC_CTYPE:-}"; exit; fi
 if [ "$1" != mcp ]; then echo "program $* in $(pwd)"; exit 7; fi
 while IFS= read -r line; do
     case $line in
@@ -73,6 +74,9 @@ contains "progress goes to stderr" "$(cat "$work/err")" "downloading CycleTime 9
 check "nothing is left behind" "$(leftovers "$CYCLETIME_HOME")" ""
 out=$(launch version 2>&1 >/dev/null)
 check "second run is silent and does not fetch" "$out$(wc -l <"$work/calls" | tr -d ' ')" 1
+check "without a locale the program can spell any folder" "$(unset LC_ALL LC_CTYPE; LANG='' launch locale)" " C.UTF-8"
+check "the C locale does not hide that" "$(LC_ALL=C LC_CTYPE=C launch locale)" "C.UTF-8 C.UTF-8"
+check "a UTF-8 locale is left alone" "$(unset LC_CTYPE; LC_ALL=de_DE.utf8 launch locale)" "de_DE.utf8 "
 mode=$(ls -ld "$CYCLETIME_HOME" | cut -c1-10)
 check "the data folder is private" "$mode" "drwx------"
 

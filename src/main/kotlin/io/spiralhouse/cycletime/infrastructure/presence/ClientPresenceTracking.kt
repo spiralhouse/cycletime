@@ -7,6 +7,7 @@ import io.ktor.server.request.header
 import io.ktor.util.AttributeKey
 import io.spiralhouse.cycletime.agentSessionHooks
 import io.spiralhouse.cycletime.infrastructure.auth.signedIn
+import io.spiralhouse.cycletime.infrastructure.metrics.MCPMetrics
 
 const val CLIENT_SESSION_HEADER = "X-CycleTime-Client-Session"
 const val CLIENT_PROCESS_HEADER = "X-CycleTime-Client-Process"
@@ -26,5 +27,6 @@ fun Application.installClientPresence(presence: ClientPresence) {
         if (session != null && process != null) presence.register(session, process)
         val hooks = application.agentSessionHooks ?: return@intercept
         presence.sweep(claimants = hooks::claimants, gone = hooks::interrupted, alive = hooks::stillHere)
+        MCPMetrics.setActiveSessions(presence.size)
     }
 }

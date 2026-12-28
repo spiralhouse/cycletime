@@ -212,6 +212,13 @@ ensure() {
 }
 
 run() {
+    # In the C locale Java cannot spell folder names such as /home/zoë; on a Mac it always can
+    case ${LC_ALL:-${LC_CTYPE:-${LANG:-}}} in
+        *[Uu][Tt][Ff]8* | *[Uu][Tt][Ff]-8*) ;;
+        "" | C | POSIX)
+            export LC_CTYPE=C.UTF-8
+            [ -z "${LC_ALL:-}" ] || export LC_ALL=C.UTF-8 ;;
+    esac
     if [ -n "$jar" ]; then exec "$prog" -jar "$jar" "$@"; else exec "$prog" "$@"; fi
 }
 

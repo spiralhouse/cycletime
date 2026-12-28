@@ -709,37 +709,25 @@ class DashboardRoutesIntegrationTest : StringSpec({
     }
     }
 
-    // ========================================
-    // Caching Behavior Tests
-    // ========================================
-
-    "Dashboard endpoints should use caching for repeated requests" {
+    "a change shows at the next request" {
         testDashboardApplication {
             client.get("/health")
-
             val projectRepo: ExposedProjectRepository by application.dependencies
             val issueRepo: ExposedIssueRepository by application.dependencies
             val unitOfWork: ExposedUnitOfWork by application.dependencies
             val timeProvider: TimeProvider by application.dependencies
+            val (project, _, _, _) =
+                DashboardTestDataBuilder.seedProjectWithHierarchy(projectRepo, issueRepo, unitOfWork, timeProvider)
+            val address = "/api/v1/dashboard/projects/${project.id.value}"
+            val before = createJsonClient().get(address).body<ProjectHierarchyDTO>().statistics.totalIssues
 
-            val (project, _, _, _) = DashboardTestDataBuilder.seedProjectWithHierarchy(projectRepo, issueRepo, unitOfWork, timeProvider)
+            unitOfWork.execute {
+                issueRepo.save(
+                    Issue.create("One more", null, IssueType.EPIC, null, project.id, timeProvider)
+                )
+            }
 
-            val jsonClient = createJsonClient()
-
-            // First request
-            val response1 = jsonClient.get("/api/v1/dashboard/projects/${project.id.value}")
-            response1.status shouldBe HttpStatusCode.OK
-
-            // Second request - should use cache
-            val response2 = jsonClient.get("/api/v1/dashboard/projects/${project.id.value}")
-            response2.status shouldBe HttpStatusCode.OK
-
-            // Both responses should be identical
-            val hierarchy1 = response1.body<ProjectHierarchyDTO>()
-            val hierarchy2 = response2.body<ProjectHierarchyDTO>()
-
-            hierarchy1.project.id shouldBe hierarchy2.project.id
-            hierarchy1.statistics shouldBe hierarchy2.statistics
+            createJsonClient().get(address).body<ProjectHierarchyDTO>().statistics.totalIssues shouldBe before + 1
         }
     }
 })

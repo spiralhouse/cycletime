@@ -177,7 +177,9 @@ class McpBridge(
             val server = try {
                 starter.ensure()
             } catch (e: ServerStartFailed) {
-                return Outcome.Failed("CycleTime's server could not be started: ${e.message}")
+                return Outcome.Failed(
+                    "CycleTime's server could not be started: ${e.message}\nLog: ${home.logs.resolve("cycletime.log")}"
+                )
             }
             try {
                 val session = if (method == "initialize") null else session(server)

@@ -15,6 +15,10 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import io.spiralhouse.cycletime.application.context.Principal
 import io.spiralhouse.cycletime.domain.services.TimeProvider
+import io.spiralhouse.cycletime.web.page
+import io.spiralhouse.cycletime.web.respondPage
+import kotlinx.html.p
+import kotlinx.html.pre
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Mac
@@ -106,10 +110,11 @@ fun Application.installDashboardSignIn(signIn: DashboardSignIn) {
         get("/auth/signin") {
             val cookie = call.request.queryParameters["code"]?.let(signIn::redeem)
             if (cookie == null) {
-                call.respondText(
-                    "This sign-in link has been used or has expired. Run `cycletime dashboard` again.",
-                    status = HttpStatusCode.Unauthorized
-                )
+                val expired = page("This link no longer works") {
+                    p { +"It has been used or has expired. For a new one, run this in a terminal:" }
+                    pre { +"cycletime dashboard" }
+                }
+                call.respondPage(expired, HttpStatusCode.Unauthorized)
                 return@get
             }
             call.response.cookies.append(dashboardCookie(cookie, DashboardSignIn.COOKIE_LIFE.inWholeSeconds))

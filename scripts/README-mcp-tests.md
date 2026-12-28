@@ -32,7 +32,7 @@ Full validation of SPI-765 implementation with 5 comprehensive tests:
 ./scripts/test-mcp-tools.sh [OPTIONS]
 
 Options:
-  --server-url URL    Base URL (default: http://localhost:8080)
+  --server-url URL    Base URL (default: http://localhost:47821)
   --endpoint PATH     MCP endpoint (default: /mcp)
   --verbose          Enable detailed output
   --help             Show usage information
@@ -44,7 +44,7 @@ Options:
 🧪 MCP Tools Smoke Test Suite (SPI-765)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-ℹ Server URL: http://localhost:8080/mcp
+ℹ Server URL: http://localhost:47821/mcp
 ✅ Server is responding
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -99,13 +99,13 @@ Minimal validation for rapid feedback (3 core tests, ~5 seconds):
 ./scripts/test-mcp-tools-quick.sh [server-url]
 
 # Examples:
-./scripts/test-mcp-tools-quick.sh                          # Default: localhost:8080
-./scripts/test-mcp-tools-quick.sh http://staging:8080     # Custom server
+./scripts/test-mcp-tools-quick.sh                          # Default: localhost:47821
+./scripts/test-mcp-tools-quick.sh http://staging:47821     # Custom server
 ```
 
 **Example Output:**
 ```
-🚀 Quick MCP Tools Test (http://localhost:8080/mcp)
+🚀 Quick MCP Tools Test (http://localhost:47821/mcp)
 
 Test 1: tools/list...
 ✅ All 17 tools registered
@@ -139,7 +139,7 @@ Test 3: Error handling...
   run: sleep 10
 
 - name: Run MCP Tools Tests
-  run: ./scripts/test-mcp-tools.sh --server-url http://localhost:8080
+  run: ./scripts/test-mcp-tools.sh --server-url http://localhost:47821
 
 - name: Stop server
   run: pkill -f cycletime
@@ -180,7 +180,7 @@ fi
 
 ```bash
 # Check if server is running
-curl -s http://localhost:8080/health
+curl -s http://localhost:47821/health
 
 # Start server if not running
 ./gradlew run
@@ -218,7 +218,7 @@ tail -f logs/cycletime.log
 **Both:**
 ```bash
 ./scripts/test-mcp-tools.sh \
-    --server-url http://staging:8080 \
+    --server-url http://staging:47821 \
     --endpoint /v2/mcp \
     --verbose
 ```

@@ -256,6 +256,9 @@ tasks.withType<KotlinCompile> {
 tasks.withType<Test> {
     useJUnitPlatform()
 
+    // So that folder names with any letters can be made, whatever the machine's locale is
+    environment("LC_ALL", "C.UTF-8")
+
     // Tests that run the real program in its own processes use exactly what ships
     val program = sourceSets.main.get().runtimeClasspath
     doFirst { systemProperty("cycletime.program.classpath", program.asPath) }
@@ -454,8 +457,8 @@ val unitTest by tasks.registering(Test::class) {
         showExceptions = true
     }
     
-    // Fast failure for rapid feedback
-    failFast = true
+    // Stop at the first failure, unless --continue asks for all of them
+    failFast = !gradle.startParameter.isContinueOnFailure
     
     // Enable build cache with precise inputs
     outputs.cacheIf { true }
@@ -755,7 +758,8 @@ val generateNativeReflectConfig by tasks.registering {
 }
 
 graalvmNative {
-    // GRAALVM_HOME says which GraalVM to use (21, community edition)
+    // GRAALVM_HOME says which GraalVM to use: community edition, 25.0.2 or, on an Intel Mac,
+    // 25.0.1, the last one made for those. 21 cannot compile suspending functions that catch and rethrow.
     toolchainDetection.set(false)
 
     // Shared, tested reflection data for H2, HikariCP, Logback and others
@@ -767,16 +771,26 @@ graalvmNative {
             mainClass.set(application.mainClass)
             configurationFileDirectories.from(generateNativeReflectConfig)
 
+            // The program keeps the encoding for file names of the machine that builds it, in every locale
+            environmentVariables.put("LC_ALL", "C.UTF-8")
+
             // Options that belong to the code live in META-INF/native-image; these belong to the build
             buildArgs.add("--no-fallback")
             buildArgs.add("-march=compatibility")
             buildArgs.add("-H:+ReportExceptionStackTraces")
-            // Shut down in order on SIGTERM and SIGINT, as the JVM does
-            buildArgs.add("--install-exit-handlers")
             if (org.gradle.internal.os.OperatingSystem.current().isLinux) {
                 // Link everything but glibc in, so the binary needs no libz on the user's machine
+                buildArgs.add("--static-nolibc")
+            }
+            if (org.gradle.internal.os.OperatingSystem.current().isMacOsX) {
+                // Otherwise the program asks for the macOS version of the machine that built it
                 buildArgs.add("-H:+UnlockExperimentalVMOptions")
-                buildArgs.add("-H:+StaticExecutableWithDynamicLibC")
+                buildArgs.add("-H:NativeLinkerOption=-mmacosx-version-min=11.0")
+            }
+            // -PnativeCheck: stop once all code is known to compile natively, without making a program
+            if (project.hasProperty("nativeCheck")) {
+                buildArgs.add("-H:+UnlockExperimentalVMOptions")
+                buildArgs.add("-H:+ExitAfterAnalysis")
             }
             // -PnativeQuick: about half the build time, for testing only
             if (project.hasProperty("nativeQuick")) buildArgs.add("-Ob")
@@ -995,7 +1009,7 @@ val devRun by tasks.registering(JavaExec::class) {
         println("🔥 Starting CycleTime development server with hot-reload...")
         println("   Server will restart automatically when source files change")
         println("   Database: cycletime-dev.db (separate from production)")
-        println("   Health check: http://localhost:8080/health")
+        println("   Health check: http://localhost:47821/health")
         println("   Press Ctrl+C to stop the server")
     }
 }
@@ -1049,7 +1063,7 @@ val devWorkflow by tasks.registering {
         println("💡 Tips:")
         println("   • Use multiple terminals for parallel workflows")
         println("   • Database file: cycletime-dev.db (isolated from production)")
-        println("   • Health check: http://localhost:8080/health")
+        println("   • Health check: http://localhost:47821/health")
         println("   • Press Ctrl+C in each terminal to stop processes")
         println("")
     }

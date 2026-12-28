@@ -90,6 +90,7 @@ object DashboardMapper {
         // Convert all issues to DTOs for efficient lookup
         val issueViews = issues.map { toIssueView(it) }
         val issueMap = issueViews.associateBy { it.id }
+        val childrenByParent = issueViews.groupBy { it.parentId }
 
         // Separate issues by type
         val epics = issueViews.filter { it.type == IssueType.EPIC.name }
@@ -98,14 +99,14 @@ object DashboardMapper {
 
         // Build epic hierarchy (epics → stories → subtasks)
         val epicNodes = epics.map { epic ->
-            buildIssueHierarchy(epic, issueViews)
+            buildIssueHierarchy(epic, childrenByParent)
         }
 
         // Find orphaned stories (stories without epic parents or invalid parent references)
         val orphanedStories = stories.filter { story ->
             story.parentId == null || !issueMap.containsKey(story.parentId)
         }.map { story ->
-            buildIssueHierarchy(story, issueViews)
+            buildIssueHierarchy(story, childrenByParent)
         }
 
         // Calculate statistics
@@ -126,19 +127,19 @@ object DashboardMapper {
      * and recursively building their hierarchies.
      *
      * @param issue Root issue for this hierarchy subtree
-     * @param allIssues Complete issue list for child lookup
+     * @param childrenByParent The issues under each issue id
      * @return Hierarchy node with nested children
      */
     private fun buildIssueHierarchy(
         issue: IssueViewDTO,
-        allIssues: List<IssueViewDTO>
+        childrenByParent: Map<String?, List<IssueViewDTO>>
     ): IssueHierarchyNode {
         // Find direct children of this issue
-        val children = allIssues.filter { it.parentId == issue.id }
+        val children = childrenByParent[issue.id].orEmpty()
 
         // Recursively build hierarchy for each child
         val childNodes = children.map { child ->
-            buildIssueHierarchy(child, allIssues)
+            buildIssueHierarchy(child, childrenByParent)
         }
 
         return IssueHierarchyNode(

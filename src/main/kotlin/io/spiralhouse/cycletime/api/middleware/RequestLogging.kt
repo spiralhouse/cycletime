@@ -57,8 +57,9 @@ object RequestLogging {
             // Include call ID in MDC for all log messages during request
             callIdMdc("request-id")
             
-            // Filter out health check endpoints to reduce log noise
+            // Health checks and open dashboard pages asking for news every few seconds are noise
             filter { call ->
+                call.request.queryParameters["live"] == null &&
                 !call.request.path().startsWith("/health") &&
                 !call.request.path().startsWith("/metrics")
             }

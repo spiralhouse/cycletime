@@ -8,7 +8,7 @@ made-up arguments, and may refuse them, but may not fail for want of a class.
 With --stdio and CYCLETIME_HOME set it also kills the server half way and expects nothing to be lost.
 
     CYCLETIME_HOME=$(mktemp -d) scripts/exercise_mcp.py --stdio plugin/bin/cycletime mcp
-    scripts/exercise_mcp.py --http http://127.0.0.1:8080/mcp
+    scripts/exercise_mcp.py --http http://127.0.0.1:47821/mcp
 """
 import contextlib, json, os, pathlib, re, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.request
 
@@ -126,6 +126,8 @@ def main():
     tools = call("tools/list")["result"]["tools"]
 
     second, third = walk(use)
+    if sys.argv[1] == "--stdio":
+        use("project_link_folder", {"project": "EXE"}, "EXE")
     state = pathlib.Path(os.environ.get("CYCLETIME_HOME", "/nonexistent"), "server.json")
     if sys.argv[1] == "--stdio" and state.exists():
         info = json.loads(state.read_text())

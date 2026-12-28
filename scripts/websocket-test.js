@@ -10,8 +10,8 @@ const WebSocket = require('ws');
 const process = require('process');
 
 // Configuration
-const WS_URL = process.argv[2] || 'ws://cycletime-smoke:8080/ws';
-const SSE_URL = process.argv[3] || 'http://cycletime-smoke:8080/mcp/events';
+const WS_URL = process.argv[2] || 'ws://cycletime-smoke:47821/ws';
+const SSE_URL = process.argv[3] || 'http://cycletime-smoke:47821/mcp/events';
 const CONNECTION_TIMEOUT = 10000; // 10 seconds
 const RESPONSE_TIMEOUT = 5000;    // 5 seconds
 const TEST_MESSAGES = [

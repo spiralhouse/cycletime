@@ -15,7 +15,7 @@
 
 set -e
 
-SERVER_URL="${1:-http://localhost:8080}"
+SERVER_URL="${1:-http://localhost:47821}"
 MCP_URL="${SERVER_URL}/mcp"
 
 GREEN='\033[0;32m'

@@ -22,7 +22,6 @@ import io.spiralhouse.cycletime.infrastructure.persistence.ExposedAgentStateRepo
 import io.spiralhouse.cycletime.application.services.ProjectApplicationService
 import io.spiralhouse.cycletime.application.services.SessionApplicationService
 import io.spiralhouse.cycletime.application.services.WorkflowApplicationService
-import io.spiralhouse.cycletime.application.services.DashboardCache
 import io.spiralhouse.cycletime.application.services.DashboardApplicationService
 import io.spiralhouse.cycletime.domain.repositories.IssueRepository
 import io.spiralhouse.cycletime.domain.repositories.ProjectRepository
@@ -255,25 +254,15 @@ fun Application.configureDependencies(
         }
 
         // Dashboard Services
-        provide<DashboardCache> {
-            safeCreate("DashboardCache") {
-                DashboardCache(
-                    maxSize = 100,
-                    defaultTTL = kotlin.time.Duration.parse("PT5M"), // 5 minutes
-                    timeProvider = resolve(),
-                    // Cache keys do not name a team, so a team server does not cache.
-                    enabled = !teamMode
-                )
-            }
-        }
-
         provide<DashboardApplicationService> {
             safeCreate("DashboardApplicationService") {
                 DashboardApplicationService(
                     projectRepository = resolve<ProjectRepository>(),
                     issueRepository = resolve<IssueRepository>(),
                     unitOfWork = resolve<ExposedUnitOfWork>(),
-                    dashboardCache = resolve(),
+                    issues = resolve(),
+                    nextTasks = resolve(),
+                    agentState = resolve<AgentStateRepository>(),
                     timeProvider = resolve()
                 )
             }

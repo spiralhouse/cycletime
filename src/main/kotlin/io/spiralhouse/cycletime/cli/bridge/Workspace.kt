@@ -4,6 +4,7 @@ import java.net.URLEncoder
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
+import java.text.Normalizer
 
 /**
  * The folder an agent is working on: the git root if there is one, else the folder itself.
@@ -13,7 +14,9 @@ fun findWorkspace(
     env: Map<String, String> = System.getenv(),
     workingDirectory: Path = Paths.get("")
 ): Path {
-    val named = env["CLAUDE_PROJECT_DIR"]?.takeIf { it.isNotBlank() }?.let { Paths.get(it) }
+    // Under a locale that is not UTF-8, Java cannot even form a path with other letters in it.
+    val named = env["CLAUDE_PROJECT_DIR"]?.takeIf { it.isNotBlank() }
+        ?.let { runCatching { Paths.get(it) }.getOrNull() }
     val start = (named?.takeIf(Files::isDirectory) ?: workingDirectory).toAbsolutePath()
     val real = runCatching { start.toRealPath() }.getOrDefault(start.normalize())
     // A worktree has a .git file, a repository a .git folder.
@@ -38,5 +41,10 @@ private fun mainRepository(root: Path): Path? = runCatching {
 }.getOrNull()
 
 /** Percent-encoded UTF-8, so that any path fits in a header. */
-fun encodeHeader(path: Path): String =
-    URLEncoder.encode(path.toString(), Charsets.UTF_8).replace("+", "%20")
+fun encodeHeader(path: Path): String = encodeHeader(path.toString(), onMac = "Mac" in System.getProperty("os.name"))
+
+/** A Mac takes é as one character or as e and an accent for the same folder; elsewhere those are two folders. */
+internal fun encodeHeader(path: String, onMac: Boolean): String {
+    val name = if (onMac) Normalizer.normalize(path, Normalizer.Form.NFC) else path
+    return URLEncoder.encode(name, Charsets.UTF_8).replace("+", "%20")
+}

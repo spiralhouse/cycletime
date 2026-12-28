@@ -9,6 +9,9 @@ import io.spiralhouse.cycletime.domain.services.SystemTimeProvider
 import io.spiralhouse.cycletime.infrastructure.config.RunMode
 import io.spiralhouse.cycletime.infrastructure.config.RuntimeSettings
 import io.spiralhouse.cycletime.infrastructure.config.writePrivateFile
+import io.spiralhouse.cycletime.infrastructure.database.NewerDatabaseException
+import io.spiralhouse.cycletime.infrastructure.database.UnusableDatabaseException
+import io.spiralhouse.cycletime.infrastructure.database.rootReason
 import io.spiralhouse.cycletime.missingTeamSettings
 import io.spiralhouse.cycletime.module
 import kotlinx.coroutines.runBlocking
@@ -71,9 +74,12 @@ fun serve(daemon: Boolean): Int {
     return try {
         run(settings, files, logger)
     } catch (e: Exception) {
-        val reason = generateSequence<Throwable>(e) { it.cause }.last().message ?: e.toString()
+        // A refusal that already says what to do is passed on word for word.
+        val explained = generateSequence<Throwable>(e) { it.cause }
+            .firstOrNull { it is UnusableDatabaseException || it is NewerDatabaseException }
+        val reason = explained?.message ?: rootReason(e)
         logger.error("CycleTime could not start: $reason", e)
-        runCatching { writePrivateFile(home.startError, (e.message ?: reason) + "\n") }
+        runCatching { writePrivateFile(home.startError, reason + "\n") }
         System.err.println("CycleTime could not start: $reason")
         // Engine threads may still be up after a half start.
         lock.close()
