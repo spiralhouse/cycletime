@@ -71,6 +71,29 @@ class WorkGateTest : StringSpec({
         }
     }
 
+    "someone with nothing running or waiting may still join a full queue, up to a bound" {
+        runTest {
+            val gate = WorkGate(places = 2, maxWaiting = 4, maxWaitingBytes = 100, maxNewcomers = 2)
+            val busy = listOf(gate.enter("ann")!!, gate.enter("ben")!!)
+            listOf("cid", "cid", "dee", "dee").forEach { launch(start = CoroutineStart.UNDISPATCHED) { gate.enter(it) } }
+
+            gate.enter("ann").shouldBeNull() // has a request running
+            gate.enter("cid").shouldBeNull() // has requests waiting
+            gate.enter("eve", 101).shouldBeNull() // the bytes limit holds for newcomers too
+            currentTime shouldBe 0
+            val eve = async(start = CoroutineStart.UNDISPATCHED) { gate.enter("eve") }
+            val fay = async(start = CoroutineStart.UNDISPATCHED) { gate.enter("fay") }
+            gate.queued shouldBe 6
+            gate.enter("gus").shouldBeNull() // the bound
+            currentTime shouldBe 0
+
+            busy.forEach { it.leave() } // cid's and dee's turns come first
+            gate.queued shouldBe 4
+            eve.cancelAndJoin()
+            fay.cancelAndJoin()
+        }
+    }
+
     "who leaves while waiting is out of the queue" {
         runTest {
             val gate = WorkGate(places = 2)
