@@ -9,7 +9,6 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.server.testing.*
-import io.ktor.server.sse.*
 import io.ktor.server.plugins.di.*
 import io.spiralhouse.cycletime.infrastructure.di.configureDependencies
 import io.spiralhouse.cycletime.mcp.configureMCP
@@ -142,7 +141,6 @@ fun testSDKApplication(
             // SPI-766: Register SSE content type to prevent 406 errors
             register(ContentType.Text.EventStream, TestSSEContentConverter)
         }
-        install(SSE)
 
         // Configure dependency injection (SDK components, services, etc.)
         configureDependencies(database = testDatabase)
@@ -214,7 +212,6 @@ fun testSDKApplicationWithDatabase(
             // SPI-766: Register SSE content type to prevent 406 errors
             register(ContentType.Text.EventStream, TestSSEContentConverter)
         }
-        install(SSE)
 
         configureDependencies(database = testDatabase)
         routing {
@@ -358,7 +355,6 @@ fun testSDKApplication(
                 ignoreUnknownKeys = true
             })
         }
-        install(SSE)
 
         // Configure dependency injection (SDK components, services, etc.)
         configureDependencies(database = testDatabase)

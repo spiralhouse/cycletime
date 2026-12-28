@@ -119,8 +119,8 @@ class TeamServer(
 
     /**
      * Puts signed-in requests through the [WorkGate]. Sign-in pages, files, /health and webhooks are
-     * not behind the sign-in gate and so not counted; nor are the stream of GET /mcp and the messages
-     * an agent connects with, because Claude Code gives up on a server that refuses one of those.
+     * not behind the sign-in gate and so not counted; nor are GET /mcp, which only says that there is
+     * no stream, and the messages an agent connects with, because Claude Code gives up on a server that refuses one of those.
      */
     fun limitWork(application: Application) {
         application.intercept(ApplicationCallPipeline.Plugins) {

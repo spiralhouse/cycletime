@@ -107,10 +107,9 @@ def test_http_connectivity(base_url: str, timeout: int) -> Tuple[bool, float]:
 
 def test_mcp_endpoint_availability(mcp_url: str, timeout: int) -> Tuple[bool, float]:
     """
-    Test MCP endpoint availability via SSE connection attempt.
+    Test MCP endpoint availability.
 
-    The MCP endpoint uses Server-Sent Events (SSE) for transport.
-    A successful connection returns 200 OK with text/event-stream content type.
+    The server offers no stream, so a GET is answered 405 (Method Not Allowed).
     """
     print_status(f"Testing MCP endpoint at {mcp_url}...", "INFO")
 
@@ -119,55 +118,25 @@ def test_mcp_endpoint_availability(mcp_url: str, timeout: int) -> Tuple[bool, fl
         req = urllib.request.Request(mcp_url, method='GET')
         req.add_header('Accept', 'text/event-stream')
         req.add_header('User-Agent', 'CycleTime-SmokeTest/1.0')
-        req.add_header('Cache-Control', 'no-cache')
 
         with urllib.request.urlopen(req, timeout=timeout) as response:
             elapsed = time.time() - start_time
-            status_code = response.getcode()
-            content_type = response.headers.get('Content-Type', '')
-
-            if status_code == 200 and 'text/event-stream' in content_type:
-                print_status(
-                    f"MCP endpoint available (SSE, {elapsed:.3f}s)",
-                    "SUCCESS"
-                )
-                return True, elapsed
-            elif status_code == 200:
-                print_status(
-                    f"MCP endpoint responding but not SSE (content-type: {content_type})",
-                    "WARN"
-                )
-                return True, elapsed
-            else:
-                print_status(
-                    f"MCP endpoint returned unexpected status: {status_code}",
-                    "WARN"
-                )
-                return False, elapsed
+            print_status(f"Expected HTTP 405, got {response.getcode()}", "ERROR")
+            return False, elapsed
 
     except urllib.error.HTTPError as e:
         elapsed = time.time() - start_time
-
-        if e.code == 400:
-            # 400 might indicate the endpoint is there but requires proper headers
-            print_status(
-                f"MCP endpoint exists (HTTP 400, may require initialization)",
-                "SUCCESS"
-            )
+        if e.code == 405:
+            print_status(f"MCP endpoint available (HTTP 405, {elapsed:.3f}s)", "SUCCESS")
             return True, elapsed
-        else:
-            print_status(f"MCP endpoint error: HTTP {e.code} - {e.reason}", "ERROR")
-            return False, elapsed
-
-    except urllib.error.URLError as e:
-        elapsed = time.time() - start_time
-        print_status(f"MCP endpoint connection failed: {e.reason}", "ERROR")
+        print_status(f"HTTP error: {e.code} - {e.reason}", "ERROR")
         return False, elapsed
 
     except Exception as e:
         elapsed = time.time() - start_time
         print_status(f"Unexpected error: {type(e).__name__}: {str(e)}", "ERROR")
         return False, elapsed
+
 
 def send_jsonrpc_request(
     url: str,

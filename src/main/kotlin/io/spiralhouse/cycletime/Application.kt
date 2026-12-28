@@ -61,7 +61,6 @@ import io.ktor.server.plugins.di.*
 import io.ktor.server.plugins.di.DI
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
-import io.ktor.server.sse.*
 import io.ktor.http.*
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.Serializable
@@ -76,11 +75,8 @@ import java.nio.charset.Charset
 /**
  * Content converter for Server-Sent Events (SSE) responses.
  *
- * This converter allows ContentNegotiation to handle text/event-stream responses
- * by passing through raw byte arrays without serialization. This prevents 406 errors
- * when handlers respond with SSE content type.
- *
- * @see io.spiralhouse.cycletime.mcp.sdk.StreamableHttpHandler.handleGet
+ * A caller of POST /mcp may accept only text/event-stream. This lets ContentNegotiation answer such a
+ * caller, errors included, instead of turning the answer into 406.
  */
 private object SSEContentConverter : ContentConverter {
     override suspend fun serialize(
@@ -423,7 +419,7 @@ private fun Application.startDailyBackups(
 }
 
 /**
- * Configure Ktor features including content negotiation and SSE.
+ * Configure Ktor features: content negotiation and metrics.
  *
  * @param logger Application logger
  * @param performanceMetrics Map to store timing metrics
@@ -441,13 +437,9 @@ private fun Application.configureKtorFeatures(
             ignoreUnknownKeys = true
         })
 
-        // SPI-766: Register text/event-stream for SSE support
-        // This prevents ContentNegotiation from returning 406 for SSE responses
-        // The converter passes through raw bytes without serialization
+        // For callers of POST /mcp that accept only an event stream
         register(ContentType.Text.EventStream, SSEContentConverter)
     }
-
-    install(SSE)
 
     // SPI-596 Phase 2: Configure Micrometer metrics with Prometheus
     configureMetrics()

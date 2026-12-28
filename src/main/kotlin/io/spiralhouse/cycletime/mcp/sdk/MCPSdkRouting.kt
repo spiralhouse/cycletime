@@ -1,5 +1,9 @@
 package io.spiralhouse.cycletime.mcp.sdk
 
+import io.ktor.server.response.respond
+import io.ktor.server.response.header
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.HttpHeaders
 import io.ktor.server.application.*
 import io.ktor.server.routing.*
 import io.ktor.server.plugins.di.*
@@ -38,7 +42,7 @@ private val STOP_WAIT = 10.seconds
  * Configure MCP Streamable HTTP transport (MCP Spec 2025-06-18).
  *
  * Implements Streamable HTTP handler for Claude Code v2.0.25+ compatibility.
- * Provides POST and GET endpoints at /mcp with SDK delegation for tools/list and resources/list.
+ * Provides the POST endpoint at /mcp with SDK delegation for tools/list and resources/list.
  *
  * @param config Optional configuration for handler behavior (defaults to production settings)
  */
@@ -109,12 +113,15 @@ fun Routing.configureMCPStreamableHttp(config: StreamableHttpConfig? = null) {
             handler.handlePost(call)
         }
 
+        // This server sends nothing on its own, so it offers no stream; the specification's answer
+        // is 405. A stream that ends at once makes Claude Code reopen it every second.
         get {
-            handler.handleGet(call)
+            call.response.header(HttpHeaders.Allow, "POST")
+            call.respond(HttpStatusCode.MethodNotAllowed)
         }
     }
 
     val initTime = System.currentTimeMillis() - startTime
     logger.info("MCP Streamable HTTP transport configured at /mcp in ${initTime}ms")
-    logger.info("Streamable HTTP endpoints active: POST /mcp (JSON-RPC), GET /mcp (SSE)")
+    logger.info("Streamable HTTP endpoints active: POST /mcp (JSON-RPC), no server stream (GET answers 405)")
 }

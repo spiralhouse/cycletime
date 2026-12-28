@@ -11,7 +11,7 @@ last_updated: 2025-10-23
 
 # MCP Streamable HTTP Transport Migration Decision
 
-> **The decision as written in 2025.** Port 8080 and access without a token no longer apply. See [ADR-010](decisions/ADR-010-launch-architecture.md).
+> **The decision as written in 2025.** Port 8080, access without a token and the GET stream (GET /mcp now answers 405) no longer apply. See [ADR-010](decisions/ADR-010-launch-architecture.md).
 
 **Issue:** SPI-759 (Completed), SPI-763 (SSE Removal Completed)
 **Date:** October 27, 2025
