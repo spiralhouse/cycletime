@@ -64,6 +64,24 @@ private fun whatHolds(length: Int): String {
     }
 }
 
+private fun collections(): Map<String, Long> =
+    ManagementFactory.getGarbageCollectorMXBeans().associate { it.name to it.collectionCount }
+
+private val pathPrinted = mutableSetOf<String>()
+
+/** Diagnosis: one line about a repetition, and at the first one held of each form, what holds it. */
+private fun report(name: String, held: Boolean, before: Map<String, Long>, length: Int) {
+    val ran = collections().map { (collector, count) -> "$collector +${count - (before[collector] ?: 0)}" }
+    val heap = ManagementFactory.getMemoryMXBean().heapMemoryUsage
+    println(
+        "EXPERIMENT $name: held=$held, collections: ${ran.joinToString()}, heap used ${heap.used / 1_000_000} " +
+            "of ${heap.max / 1_000_000} MB, ${System.getProperty("java.vm.vendor")} " +
+            "${System.getProperty("java.version")}, ${Runtime.getRuntime().availableProcessors()} processors, " +
+            ManagementFactory.getRuntimeMXBean().inputArguments.filter { it.startsWith("-X") }.joinToString(" ")
+    )
+    if (held && pathPrinted.add(name.substringBefore(' '))) whatHolds(length)
+}
+
 /** What happens to work whose caller has gone: it is carried out, so it must stay within bounds. */
 class AbandonedCallTest : StringSpec({
 
@@ -107,6 +125,94 @@ class AbandonedCallTest : StringSpec({
     fun Socket.reset() {
         setSoLinger(true, 0)
         close()
+    }
+
+    // AN EXPERIMENT, to be taken out again: it prints, and does not fail. "old" is the test as it was,
+    // "new" the form with the value read once; they take turns.
+    for (repetition in 1..10) {
+        "EXPERIMENT old #$repetition" {
+            val runs = AtomicInteger()
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            var result: WeakReference<String>? = null
+            val handler = handler(StreamableHttpConfig()) {
+                runs.incrementAndGet()
+                started.complete(Unit)
+                release.await()
+                String(CharArray(1_000_000) { 'x' }).also { result = WeakReference(it) }
+            }
+
+            val collectionsBefore = collections()
+            serving(handler) { port ->
+                val caller = call(port)
+                withTimeout(PATIENCE) { started.await() }
+                caller.reset()
+                release.complete(Unit)
+                withTimeout(PATIENCE) { handler.awaitIdle() }
+                repeat(100) { if (result?.get() != null) System.gc() }
+                try {
+                    (result?.get() != null).shouldBeFalse()
+                    report("old #$repetition", false, collectionsBefore, 1_000_000)
+                } catch (e: AssertionError) {
+                    report("old #$repetition", true, collectionsBefore, 1_000_000)
+                }
+            }
+
+            runs.get() shouldBe 1
+        }
+
+        "EXPERIMENT new #$repetition" {
+            val runs = AtomicInteger()
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            var result: WeakReference<String>? = null
+            val handler = handler(StreamableHttpConfig()) {
+                runs.incrementAndGet()
+                started.complete(Unit)
+                release.await()
+                String(CharArray(ANSWER_CHARS) { 'x' }).also { result = WeakReference(it) }
+            }
+
+            val collectionsBefore = collections()
+            serving(handler) { port ->
+                val caller = call(port)
+                withTimeout(PATIENCE) { started.await() }
+                caller.reset()
+                release.complete(Unit)
+                withTimeout(PATIENCE) { handler.awaitIdle() }
+                repeat(100) { if (result?.get() != null) System.gc() }
+                val held = result?.get() != null
+                report("new #$repetition", held, collectionsBefore, ANSWER_CHARS)
+            }
+
+            runs.get() shouldBe 1
+        }
+    }
+
+    // What holds the answer just after the call is done, if a single collection does not take it.
+    for (repetition in 1..5) {
+        "EXPERIMENT holder #$repetition" {
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            var result: WeakReference<String>? = null
+            val handler = handler(StreamableHttpConfig()) {
+                started.complete(Unit)
+                release.await()
+                String(CharArray(ANSWER_CHARS) { 'x' }).also { result = WeakReference(it) }
+            }
+
+            serving(handler) { port ->
+                val caller = call(port)
+                withTimeout(PATIENCE) { started.await() }
+                caller.reset()
+                release.complete(Unit)
+                withTimeout(PATIENCE) { handler.awaitIdle() }
+                System.gc()
+                val held = result?.get() != null
+                println("EXPERIMENT holder #$repetition: held after one collection=$held")
+                if (held && pathPrinted.add("holder")) whatHolds(ANSWER_CHARS)
+            }
+        }
     }
 
     "work whose caller has gone is done once and its answer is not kept" {
