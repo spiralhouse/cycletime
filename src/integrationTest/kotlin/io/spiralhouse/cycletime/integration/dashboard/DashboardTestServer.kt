@@ -7,6 +7,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpHeaders
 import io.ktor.http.parametersOf
 import io.ktor.server.application.Application
+import io.ktor.server.config.MapApplicationConfig
 import io.ktor.server.plugins.di.dependencies
 import io.ktor.server.testing.testApplication
 import io.spiralhouse.cycletime.ServerContext
@@ -57,9 +58,11 @@ class DashboardServer(val application: Application, val browser: HttpClient, val
 fun inMemoryDatabase() =
     "jdbc:h2:mem:dash_${UUID.randomUUID()};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
 
+/** Without [cleanUpAtStart] nothing is purged but what the test purges, whatever its age. */
 fun dashboardServer(
     database: String = inMemoryDatabase(),
     folder: Path = Files.createTempDirectory("ct-dashboard"),
+    cleanUpAtStart: Boolean = true,
     test: suspend DashboardServer.() -> Unit
 ) = testApplication {
     val home = DataHome(folder)
@@ -69,6 +72,7 @@ fun dashboardServer(
         Authenticated(Principal.local, ambient = true).takeIf { call.request.headers["X-Signed-Out"] == null }
     }
     val settings = RuntimeSettings.fromEnvironment(home = home).copy(databaseUrl = database, mode = RunMode.LOCAL)
+    environment { config = MapApplicationConfig("retention.enableAutoPurge" to "$cleanUpAtStart") }
     application { module(ServerContext(settings, security)) }
     startApplication()
     DashboardServer(application, createClient { followRedirects = false }, home).test()

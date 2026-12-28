@@ -47,7 +47,7 @@ class TeamRetentionTest : StringSpec({
         lateinit var red: String
         lateinit var blue: String
         lateinit var green: String
-        securityServer(database) {
+        securityServer(database, cleanUpAtStart = false) {
             val ann = user("ann")
             val accounts = team.accounts
             red = accounts.createTeam(ann.id, "Red").id
@@ -84,7 +84,7 @@ class TeamRetentionTest : StringSpec({
         val database = teamDatabase()
         val db = Database.connect(database, driver = "org.h2.Driver")
         lateinit var red: String
-        securityServer(database) {
+        securityServer(database, cleanUpAtStart = false) {
             red = team.accounts.createTeam(user("ann").id, "Red").id
             application.deletedWork(red)
         }
@@ -92,13 +92,13 @@ class TeamRetentionTest : StringSpec({
         transaction(db) { exec("UPDATE teams SET created_at = TIMESTAMP '2020-01-01 00:00:00'") }
         val before = titles(db, red)
 
-        securityServer(database) {
+        securityServer(database, cleanUpAtStart = false) {
             val retention: DataRetentionService by application.dependencies
             val job = RetentionJob(application.settingsService(), retention, application.sessions())
             val log = logged { job.run { listOf(SharedOwner.Team(red, "Red")) } }.filter { "RetentionJob" in it }
 
-            log.toSet().single() shouldStartWith "INFO"
-            log.toSet().single() shouldContain "Clean-up keeps the deleted items of team:$red: Read-only: the trial or subscription"
+            log.single() shouldStartWith "INFO"
+            log.single() shouldContain "Clean-up keeps the deleted items of team:$red: Read-only: the trial or subscription"
             titles(db, red) shouldBe before
         }
     }

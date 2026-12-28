@@ -174,7 +174,7 @@ class SettingsTest : StringSpec({
     }
 
     "a shorter retention that would purge something needs a second yes" {
-        dashboardServer {
+        dashboardServer(cleanUpAtStart = false) {
             deletedIssue(age = 10)
             deletedIssue(age = 20)
             val warned = send(API, """{"retentionDays":7}""")
@@ -193,7 +193,7 @@ class SettingsTest : StringSpec({
     }
 
     "the clean-up follows the setting without a restart" {
-        dashboardServer {
+        dashboardServer(cleanUpAtStart = false) {
             deletedIssue(age = 10)
             deletedIssue(age = 40)
             val database: Database by application.dependencies
@@ -253,7 +253,7 @@ class SettingsTest : StringSpec({
     }
 
     "the second yes counts only for the value the page was showing" {
-        dashboardServer {
+        dashboardServer(cleanUpAtStart = false) {
             deletedIssue(age = 20)
             val warned = submit(PAGE, "retentionDays" to "15", "shown.retentionDays" to "30")
             warned.status shouldBe HttpStatusCode.Conflict

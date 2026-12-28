@@ -61,7 +61,7 @@ private suspend fun DashboardServer.deletedTitles() = asAgent { issues.listDelet
 class RetentionJobTest : StringSpec({
 
     "days raised while the clean-up runs either hold or are not saved" {
-        dashboardServer(inMemoryDatabase() + ";LOCK_TIMEOUT=50") {
+        dashboardServer(inMemoryDatabase() + ";LOCK_TIMEOUT=50", cleanUpAtStart = false) {
             deletedIssue(age = 40)
             val settings = application.settingsService()
             suspend fun raise() = settings.save("local", SharedOwner.Local, SettingsChange(retentionDays = "90"))
@@ -89,7 +89,7 @@ class RetentionJobTest : StringSpec({
     }
 
     "a saved number of days that makes no sense purges nothing" {
-        dashboardServer {
+        dashboardServer(cleanUpAtStart = false) {
             deletedIssue(age = 400)
             val database: Database by application.dependencies
             val retention: DataRetentionService by application.dependencies

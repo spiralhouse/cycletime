@@ -101,18 +101,18 @@ private class LongDeleted(private val application: Application, private val call
 
 private val ALL = listOf("Shop", "Epic", "Story")
 
-/** As the product opens it: a file, its own pool and isolation level. Only the wait for a lock is shorter. */
+/** As the product opens it: a file, its own pool and isolation level. */
 private fun productDatabase(): String {
     val home = DataHome(Files.createTempDirectory("ct-purge"))
     Files.createDirectories(home.database.parent)
-    return RuntimeSettings.fileDatabaseUrl(home).replace("LOCK_TIMEOUT=5000", "LOCK_TIMEOUT=200")
+    return RuntimeSettings.fileDatabaseUrl(home)
 }
 
-private fun local(test: suspend LongDeleted.() -> Unit) = dashboardServer(productDatabase()) {
+private fun local(database: String, test: suspend LongDeleted.() -> Unit) = dashboardServer(database, cleanUpAtStart = false) {
     LongDeleted(application, Principal.local).test()
 }
 
-private fun team(test: suspend LongDeleted.() -> Unit) = securityServer(productDatabase()) {
+private fun team(database: String, test: suspend LongDeleted.() -> Unit) = securityServer(database, cleanUpAtStart = false) {
     val ann = user("ann")
     val red = team.accounts.createTeam(ann.id, "Red")
     LongDeleted(application, Principal(ann.id, "Ann", setOf(red.id), isLocalOwner = false)).test()
@@ -122,9 +122,9 @@ private const val YES = DataRetentionService.REQUIRED_CONFIRMATION
 
 class PurgeAndRestoreTest : StringSpec({
 
-    for ((mode, server) in mapOf<String, (suspend LongDeleted.() -> Unit) -> Unit>("local" to ::local, "team" to ::team)) {
+    for ((mode, server) in mapOf<String, (String, suspend LongDeleted.() -> Unit) -> Unit>("local" to ::local, "team" to ::team)) {
         "$mode: issues restored after the clean-up has read them stay" {
-            for (table in listOf("issue_dependencies", "issues")) server {
+            for (table in listOf("issue_dependencies", "issues")) server(productDatabase()) {
                 create(withProject = false)
                 purging(table, ::restoreIssues) { purgeExpiredDeletions() }.getOrThrow()
                 left() shouldBe ALL
@@ -132,12 +132,12 @@ class PurgeAndRestoreTest : StringSpec({
         }
 
         "$mode: a project restored after the clean-up has read it stays, with its issues" {
-            server {
+            server(productDatabase()) {
                 create(withProject = true)
                 purging("issue_dependencies", ::restoreProject) { purgeExpiredDeletions() }.getOrThrow()
                 left() shouldBe ALL
             }
-            server {
+            server(productDatabase()) {
                 create(withProject = true)
                 dropIssues()
                 purging("projects", ::restoreProject) { purgeExpiredDeletions() }.getOrThrow()
@@ -146,12 +146,12 @@ class PurgeAndRestoreTest : StringSpec({
         }
 
         "$mode: what is restored after a purge by hand has read it stays, with its issues" {
-            server {
+            server(productDatabase()) {
                 create(withProject = false)
                 purging("issue_dependencies", ::restoreIssues) { purgeIssue(epic.id, YES, "ann") }.getOrThrow()
                 left() shouldBe ALL
             }
-            server {
+            server(productDatabase()) {
                 create(withProject = true)
                 purging("issue_dependencies", ::restoreProject) { purgeProject(project.id, YES, "ann") }.getOrThrow()
                 left() shouldBe ALL
@@ -159,7 +159,8 @@ class PurgeAndRestoreTest : StringSpec({
         }
 
         "$mode: a restore that comes too late is refused, not lost" {
-            server {
+            // The purge stands still until the restore has given up, so the wait only sets how long that takes
+            server(productDatabase().replace("LOCK_TIMEOUT=5000", "LOCK_TIMEOUT=200")) {
                 create(withProject = true)
                 val refused = purging("issues", ::restoreProject) { purgeProject(project.id, YES, "ann") }
                 refused.exceptionOrNull()!!.isDatabaseBusy() shouldBe true

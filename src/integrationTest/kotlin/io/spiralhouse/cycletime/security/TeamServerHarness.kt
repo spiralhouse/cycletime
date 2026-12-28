@@ -39,13 +39,21 @@ class SecurityServer(val app: ApplicationTestBuilder) {
 fun teamDatabase() =
     "jdbc:h2:mem:sec-${UUID.randomUUID()};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
 
-/** Starting twice on the same [database] is a restart. */
-fun securityServer(database: String = teamDatabase(), test: suspend SecurityServer.() -> Unit) = testApplication {
+/**
+ * Starting twice on the same [database] is a restart. Without [cleanUpAtStart] nothing is purged but
+ * what the test purges, whatever its age.
+ */
+fun securityServer(
+    database: String = teamDatabase(),
+    cleanUpAtStart: Boolean = true,
+    test: suspend SecurityServer.() -> Unit
+) = testApplication {
     val server = SecurityServer(this)
     environment {
         config = MapApplicationConfig(
             "database.url" to database,
-            "database.driver" to "org.h2.Driver"
+            "database.driver" to "org.h2.Driver",
+            "retention.enableAutoPurge" to "$cleanUpAtStart"
         )
     }
     application {

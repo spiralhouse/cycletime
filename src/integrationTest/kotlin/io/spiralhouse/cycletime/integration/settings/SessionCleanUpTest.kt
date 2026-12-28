@@ -79,7 +79,7 @@ private class Sessions(private val application: Application) {
 class SessionCleanUpTest : StringSpec({
 
     "a session opened long ago stays as long as it is used, and one unused for a week goes" {
-        dashboardServer {
+        dashboardServer(cleanUpAtStart = false) {
             val sessions = Sessions(application)
             val used = browser.open()
             val unused = browser.open()
@@ -95,7 +95,7 @@ class SessionCleanUpTest : StringSpec({
     }
 
     "a session unused for less than a week stays, and use is not written down on every request" {
-        dashboardServer {
+        dashboardServer(cleanUpAtStart = false) {
             val sessions = Sessions(application)
             val session = browser.open()
             sessions.age(6)
@@ -111,7 +111,7 @@ class SessionCleanUpTest : StringSpec({
     }
 
     "sessions from before use was noted count as used at the update" {
-        dashboardServer {
+        dashboardServer(cleanUpAtStart = false) {
             val sessions = Sessions(application)
             val session = browser.open()
             sessions.age(100)
@@ -122,7 +122,7 @@ class SessionCleanUpTest : StringSpec({
     }
 
     "on a team server each clean-up ends unused sessions of its own team only" {
-        securityServer {
+        securityServer(cleanUpAtStart = false) {
             val ann = user("ann")
             val red = team.accounts.createTeam(ann.id, "Red")
             val blue = team.accounts.createTeam(user("bob").id, "Blue")
