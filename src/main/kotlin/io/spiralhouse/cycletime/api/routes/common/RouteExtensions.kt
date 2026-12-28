@@ -8,7 +8,7 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.spiralhouse.cycletime.api.dto.ErrorResponse
 import io.spiralhouse.cycletime.api.middleware.ValidationMiddleware
-import io.spiralhouse.cycletime.application.exceptions.BusinessRuleViolationException
+import io.spiralhouse.cycletime.application.exceptions.StatusChangeRefusedException
 import io.spiralhouse.cycletime.application.exceptions.ValidationException
 import io.spiralhouse.cycletime.application.exceptions.*
 import io.spiralhouse.cycletime.domain.services.TimeProvider
@@ -153,8 +153,8 @@ suspend fun ApplicationCall.executeServiceCall(block: suspend () -> Unit) {
         respondBadRequest("Hierarchy violation", e.message)
     } catch (e: InvalidStatusTransitionException) {
         respondUnprocessableEntity("Invalid status transition", e.message)
-    } catch (e: BusinessRuleViolationException) {
-        respondBadRequest("Business rule violation", e.message)
+    } catch (e: StatusChangeRefusedException) {
+        respondBadRequest("Status change refused", e.message)
     } catch (e: ValidationException) {
         respondBadRequest("Invalid request", e.message)
     } catch (e: IllegalArgumentException) {
