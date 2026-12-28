@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.integration.http
 
+import com.sun.management.HotSpotDiagnosticMXBean
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.shouldBe
@@ -32,14 +34,35 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.io.File
+import java.lang.management.ManagementFactory
 import java.lang.ref.WeakReference
 import java.net.Socket
+import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val PATIENCE = 5_000L
+/** Unlike any other size in the heap, so that the dump below can tell the answer apart. */
+private const val ANSWER_CHARS = 1_000_003
 private const val CALL = """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"test_work"}}"""
+
+/** Diagnosis: the way from the roots of the garbage collector to the answer, from a dump of this heap. */
+private fun whatHolds(length: Int): String {
+    val directory = Files.createTempDirectory("held-answer").toFile()
+    return try {
+        val dump = File(directory, "heap.hprof")
+        ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean::class.java).dumpHeap(dump.path, true)
+        val script = File(directory, "heap_path.py")
+        script.writeText(checkNotNull(object {}.javaClass.getResource("/heap_path.py")).readText())
+        val analysis = ProcessBuilder("python3", "-I", script.path, dump.path, length.toString())
+            .redirectErrorStream(true).start()
+        analysis.inputStream.readBytes().decodeToString().also(::println)
+    } finally {
+        directory.deleteRecursively()
+    }
+}
 
 /** What happens to work whose caller has gone: it is carried out, so it must stay within bounds. */
 class AbandonedCallTest : StringSpec({
@@ -95,7 +118,7 @@ class AbandonedCallTest : StringSpec({
             runs.incrementAndGet()
             started.complete(Unit)
             release.await()
-            String(CharArray(1_000_000) { 'x' }).also { result = WeakReference(it) }
+            String(CharArray(ANSWER_CHARS) { 'x' }).also { result = WeakReference(it) }
         }
 
         serving(handler) { port ->
@@ -105,7 +128,8 @@ class AbandonedCallTest : StringSpec({
             release.complete(Unit)
             withTimeout(PATIENCE) { handler.awaitIdle() }
             repeat(100) { if (result?.get() != null) System.gc() }
-            (result?.get() != null).shouldBeFalse()
+            val held = result?.get() != null
+            withClue(if (held) whatHolds(ANSWER_CHARS) else "") { held.shouldBeFalse() }
         }
 
         runs.get() shouldBe 1
