@@ -211,10 +211,10 @@ fun FlowContent.issueDetails(view: IssueDetails, now: Instant) {
         }
         if (issue.status == IssueStatus.IN_PROGRESS && graph.isLeaf(issue)) {
             fact("Worked on by") {
-                +when (view.worker) {
-                    Worker.SELF -> "You, from this dashboard"
-                    Worker.OTHER -> "An agent session or another person"
-                    Worker.NOBODY -> "Nobody now; the next agent may resume it"
+                +when (val worker = view.worker) {
+                    Worker.Self -> "You, from this dashboard"
+                    is Worker.Other -> named(worker) ?: "An agent session or another person"
+                    Worker.Nobody -> "Nobody now; the next agent may resume it"
                 }
             }
         }

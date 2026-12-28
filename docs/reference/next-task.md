@@ -6,7 +6,7 @@ description: "How CycleTime decides which task to work on next, who holds a task
 dependencies: []
 related: [mcp-tools.md, ../architecture/decisions/ADR-010-launch-architecture.md]
 keywords: [next-task, ready, blocked-by, priority, claim, dependencies]
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 ---
 
 # The next-task rule
@@ -50,6 +50,10 @@ task is waiting for.
   session, the dashboard or the REST API. They can take it over only with force and a reason,
   and that is written into the task's description. The dashboard asks for the reason when
   a move is refused for this.
+- On a team server the refusal names the person to their teammates: "Ann is working on it
+  (Claude Code, since 5 min)" or "Ann started it on the dashboard 5 min ago". A session of your
+  own is "another session of yours". On your own machine nobody is named. The note in the
+  description never has a name, because a tracker may show it to people outside the team.
 - A task you start on the dashboard is held for you in the same way, and your own agent is told
   that it was started there.
 - A reservation ends when you finish, block or release the task, or when your session ends or

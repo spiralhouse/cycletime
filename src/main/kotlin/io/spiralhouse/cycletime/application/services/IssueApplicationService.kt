@@ -737,7 +737,9 @@ class IssueApplicationService(
      */
     suspend fun heldElsewhere(issues: Collection<Issue>): Map<IssueId, String> {
         val caller = currentCaller()
-        return unitOfWork.execute { heldByOthers(issues, caller, agentState, timeProvider) }
+        return unitOfWork.execute {
+            heldByOthers(issues, caller, agentState, timeProvider).mapValues { it.value.note }
+        }
     }
 
     /** Matching issues in project order, at most [limit], starting after the issue [after]. */
@@ -876,23 +878,26 @@ class IssueApplicationService(
             val below = if (withDescendants) unfinishedBelow(graph.children(issue), graph) else emptyList()
             val held = heldByOthersAmong(listOf(issue) + below)
             if (held.isEmpty()) return
-            val notes = holdNotes(issue, below, held)
             if (!force) {
                 throw StatusChangeRefusedException(
-                    "Cannot delete ${name(issue)}: ${notes.joinToString("; ")}.",
+                    "Cannot delete ${name(issue)}: ${holdNotes(issue, below, held, Hold::note).joinToString("; ")}.",
                     wayOut(listOf(issue) + below, held.keys, onlyHeld = true),
                     onlyHeld = true
                 )
             }
-            val note = "Forced delete (${notes.joinToString("; ")}): $reason"
+            val note = "Forced delete (${holdNotes(issue, below, held, Hold::unnamed).joinToString("; ")}): $reason"
             issue.updateDescription(listOfNotNull(issue.description, note).joinToString("\n\n"))
             put(issue)
             save()
         }
 
-        private suspend fun holdNotes(issue: Issue, below: List<Issue>, held: Map<IssueId, String>): List<String> =
-            listOfNotNull(held[issue.id]) +
-                below.mapNotNull { child -> held[child.id]?.let { "${name(child)}: $it" } }
+        private suspend fun holdNotes(
+            issue: Issue,
+            below: List<Issue>,
+            held: Map<IssueId, Hold>,
+            text: (Hold) -> String
+        ): List<String> = listOfNotNull(held[issue.id]?.let(text)) +
+            below.mapNotNull { child -> held[child.id]?.let { "${name(child)}: ${text(it)}" } }
 
         /** What an agent can do about a refusal. */
         private fun wayOut(concerned: List<Issue>, held: Set<IssueId>, onlyHeld: Boolean): String =
@@ -902,7 +907,7 @@ class IssueApplicationService(
                 " Fix that, or pass force=true with a reason"
             }
 
-        suspend fun heldByOthersAmong(list: List<Issue>): Map<IssueId, String> =
+        suspend fun heldByOthersAmong(list: List<Issue>): Map<IssueId, Hold> =
             heldByOthers(list, currentCaller(), agentState, timeProvider)
 
         /**
@@ -928,16 +933,15 @@ class IssueApplicationService(
             val below = if (ending) unfinishedBelow(openChildren, graph) else emptyList()
             val held = heldByOthersAmong(listOf(issue) + below)
 
-            val refusals = mutableListOf<String>()
-            if (starting || finishing) refusals.addAll(blockers(issue, graph))
-            val holds = holdNotes(issue, below, held)
-            refusals.addAll(holds)
-            if (finishing && openChildren.isNotEmpty()) {
-                refusals.add("subtasks are unfinished: ${names(openChildren)}")
-            }
+            val blocking = if (starting || finishing) blockers(issue, graph) else emptyList()
+            val unfinished = openChildren.takeIf { finishing && it.isNotEmpty() }
+                ?.let { "subtasks are unfinished: ${names(it)}" }
+            suspend fun reasons(hold: (Hold) -> String) =
+                blocking + holdNotes(issue, below, held, hold) + listOfNotNull(unfinished)
+            val refusals = reasons(Hold::note)
             if (refusals.isNotEmpty()) {
                 val verb = verbFor(status)
-                val onlyHeld = holds.size == refusals.size
+                val onlyHeld = held.size == refusals.size
                 if (!force || (forceHoldOnly && !onlyHeld)) {
                     throw StatusChangeRefusedException(
                         "Cannot $verb ${name(issue)}: ${refusals.joinToString("; ")}.",
@@ -945,7 +949,7 @@ class IssueApplicationService(
                         onlyHeld = onlyHeld
                     )
                 }
-                val note = "Forced $verb (${refusals.joinToString("; ")}): $reason"
+                val note = "Forced $verb (${reasons(Hold::unnamed).joinToString("; ")}): $reason"
                 issue.updateDescription(listOfNotNull(issue.description, note).joinToString("\n\n"))
             }
 

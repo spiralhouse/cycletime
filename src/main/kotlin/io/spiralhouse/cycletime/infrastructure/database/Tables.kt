@@ -162,6 +162,7 @@ object WorkspacesTable : Table("workspaces") {
 object ClientSessionsTable : Table("client_sessions") {
     val id = varchar("id", 200)
     val lastSeenAt = timestamp("last_seen_at")
+    val clientName = varchar("client_name", 100).nullable()
 
     override val primaryKey = PrimaryKey(id)
 }

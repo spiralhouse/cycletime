@@ -57,6 +57,7 @@ Test files are under `src/integrationTest/kotlin/io/spiralhouse/cycletime/`.
 | Privilege escalation | Role checks in the service, not the page; last owner cannot leave | `AccountService.kt` | `AccountServiceTest` |
 | Removed member keeps access | Tokens and agent grants are revoked in the same transaction | `AccountService.kt` | `AccountServiceTest`, `OAuthFlowTest` |
 | Guessing on sign-in and token endpoints | Per-address rate limits (in memory) | `RateLimiter.kt` | `OAuthFlowTest` |
+| Names of people reach strangers, or a chosen name gives a teammate's agent instructions | Only people who share a team with the caller are named, by the name GitHub shows or their login, never an e-mail address or id; the name is cut to 40 letters, digits, spaces and . ' - _ | `accounts/tenancy/`, `OneLine.inSentence` | `HolderNamesTest`, `TenantRepositoriesTest`, `OneLineTest` |
 | Server metrics reveal other teams' activity | `/metrics` needs the operator's token | `TeamServer.secure` | `CrossTenantTest` |
 | Forged, replayed or late webhook | HMAC signature with 300 s tolerance, idempotent by event id, subscription re-read from Stripe | `billing/StripeWebhook.kt` | `BillingTest` |
 | Unpaid team keeps writing | Repositories refuse writes; reads and export stay | `accounts/tenancy/`, `billing/` | `BillingTest`, `CrossTenantTest` |

@@ -38,4 +38,18 @@ object OneLine {
         val end = if (cleaned[SHOWN_LENGTH - 1].isHighSurrogate()) SHOWN_LENGTH - 1 else SHOWN_LENGTH
         return cleaned.substring(0, end) + "..."
     }
+
+    /**
+     * What a person or a program calls itself, for use inside our own sentences: short, and without
+     * the punctuation that could end the sentence and start another. Null if no name is left.
+     */
+    fun inSentence(name: String): String? {
+        val words = clean(name).replace(NOT_IN_A_NAME, " ").trim()
+        if (words.codePoints().noneMatch(Character::isLetterOrDigit)) return null
+        if (words.codePointCount(0, words.length) <= NAME_LENGTH) return words
+        return words.substring(0, words.offsetByCodePoints(0, NAME_LENGTH)).trimEnd() + "..."
+    }
+
+    private const val NAME_LENGTH = 40
+    private val NOT_IN_A_NAME = Regex("(?:[^\\p{L}\\p{M}\\p{N}.'\u2019_-]|\\.(?![\\p{L}\\p{N}]))+")
 }

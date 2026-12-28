@@ -65,7 +65,7 @@ internal suspend fun describeNext(
         ),
         "why" to result.why(board),
         "ready" to choice.readyCount,
-        "alsoInProgress" to result.othersInProgress.map { "${board.key(it)} ${OneLine.shown(it.title)} (another session)" },
+        "alsoInProgress" to alsoInProgress(board, result),
         "done" to "${result.total - result.unfinished}/${result.total}",
         "then" to if (claim) {
             "issue_start_issue, and issue_complete_issue when finished"
@@ -75,6 +75,9 @@ internal suspend fun describeNext(
     )
 }
 
+private fun alsoInProgress(board: Board, result: NextTaskResult): List<String> =
+    result.othersInProgress.map { (issue, who) -> "${board.key(issue)} ${OneLine.shown(issue.title)} ($who)" }
+
 private fun nothingReady(board: Board, result: NextTaskResult): JsonObject = compact(
     "message" to when {
         result.total == 0 -> "No tasks yet. Add them with issue_create_issue_hierarchy"
@@ -82,7 +85,7 @@ private fun nothingReady(board: Board, result: NextTaskResult): JsonObject = com
         else -> "Nothing is ready to start; see waiting"
     },
     "done" to "${result.total - result.unfinished}/${result.total}",
-    "alsoInProgress" to result.othersInProgress.map { "${board.key(it)} ${OneLine.shown(it.title)} (another session)" },
+    "alsoInProgress" to alsoInProgress(board, result),
     "waiting" to result.waiting.take(MAX_WAITING).map {
         compact(
             "key" to board.key(it.issue),

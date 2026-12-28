@@ -27,6 +27,9 @@ object Migrations {
         Accounts21,
         Billing40,
         SettingsMigration,
-        SessionUseMigration
+        SessionUseMigration,
+        Migration(52, "session client names") {
+            exec("ALTER TABLE client_sessions ADD COLUMN IF NOT EXISTS client_name VARCHAR(100)")
+        }
     )
 }

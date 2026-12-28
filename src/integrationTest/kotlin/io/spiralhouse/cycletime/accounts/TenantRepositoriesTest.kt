@@ -26,6 +26,7 @@ import io.spiralhouse.cycletime.domain.exceptions.IssueNotFoundException
 import io.spiralhouse.cycletime.domain.exceptions.ProjectNotFoundException
 import io.spiralhouse.cycletime.domain.exceptions.SessionNotFoundException
 import io.spiralhouse.cycletime.domain.exceptions.ValidationException
+import io.spiralhouse.cycletime.domain.repositories.SessionHolder
 import io.spiralhouse.cycletime.domain.valueobjects.IssueStatus
 import io.spiralhouse.cycletime.domain.valueobjects.IssueType
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectStatus
@@ -292,5 +293,21 @@ class TenantRepositoriesTest : StringSpec({
         shouldThrow<ValidationException> { workflows.softDelete(id) }
         shouldThrow<ValidationException> { workflows.restore(id) }
         shouldThrow<ValidationException> { workflows.purge(id) }
+    }
+
+    "the holder of a session is named to a teammate only" {
+        val session = "${b.user.id}|1"
+        b.acting { state.recordClient(session, "Claude Code", time.now()) }
+        a.acting { state.holders(listOf(session)) } shouldBe emptyMap()
+        b.acting { state.holders(listOf(session, "dashboard:${b.user.id}", "${a.user.id}|1", "anonymous")) } shouldBe mapOf(
+            session to SessionHolder("bob", "Claude Code", isCaller = true),
+            "dashboard:${b.user.id}" to SessionHolder("bob", null, isCaller = true)
+        )
+        fixture.join(b.team, b.user, "eve").let { eve ->
+            withContext(RequestContext(Principal(eve.id, "eve", setOf(b.team.id), isLocalOwner = false))) {
+                b.state.holders(listOf(session)) shouldBe mapOf(session to SessionHolder("bob", "Claude Code", false))
+            }
+        }
+        a.state.holders(listOf(session)) shouldBe emptyMap()
     }
 })

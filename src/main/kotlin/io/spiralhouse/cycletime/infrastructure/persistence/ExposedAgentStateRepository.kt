@@ -1,6 +1,7 @@
 package io.spiralhouse.cycletime.infrastructure.persistence
 
 import io.spiralhouse.cycletime.domain.repositories.AgentStateRepository
+import io.spiralhouse.cycletime.domain.repositories.SessionHolder
 import io.spiralhouse.cycletime.domain.services.SystemTimeProvider
 import io.spiralhouse.cycletime.domain.services.TimeProvider
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
@@ -52,6 +53,14 @@ class ExposedAgentStateRepository(
             }
         }
     }
+
+    override suspend fun recordClient(clientSession: String, client: String, at: Instant) {
+        recordActivity(clientSession, at)
+        dbQuery { ClientSessionsTable.update({ ClientSessionsTable.id eq clientSession }) { it[clientName] = client } }
+    }
+
+    /** One person's own server has nobody to name. */
+    override suspend fun holders(clientSessions: Collection<String>): Map<String, SessionHolder> = emptyMap()
 
     override suspend fun lastActivity(clientSessions: Collection<String>): Map<String, Instant> = dbQuery {
         if (clientSessions.isEmpty()) {

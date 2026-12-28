@@ -4,6 +4,7 @@ import io.ktor.http.formUrlEncode
 import io.ktor.http.parametersOf
 import io.spiralhouse.cycletime.application.services.Board
 import io.spiralhouse.cycletime.application.services.Progress
+import io.spiralhouse.cycletime.application.services.Worker
 import io.spiralhouse.cycletime.domain.entities.Issue
 import io.spiralhouse.cycletime.domain.entities.Project
 import io.spiralhouse.cycletime.domain.valueobjects.IssueId
@@ -79,6 +80,11 @@ fun blockedBy(board: Board, issue: Issue): String? {
         issue.blockedReason?.let { "Marked blocked: $it" },
         parent?.let { "Its parent ${board.key(it)} is ${it.blockedReason?.let { why -> "blocked: $why" } ?: "canceled"}" }
     ).takeIf { it.isNotEmpty() }?.joinToString(". ")
+}
+
+/** "Ann (Claude Code)", or null for somebody the reader is not told the name of. */
+fun named(worker: Worker.Other): String? = worker.name?.let { name ->
+    name.replaceFirstChar { it.uppercase() } + worker.via?.let { " ($it)" }.orEmpty()
 }
 
 private fun named(keys: List<String>): String =

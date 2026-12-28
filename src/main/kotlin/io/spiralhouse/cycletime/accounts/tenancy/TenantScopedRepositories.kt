@@ -1,5 +1,8 @@
 package io.spiralhouse.cycletime.accounts.tenancy
 
+import io.spiralhouse.cycletime.accounts.MembershipsTable
+import io.spiralhouse.cycletime.accounts.UsersTable
+import io.spiralhouse.cycletime.application.services.DASHBOARD_SESSION
 import io.spiralhouse.cycletime.domain.entities.AuditLog
 import io.spiralhouse.cycletime.domain.entities.Session
 import io.spiralhouse.cycletime.domain.entities.Workflow
@@ -8,13 +11,16 @@ import io.spiralhouse.cycletime.domain.exceptions.SessionNotFoundException
 import io.spiralhouse.cycletime.domain.exceptions.ValidationException
 import io.spiralhouse.cycletime.domain.repositories.AgentStateRepository
 import io.spiralhouse.cycletime.domain.repositories.AuditLogRepository
+import io.spiralhouse.cycletime.domain.repositories.SessionHolder
 import io.spiralhouse.cycletime.domain.repositories.SessionRepository
 import io.spiralhouse.cycletime.domain.repositories.WorkflowRepository
 import io.spiralhouse.cycletime.domain.valueobjects.AuditLogId
+import io.spiralhouse.cycletime.domain.valueobjects.OneLine
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
 import io.spiralhouse.cycletime.domain.valueobjects.SessionKey
 import io.spiralhouse.cycletime.domain.valueobjects.WorkflowId
 import io.spiralhouse.cycletime.application.context.currentRequestContext
+import io.spiralhouse.cycletime.infrastructure.database.ClientSessionsTable
 import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
 import io.spiralhouse.cycletime.infrastructure.database.SessionStatesTable
 import kotlinx.datetime.Instant
@@ -129,6 +135,35 @@ class TenantScopedAgentStateRepository(
         }
         return seen
     }
+
+    override suspend fun recordClient(clientSession: String, client: String, at: Instant) {
+        tenancy.teams().forEach { inner.recordClient("$it/$clientSession", client, at) }
+    }
+
+    override suspend fun holders(clientSessions: Collection<String>): Map<String, SessionHolder> {
+        val teams = tenancy.teams()
+        if (teams.isEmpty() || clientSessions.isEmpty()) return emptyMap()
+        val self = currentRequestContext()?.principal?.userId
+        // Security and the dashboard put the user id into the name of every session they vouch for.
+        val people = clientSessions.associateWith { it.removePrefix(DASHBOARD_SESSION).substringBefore('|') }
+        return tenancy.tx {
+            val names = UsersTable.innerJoin(MembershipsTable)
+                .select(UsersTable.id, UsersTable.login, UsersTable.displayName)
+                .where { (MembershipsTable.teamId inList teams) and (UsersTable.id inList people.values.toSet()) }
+                .associate { it[UsersTable.id] to shownName(it[UsersTable.displayName], it[UsersTable.login]) }
+            val clients = ClientSessionsTable
+                .select(ClientSessionsTable.id, ClientSessionsTable.clientName)
+                .where { ClientSessionsTable.id inList teams.flatMap { team -> clientSessions.map { "$team/$it" } } }
+                .associate { it[ClientSessionsTable.id].substringAfter('/') to it[ClientSessionsTable.clientName] }
+            people.mapNotNull { (session, user) ->
+                names[user]?.let { session to SessionHolder(it, clients[session], user == self) }
+            }.toMap()
+        }
+    }
+
+    /** GitHub lets people put anything into their name, also an e-mail address, which is not for others to see. */
+    private fun shownName(name: String, login: String): String =
+        name.takeIf { '@' !in it }?.let(OneLine::inSentence) ?: OneLine.inSentence(login) ?: "a teammate"
 }
 
 /**
