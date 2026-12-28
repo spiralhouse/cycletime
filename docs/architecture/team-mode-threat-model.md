@@ -82,6 +82,11 @@ Test files are under `src/integrationTest/kotlin/io/spiralhouse/cycletime/`.
 - MCP sessions are limited per signed-in person: 120 new a minute and 100 held, 10,000 held on the
   server. Past a limit the one idle longest is ended, from whoever holds most, and nobody is
   refused. The count is kept in memory and starts again with the server.
+- A request with two `Transfer-Encoding` header lines, the first of them `chunked`, is read as
+  chunked and its connection stays open: the server's engine looks only at the first line. (With
+  `Content-Length` beside `Transfer-Encoding` it is refused.) Behind the shipped HAProxy no such
+  request arrives. Reached without a proxy that does the same, behind one that goes by the other
+  line, the two could disagree about where the next request begins.
 - CycleTime listens only on its network with the proxy. Whoever can attach a container there, or
   controls the Docker daemon, reaches it around the proxy, so the host must run no untrusted workload.
 - `/health` counts uncollected garbage as memory in use and can answer 503 long after a burst.
