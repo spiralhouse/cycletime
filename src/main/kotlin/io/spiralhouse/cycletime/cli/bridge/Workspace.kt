@@ -13,7 +13,9 @@ fun findWorkspace(
     env: Map<String, String> = System.getenv(),
     workingDirectory: Path = Paths.get("")
 ): Path {
-    val named = env["CLAUDE_PROJECT_DIR"]?.takeIf { it.isNotBlank() }?.let { Paths.get(it) }
+    // Under a locale that is not UTF-8, Java cannot even form a path with other letters in it.
+    val named = env["CLAUDE_PROJECT_DIR"]?.takeIf { it.isNotBlank() }
+        ?.let { runCatching { Paths.get(it) }.getOrNull() }
     val start = (named?.takeIf(Files::isDirectory) ?: workingDirectory).toAbsolutePath()
     val real = runCatching { start.toRealPath() }.getOrDefault(start.normalize())
     // A worktree has a .git file, a repository a .git folder.

@@ -14,7 +14,7 @@ Usage:
 
 Example:
     python3 smoke-test.py # uses the default values equivalent the line below
-    python3 smoke-test.py --hostname localhost --port 8080 --timeout 30
+    python3 smoke-test.py --hostname localhost --port 47821 --timeout 30
 """
 
 import argparse
@@ -626,8 +626,8 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  %(prog)s                                    # Use defaults (localhost:8080)
-  %(prog)s --hostname localhost --port 8080  # Explicit defaults
+  %(prog)s                                    # Use defaults (localhost:47821)
+  %(prog)s --hostname localhost --port 47821  # Explicit defaults
   %(prog)s --hostname 192.168.1.100          # Remote server
   %(prog)s --timeout 60                      # Custom timeout (60s per request)
 
@@ -658,8 +658,8 @@ For more information, see: docs/guides/testing/smoke-testing.md
     parser.add_argument(
         '--port',
         type=int,
-        default=8080,
-        help='Server port number (default: 8080)'
+        default=47821,
+        help='Server port number (default: 47821)'
     )
 
     parser.add_argument(

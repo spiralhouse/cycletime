@@ -1,4 +1,5 @@
 [
+  { "name": "io.spiralhouse.cycletime.infrastructure.logging.QuietDependencyCleanup", "allPublicConstructors": true },
   {
     "name": "[B"
   },

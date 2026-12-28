@@ -7,6 +7,8 @@ import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import kotlinx.serialization.json.put
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.CompletableFuture
@@ -207,6 +209,87 @@ class RuntimeProcessTest : StringSpec({
         val junk = Files.writeString(program.root.resolve("junk.mv.db"), "not a database")
         program.run("restore", junk.toString()).code shouldBe 1
         program.bridge().initialize().projects() shouldContain "\"Before\""
+    }
+
+    "works from a folder with spaces and non-ASCII letters, and picks another port when the usual one is busy" {
+        val folder = program.folder("mon projet éè ñ")
+        // Hold the usual port, unless something else already does.
+        val busy = runCatching { ServerSocket(47821, 1, InetAddress.getByName("127.0.0.1")) }.getOrNull()
+        try {
+            val builder = program.builder("mcp", directory = folder)
+            builder.environment().remove("CYCLETIME_PORT")
+            val bridge = program.bridge(builder).initialize()
+            bridge.createProject("Accents")
+            bridge.nextTask("Accents")
+            program.server()!!.second shouldNotBe 47821
+            program.run("context", directory = folder).out shouldContain "project \"Accents\""
+            bridge.close()
+        } finally {
+            busy?.close()
+        }
+    }
+
+    "a locale that cannot spell the folder's name does not stop the bridge" {
+        val builder = program.builder("mcp")
+        builder.environment()["LC_ALL"] = "C"
+        builder.environment()["CLAUDE_PROJECT_DIR"] = program.folder("café").toString()
+        program.bridge(builder).initialize().close()
+    }
+
+    "stop may be run twice, and a stale server.json never gets another program killed" {
+        program.run("stop").code shouldBe 0
+        program.bridge().initialize().close()
+        program.run("stop").code shouldBe 0
+        program.run("stop").code shouldBe 0
+
+        val bystander = ProcessBuilder("sleep", "60").start()
+        try {
+            Files.writeString(
+                program.home.resolve("server.json"),
+                """{"pid":${bystander.pid()},"port":1,"version":"0","startedAt":"x"}"""
+            )
+            program.run("stop").code shouldBe 0
+            bystander.isAlive shouldBe true
+        } finally {
+            bystander.destroyForcibly()
+        }
+    }
+
+    "metrics count tool calls and sessions without naming anything" {
+        val bridge = program.bridge().initialize()
+        bridge.createProject("Secret name")
+        val metrics = program.http("/metrics", headers = mapOf("Authorization" to "Bearer ${program.token()}")).body()
+        metrics shouldContain "tool=\"project_create_project\""
+        metrics shouldContain "cycletime_mcp_active_sessions 1.0"
+        metrics shouldNotContain "Secret name"
+        bridge.close()
+    }
+
+    "a damaged database or backup says what is wrong and how to get the data back" {
+        val bridge = program.bridge().initialize()
+        bridge.createProject("Precious")
+        bridge.close()
+        val saved = program.root.resolve("saved.zip")
+        program.run("backup", saved.toString()).code shouldBe 0
+        program.run("backup").code shouldBe 0
+        program.run("stop")
+        val database = program.home.resolve("data/cycletime.mv.db")
+        Files.writeString(database, "scrambled ".repeat(2000))
+
+        val broken = program.run("serve")
+        broken.code shouldBe 1
+        broken.err shouldContain "cannot open its database"
+        broken.err shouldContain database.toString()
+        val command = Regex("cycletime restore \"([^\"]+)\"").find(broken.err)!!.groupValues[1]
+
+        val junk = Files.writeString(program.root.resolve("junk.zip"), "PK nonsense")
+        val refused = program.run("restore", junk.toString())
+        refused.code shouldBe 1
+        refused.err shouldContain "Cannot restore from $junk: "
+        refused.err shouldContain "cycletime restore \"$command\""
+
+        program.run("restore", command).code shouldBe 0
+        program.bridge().initialize().projects() shouldContain "\"Precious\""
     }
 
     "a database made by the previous release is upgraded without losing anything" {
