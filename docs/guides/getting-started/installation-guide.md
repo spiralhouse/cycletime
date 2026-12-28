@@ -8,7 +8,7 @@ related: [quick-start-guide.md, troubleshooting.md, configuration-guide.md, ../.
 keywords: [install, plugin, claude-code, update, uninstall, backup, restore, move]
 estimated_time: 5 minutes
 difficulty: beginner
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 ---
 
 # Install CycleTime
@@ -85,6 +85,16 @@ alias cycletime=~/.cycletime/bin/cycletime
 | `cycletime backup [file]` | Saves a copy of all data. Without a file name it goes to `~/.cycletime/backups`. |
 | `cycletime restore <file> --stop` | Stops the server and puts a backup back. The present data is saved first. |
 | `cycletime version` | Prints the version |
+
+## Coming from an earlier version
+
+Earlier versions kept the database as `cycletime.mv.db` in the folder the server was started from. Stop the old server, then bring that file over:
+
+```bash
+~/.cycletime/bin/cycletime restore /path/to/cycletime.mv.db --stop
+```
+
+Projects and tasks are upgraded to the new format and get keys such as `APP-1`. The old file is left as it was, and the data CycleTime held before the restore is saved first.
 
 ## Update
 

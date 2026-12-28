@@ -234,3 +234,6 @@ providers/*/secrets.*
 
 # Claude Code baseline tracking
 .claude/baseline/
+
+# Made-up database written by the previous release, used by the upgrade test
+!src/integrationTest/resources/upgrade/*.mv.db
