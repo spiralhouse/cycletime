@@ -457,8 +457,8 @@ val unitTest by tasks.registering(Test::class) {
         showExceptions = true
     }
     
-    // Fast failure for rapid feedback
-    failFast = true
+    // Stop at the first failure, unless --continue asks for all of them
+    failFast = !gradle.startParameter.isContinueOnFailure
     
     // Enable build cache with precise inputs
     outputs.cacheIf { true }
