@@ -1,14 +1,12 @@
 package io.spiralhouse.cycletime.billing
 
-import io.ktor.server.http.content.LocalFileContent
-import io.ktor.server.response.respond
-import java.nio.file.Files
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.header
+import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
@@ -50,16 +48,10 @@ fun Route.billingRoutes(
     get("/teams/{teamId}/export") {
         val signedIn = auth.requireSignedIn(call) ?: return@get
         call.handlingAccountErrors {
-            // Owner-only, and gone once sent
-            val file = Files.createTempFile("cycletime-export", ".json")
-            try {
-                export.export(signedIn.user.id, call.parameters["teamId"].orEmpty(), file)
-                call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"cycletime-export.json\"")
-                call.response.header(HttpHeaders.CacheControl, "no-store")
-                call.respond(LocalFileContent(file.toFile(), ContentType.Application.Json))
-            } finally {
-                Files.deleteIfExists(file)
-            }
+            val data = export.export(signedIn.user.id, call.parameters["teamId"].orEmpty())
+            call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"cycletime-export.json\"")
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            call.respondText(data.toString(), ContentType.Application.Json)
         }
     }
 
