@@ -679,6 +679,11 @@ class IssueApplicationService(
 
     suspend fun prefixes(): Map<ProjectId, String> = unitOfWork.execute { readPrefixes() }
 
+    /** How many live issues the project has, without reading them. */
+    suspend fun issueCount(projectId: ProjectId): Int = unitOfWork.execute {
+        issueRepository.issueCounts(listOf(projectId)).getValue(projectId)
+    }
+
     // The read* and lookUp helpers run in the caller's transaction.
 
     private suspend fun lookUp(ref: String): IssueId {

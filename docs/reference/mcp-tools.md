@@ -6,7 +6,7 @@ description: "The tools CycleTime gives an agent, with their arguments"
 dependencies: []
 related: [next-task.md]
 keywords: [mcp, tools, issues, projects, next-task]
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 ---
 
 # MCP tools
@@ -42,8 +42,8 @@ Conventions:
 |------|-----------|--------------|
 | `issue_create_issue` | title*, project, description, type, parent, priority, estimate, assignee, labels[], position, blockedBy[] | Adds one task |
 | `issue_create_issue_hierarchy` | items[]*, project | Adds many tasks at once, all or nothing |
-| `issue_get_issue` | id*, includeDeleted | One issue in full |
-| `issue_list_issues` | project, status, type, priority, assignee, parent, label, text, ready, includeDeleted, limit, cursor | Tasks in project order: 25 by default, 100 at most |
+| `issue_get_issue` | id*, includeDeleted, offset | One issue in full; its subtasks and links 100 at a time, with their totals |
+| `issue_list_issues` | project, status, type, priority, assignee, parent, label, text, ready, includeDeleted, limit, cursor | Tasks in project order: 25 by default, 100 at most, with the total when that is not all |
 | `issue_update_issue` | id*, title, description, status, priority, estimate, assignee, parent, position, labels[], addBlockedBy[], removeBlockedBy[], force, reason | Changes any field; an empty string clears description, assignee, parent, estimate or position; status todo reopens |
 
 Each item of `issue_create_issue_hierarchy` has `title*` and optionally `ref`, `parent`,
@@ -58,6 +58,11 @@ numbered, and so ordered, as given.
 ]}
 ```
 
+Lists never hold more than a page. Where one is cut, a `...Total` field beside it says how
+many there are (`unblockedTotal`, `childrenTotal`, `blockedByTotal` and so on). Lists carry
+no descriptions; `issue_get_issue` gives one task in full. What is next, the order and
+what blocks what are worked out over all tasks, however many are shown.
+
 ## Projects
 
 | Tool | Arguments | What it does |
@@ -66,7 +71,7 @@ numbered, and so ordered, as given.
 | `project_link_folder` | project* | Links this folder to an existing project |
 | `project_get_status` | project | Progress, what is in progress or blocked, and what is next; reserves nothing |
 | `project_get_project` | project, includeDeleted | One project |
-| `project_list_projects` | deleted, includeDeleted | All projects |
+| `project_list_projects` | deleted, includeDeleted, offset | Projects, 100 at a time, with the total when that is not all |
 | `project_update_project` | project*, name, description, status | Rename, describe, archive or complete |
 
 ## Deleting and restoring
@@ -77,6 +82,6 @@ Deleted items can be restored for 30 days.
 |------|-----------|--------------|
 | `issue_delete_issue` | id* | Deletes an issue and its subtasks |
 | `issue_restore_issue` | id* | Restores one issue; its project and parent must not be deleted |
-| `issue_list_deleted_issues` | project | Deleted issues |
+| `issue_list_deleted_issues` | project, offset | Deleted issues, 100 at a time, with the total when that is not all |
 | `project_delete_project` | project* | Deletes a project and its issues |
 | `project_restore_project` | project* | Restores a project and the issues deleted with it |

@@ -6,6 +6,7 @@ import io.spiralhouse.cycletime.application.dto.LIST_PAGE
 import io.spiralhouse.cycletime.application.dto.ListPage
 import io.spiralhouse.cycletime.application.dto.ProjectDto
 import io.spiralhouse.cycletime.application.exceptions.ValidationException
+import io.spiralhouse.cycletime.application.services.Board
 import io.spiralhouse.cycletime.application.services.IssueApplicationService
 import io.spiralhouse.cycletime.application.services.NextTaskService
 import io.spiralhouse.cycletime.application.services.ProjectApplicationService
@@ -158,7 +159,7 @@ class DefaultProjectToolProvider(
                 val restored = if (live != null) {
                     null
                 } else {
-                    issueService.board().graph.byId.values.count { it.projectId == project.id }
+                    issueService.issueCount(project.id)
                 }
                 compact("key" to project.key, "name" to project.name, "restoredIssues" to restored)
             }
@@ -181,21 +182,20 @@ class DefaultProjectToolProvider(
     )
 
     private suspend fun describe(project: Project): JsonObject {
-        val board = issueService.board()
         return compact(
             "key" to project.key,
             "id" to project.id.value,
             "name" to project.name,
             "description" to project.description,
             "status" to project.status.name.lowercase(),
-            "issues" to board.graph.byId.values.count { it.projectId == project.id }
+            "issues" to issueService.issueCount(project.id)
         )
     }
 
     private suspend fun status(project: Project): JsonObject {
         val result = nextTasks.next(project.id, claim = false)
-        val board = issueService.board()
-        val graph = board.graph
+        val graph = result.graph
+        val board = Board(graph, issueService.prefixes())
         val tasks = graph.byId.values.filter { it.projectId == project.id && graph.isLeaf(it) }
         val open = tasks.filter { !it.isFinished }
         val held = issueService.heldElsewhere(open)

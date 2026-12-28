@@ -140,7 +140,7 @@ Content-Type: application/json
 GET /api/v1/projects
 ```
 
-Returns all projects with the ids of their issues.
+Returns projects by name, a page at a time (see [Pages](#pages)), with the number of their issues. A list shows the first 200 characters of a description and no issue ids.
 
 **Response**: `200 OK`
 ```json
@@ -151,12 +151,15 @@ Returns all projects with the ids of their issues.
       "name": "Q1 Product Launch",
       "description": "New product features for Q1 2024 release",
       "status": "active",
-      "issueIds": ["550e8400-e29b-41d4-a716-446655440002"],
+      "issueIds": null,
+      "issueCount": 1,
       "createdAt": "2024-01-01T00:00:00Z",
       "updatedAt": "2024-01-01T00:00:00Z"
     }
   ],
-  "totalCount": 1
+  "totalCount": 1,
+  "offset": 0,
+  "next": null
 }
 ```
 
@@ -165,7 +168,7 @@ Returns all projects with the ids of their issues.
 GET /api/v1/projects/{id}
 ```
 
-Retrieves a specific project by ID.
+Retrieves a specific project by ID, with the first 100 issue ids. `issueCount` says how many there are, and `issuesNext` where all of them are listed.
 
 **Path Parameters**:
 - `id` (UUID) - Project identifier
@@ -280,7 +283,7 @@ Content-Type: application/json
 GET /api/v1/projects/{projectId}/issues
 ```
 
-Returns all issues in a project.
+Returns the issues of a project in project order, a page at a time (see [Pages](#pages)). A list carries no descriptions; `description` is null. Get one issue to read it.
 
 **Response**: `200 OK`
 ```json
@@ -290,7 +293,7 @@ Returns all issues in a project.
       "id": "550e8400-e29b-41d4-a716-446655440002",
       "projectId": "550e8400-e29b-41d4-a716-446655440001",
       "title": "Implement user authentication",
-      "description": "Add OAuth2 authentication support",
+      "description": null,
       "type": "STORY",
       "status": "BACKLOG",
       "parentId": null,
@@ -301,7 +304,9 @@ Returns all issues in a project.
       "updatedAt": "2024-01-01T00:00:00Z"
     }
   ],
-  "totalCount": 1
+  "totalCount": 1,
+  "offset": 0,
+  "next": null
 }
 ```
 
@@ -401,7 +406,7 @@ stateDiagram-v2
 GET /api/v1/projects/{projectId}/issues/{issueId}/hierarchy
 ```
 
-Returns extended hierarchy information for an issue.
+Returns the issue in full, its parent and a page of its direct children, both without descriptions.
 
 **Response**: `200 OK`
 ```json
@@ -409,7 +414,9 @@ Returns extended hierarchy information for an issue.
   "issue": { /* current issue */ },
   "parent": { /* parent issue if exists */ },
   "children": [ /* direct children */ ],
-  "totalDescendants": 5
+  "totalDescendants": 5,
+  "totalChildren": 2,
+  "next": null
 }
 ```
 
@@ -645,9 +652,13 @@ The addresses without a version are gone:
 
 Legacy endpoints return `404` with migration guidance.
 
+## Pages
+
+Lists of projects, issues, children and workflows take `offset` and `limit` (100 at most, and by default). `totalCount` (for children, `totalChildren`) counts everything, and `next` is the address of the following page, null on the last one.
+
 ## Limits
 
-- Lists always return everything; there are no pages.
+- A list returns 100 entries at most; see [Pages](#pages).
 - There are no caching headers.
 
 ## See Also
