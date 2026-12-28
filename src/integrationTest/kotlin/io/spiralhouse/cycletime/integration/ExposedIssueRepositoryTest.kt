@@ -297,8 +297,6 @@ class ExposedIssueRepositoryTest : DescribeSpec({
                     retrieved!!.blockedBy shouldHaveSize 2
                     retrieved.blockedBy shouldContain dependency1.id
                     retrieved.blockedBy shouldContain dependency2.id
-                    retrieved.blockedBy shouldHaveSize 1
-                    retrieved.blockedBy shouldContain dependency1.id
                 }
             }
 
@@ -1235,17 +1233,16 @@ class ExposedIssueRepositoryTest : DescribeSpec({
 
                     // Act: Soft-delete again with different timestamp
                     mockTimeProvider.advance(2.hours)
-                    val secondDeleteTime = mockTimeProvider.now()
                     issueRepository.softDelete(epic.id)
 
-                    // Assert: Should update the deleted_at timestamp
+                    // Assert: the first deletion time stays, as the 30 days of restoring count from it
                     transaction(database) {
                         val row = IssuesTable.selectAll()
                             .where { IssuesTable.id eq epic.id.value }
                             .singleOrNull()
 
                         row shouldNotBe null
-                        row?.get(IssuesTable.deletedAt) shouldBe secondDeleteTime
+                        row?.get(IssuesTable.deletedAt) shouldBe firstDeleteTime
                     }
                 }
             }

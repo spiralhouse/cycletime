@@ -738,17 +738,16 @@ class ExposedProjectRepositoryTest : DescribeSpec({
 
                     // Act: Soft-delete again with different timestamp
                     mockTimeProvider.advance(1.hours)
-                    val secondDeleteTime = mockTimeProvider.now()
                     repository.softDelete(project.id)
 
-                    // Assert: Should update the deleted_at timestamp
+                    // Assert: the first deletion time stays, as the 30 days of restoring count from it
                     transaction(database) {
                         val row = ProjectsTable.selectAll()
                             .where { ProjectsTable.id eq project.id.value }
                             .singleOrNull()
 
                         row shouldNotBe null
-                        row?.get(ProjectsTable.deletedAt) shouldBe secondDeleteTime
+                        row?.get(ProjectsTable.deletedAt) shouldBe firstDeleteTime
                     }
                 }
             }
