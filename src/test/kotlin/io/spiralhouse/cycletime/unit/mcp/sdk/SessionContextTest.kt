@@ -27,9 +27,8 @@ import kotlinx.serialization.json.*
  * - Validate error messages are actionable
  *
  * Architecture Context:
- * SessionContext replaces the EventBus stateful channel architecture with stateless
- * per-request session extraction. This is a fundamental shift from the previous
- * MessageCorrelator pattern.
+ * SessionContext reads the session from each request; nothing about a connection is kept
+ * between requests.
  */
 class SessionContextTest : StringSpec({
 
