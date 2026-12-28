@@ -11,7 +11,10 @@ import io.spiralhouse.cycletime.mcp.tools.DefaultProjectToolProvider
 import io.spiralhouse.cycletime.mcp.tools.DefaultIssueToolProvider
 import io.spiralhouse.cycletime.mcp.tools.DefaultSessionToolProvider
 import io.spiralhouse.cycletime.mcp.sdk.SDKSessionManager
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Ktor routing configuration for MCP Streamable HTTP transport.
@@ -27,6 +30,9 @@ import org.slf4j.LoggerFactory
  */
 
 private val logger = LoggerFactory.getLogger("MCPSdkRouting")
+
+/** How long stopping waits for running calls; a service manager does not wait much longer. */
+private val STOP_WAIT = 10.seconds
 
 /**
  * Configure MCP Streamable HTTP transport (MCP Spec 2025-06-18).
@@ -88,6 +94,14 @@ fun Routing.configureMCPStreamableHttp(config: StreamableHttpConfig? = null) {
         config = handlerConfig,
         onSessionEnd = nextTasks::release
     )
+
+    // The database closes once the server has stopped: let the calls still running finish first.
+    application.monitor.subscribe(ApplicationStopping) {
+        runBlocking {
+            withTimeoutOrNull(STOP_WAIT) { handler.awaitIdle() }
+                ?: logger.warn("Stopping although calls are still running; unfinished changes are rolled back")
+        }
+    }
 
     // Register routes
     route("/mcp") {

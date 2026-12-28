@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.infrastructure.health
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import io.spiralhouse.cycletime.application.services.ProjectApplicationService
 import io.spiralhouse.cycletime.application.services.SessionApplicationService
 import io.spiralhouse.cycletime.infrastructure.database.DatabaseProvider
@@ -227,6 +229,7 @@ class HealthCheckService(
                 details = mapOf("activeSessions" to sessionCount)
             )
         } catch (e: Exception) {
+            currentCoroutineContext().ensureActive() // nobody is waiting; the component is not at fault
             ComponentHealth(
                 status = HealthStatus.UNHEALTHY,
                 message = "MCP service check failed: ${e.message}",

@@ -6,6 +6,7 @@ import io.spiralhouse.cycletime.infrastructure.persistence.isDatabaseBusy
 import io.spiralhouse.cycletime.domain.valueobjects.OneLine
 import io.spiralhouse.cycletime.domain.exceptions.RefusedException
 import io.ktor.http.*
+import io.ktor.utils.io.ClosedByteChannelException
 import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
@@ -21,11 +22,17 @@ import io.spiralhouse.cycletime.infrastructure.auth.signedIn
 import io.spiralhouse.cycletime.infrastructure.metrics.MCPMetrics
 import io.spiralhouse.cycletime.mcp.resources.exceptions.ResourceNotFoundException
 import io.spiralhouse.cycletime.mcp.tools.ToolHandler
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.*
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import org.slf4j.LoggerFactory
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -540,7 +547,10 @@ class StreamableHttpHandler(
 
             // 7. Business Logic: Process through MCP SDK
             val response = try {
-                processRequest(jsonRpcRequest, sessionId, method)
+                carryOut(call, jsonRpcRequest, sessionId, method) ?: return call.respond(
+                    HttpStatusCode.TooManyRequests,
+                    mapOf("error" to "Too many calls in progress. Wait for one to finish.")
+                )
             } catch (e: Exception) {
                 logger.error("Request processing failed: ${e.message}", e)
                 return call.respond(HttpStatusCode.InternalServerError, mapOf(
@@ -574,9 +584,45 @@ class StreamableHttpHandler(
             logger.warn("Unsupported Accept header: ${e.message}")
             call.respond(HttpStatusCode.NotAcceptable, mapOf("error" to "Unsupported content type"))
         } catch (e: Exception) {
+            rethrowIfCallerLeft(e, "POST")
             logger.error("POST request failed", e)
             call.respond(HttpStatusCode.InternalServerError, mapOf("error" to "Internal server error"))
         }
+    }
+
+    /** A reset connection cancels the request; that is the caller's doing and not an error here. */
+    private suspend fun rethrowIfCallerLeft(failure: Exception, method: String) {
+        if (currentCoroutineContext().isActive && failure !is ClosedByteChannelException) return
+        logger.debug("The caller left before {} /mcp was answered", method)
+        throw failure
+    }
+
+    private val calls = CallsInProgress(config.maxCallsPerCaller)
+
+    /** Returns when no call is being worked on. */
+    suspend fun awaitIdle() = calls.awaitNone()
+
+    /**
+     * Carries out a request that has arrived, also if the connection is reset meanwhile: CIO would
+     * cancel it, and MCP says a disconnect is not a cancellation. Null: the caller has too many running.
+     */
+    private suspend fun carryOut(call: ApplicationCall, request: JsonElement, sessionId: String, method: String?) =
+        calls.run(limitedCaller(call)) {
+            withContext(NonCancellable) {
+                withTimeoutOrNull(config.callTimeout) { processRequest(request, sessionId, method) }
+                    ?: buildErrorResponse(
+                        request.jsonObject["id"],
+                        ERROR_CODE_SERVER_ERROR,
+                        "The call took longer than ${config.callTimeout} and was stopped. " +
+                            "Check whether it took effect before repeating it."
+                    )
+            }
+        }
+
+    /** Whose calls are limited: anybody but the owner of a local server. */
+    private fun limitedCaller(call: ApplicationCall): String? {
+        val person = call.signedIn ?: return call.request.local.remoteHost
+        return person.takeUnless { it.isLocalOwner }?.userId
     }
 
     /**
@@ -645,6 +691,7 @@ class StreamableHttpHandler(
                 HttpStatusCode.Forbidden
             )
         } catch (e: Exception) {
+            rethrowIfCallerLeft(e, "GET")
             logger.error("GET request failed", e)
             // Return JSON error explicitly (ignore Accept header)
             call.respondText(
@@ -854,7 +901,9 @@ data class StreamableHttpConfig(
     val sessionCreationMaxPerWindow: Int = 5,  // Max 5 sessions per window
     val sessionCreationWindowMs: Long = 60_000,  // 60 second window
     val maxSessionsPerCaller: Int = 100,
-    val maxSessions: Int = 10_000
+    val maxSessions: Int = 10_000,
+    val maxCallsPerCaller: Int = 32,
+    val callTimeout: Duration = 60.seconds
 )
 
 /**

@@ -12,6 +12,11 @@ import io.spiralhouse.cycletime.infrastructure.health.HealthStatus
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.spiralhouse.cycletime.infrastructure.health.SystemHealth
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CoroutineStart
 
 /**
  * Unit tests for HealthCheckService.
@@ -206,5 +211,19 @@ class HealthCheckServiceTest : StringSpec({
         systemHealth.overallStatus shouldBe HealthStatus.UNHEALTHY
         systemHealth.checks["database"]?.status shouldBe HealthStatus.UNHEALTHY
         systemHealth.checks["database"]?.message shouldBe "Database check failed: Connection failed"
+    }
+
+    "a check that is cancelled reports nothing, rather than an unhealthy component" {
+        val database = mockk<DatabaseProvider> { every { isReady() } returns true }
+        val sessions = mockk<SessionApplicationService> {
+            coEvery { getSessionCount() } coAnswers { awaitCancellation() }
+        }
+        val service = HealthCheckService(database, mockk(), sessions)
+        var reported: SystemHealth? = null
+
+        val check = launch(start = CoroutineStart.UNDISPATCHED) { reported = service.checkSystemHealth() }
+        check.cancelAndJoin()
+
+        reported shouldBe null
     }
 })

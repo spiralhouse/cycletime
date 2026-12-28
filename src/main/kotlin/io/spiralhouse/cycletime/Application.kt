@@ -30,6 +30,7 @@ import io.spiralhouse.cycletime.infrastructure.auth.installDashboardSignIn
 import io.spiralhouse.cycletime.infrastructure.auth.installSecurity
 import io.spiralhouse.cycletime.infrastructure.http.hideUnreadableBodies
 import io.spiralhouse.cycletime.infrastructure.http.installRequestBodyLimit
+import io.spiralhouse.cycletime.infrastructure.http.quietWhenCallerLeaves
 import io.spiralhouse.cycletime.infrastructure.auth.installTeamMode
 import io.spiralhouse.cycletime.infrastructure.auth.security
 import io.spiralhouse.cycletime.infrastructure.config.RunMode
@@ -45,10 +46,13 @@ import io.spiralhouse.cycletime.settings.localData
 import io.spiralhouse.cycletime.sync.port.SecretStore
 import io.spiralhouse.cycletime.sync.secret.EncryptedFileSecretStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import io.spiralhouse.cycletime.api.configuration.ApiConfiguration
 import io.ktor.serialization.kotlinx.json.*
+import io.ktor.utils.io.ClosedByteChannelException
 import io.ktor.server.application.*
 import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.server.plugins.di.*
@@ -279,6 +283,7 @@ fun Application.module(context: ServerContext) {
     val performanceMetrics = mutableMapOf<String, Long>()
 
     // The sign-in gate goes first: nothing below may answer before it has run
+    quietWhenCallerLeaves() // first, so that it sees what every later step lets through
     installSecurity(context.security)
     // After the gate, so a refused request is never read; before every handler
     installRequestBodyLimit(context.security)
@@ -620,6 +625,8 @@ private fun Route.configureHealthEndpoint(
                 timestamp = systemHealth.timestamp.toString()
             ))
         } catch (e: Exception) {
+            currentCoroutineContext().ensureActive() // the caller left; nothing is wrong here
+            if (e is ClosedByteChannelException) throw e // the answer had nowhere to go
             logger.error("Health check failed: ${e.message}", e)
             call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(
                 status = "unhealthy",
