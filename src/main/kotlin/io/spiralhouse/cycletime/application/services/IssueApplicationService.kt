@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.application.services
 
+import io.spiralhouse.cycletime.domain.exceptions.RefusedException
 import io.spiralhouse.cycletime.application.commands.*
 import io.spiralhouse.cycletime.application.context.currentCaller
 import io.spiralhouse.cycletime.application.dto.*
@@ -152,6 +153,10 @@ class IssueApplicationService(
         IssueType.EPIC -> IssueType.STORY
         IssueType.STORY -> IssueType.SUBTASK
         IssueType.SUBTASK -> throw ValidationException("A subtask cannot have children")
+    }
+
+    suspend fun getIssueIncludingDeleted(issueId: IssueId): IssueDto? = unitOfWork.execute {
+        issueRepository.findIncludingDeleted(issueId)?.let { IssueDto.fromIssue(it) }
     }
 
     /**
@@ -330,7 +335,7 @@ class IssueApplicationService(
                     }
                     issueRepository.softDelete(issueId)
                     existing.parentId?.let { parent ->
-                        val work = load()
+                        val work = Work()
                         work.rollUp(parent)
                         work.save()
                     }
@@ -352,14 +357,14 @@ class IssueApplicationService(
 
             val project = issue.projectId?.let { projectRepository.findIncludingDeleted(it) }
             if (project?.deletedAt != null) {
-                throw IllegalStateException(
+                throw RefusedException(
                     "Cannot restore this issue: its project '${project.name}' (${project.key}) is deleted. " +
                         "Restore the project first with project_restore_project"
                 )
             }
 
             if (issue.parentId != null && isParentDeleted(issue.parentId)) {
-                throw IllegalStateException(
+                throw RefusedException(
                     "Cannot restore issue ${issue.id.value} - parent ${issue.parentId.value} is still deleted. " +
                         "Restore parent issue first before restoring this child issue."
                 )
@@ -369,7 +374,7 @@ class IssueApplicationService(
             val restored = issueRepository.findById(id) ?: throw IssueNotFoundException(id)
 
             if (issue.deletedAt != null) {
-                val work = load()
+                val work = Work()
                 work.put(restored)
                 work.requireNoCycle(restored)
                 work.rollUp(restored.parentId)
@@ -777,30 +782,38 @@ class IssueApplicationService(
 
     private suspend fun <T> write(change: suspend (Work) -> T): T = graphLock.withLock {
         unitOfWork.execute {
-            val work = load()
+            val work = Work()
             val result = change(work)
             work.save()
             result
         }
     }
 
-    private suspend fun load(): Work =
-        Work(issueRepository.findAll().associateByTo(LinkedHashMap()) { it.id }, readPrefixes())
-
-    /** The live issues being changed; [save] writes back those that were [put]. */
-    private inner class Work(
-        private val issues: LinkedHashMap<IssueId, Issue>,
-        private val prefixes: Map<ProjectId, String>
-    ) {
+    /**
+     * The live issues being changed; [save] writes back those that were [put].
+     *
+     * The rest of the backlog is read only when a change has consequences to check (blockers,
+     * parents, a status), so that adding a plain issue costs the same however many there are.
+     */
+    private inner class Work {
+        private val issues = LinkedHashMap<IssueId, Issue>()
+        private var complete = false
         private val touched = LinkedHashSet<IssueId>()
 
-        fun graph(): TaskGraph = TaskGraph(issues.values)
+        /** Every live issue, as changed so far. */
+        suspend fun graph(): TaskGraph {
+            if (!complete) {
+                issueRepository.findAll().forEach { issues.putIfAbsent(it.id, it) }
+                complete = true
+            }
+            return TaskGraph(issues.values)
+        }
 
-        fun board(): Board = Board(graph(), prefixes)
+        suspend fun board(): Board = Board(graph(), readPrefixes())
 
-        fun name(issue: Issue): String = board().key(issue)
+        suspend fun name(issue: Issue): String = board().key(issue)
 
-        fun names(list: List<Issue>): String = board().keys(list.take(MAX_NAMED)).joinToString(", ")
+        suspend fun names(list: List<Issue>): String = board().keys(list.take(MAX_NAMED)).joinToString(", ")
 
         /** A live issue. To have a change to it saved, [put] it. */
         suspend fun get(id: IssueId): Issue =
@@ -817,7 +830,7 @@ class IssueApplicationService(
             touched.forEach { id -> issueRepository.save(issues.getValue(id)) }
         }
 
-        fun requireNoCycle(issue: Issue) {
+        suspend fun requireNoCycle(issue: Issue) {
             if (graph().isOnCycle(issue.id)) {
                 throw CircularDependencyException(
                     "That would make a circular dependency: \"${issue.title}\" would end up waiting " +
@@ -916,9 +929,10 @@ class IssueApplicationService(
          *
          * @return the parents that changed
          */
-        fun rollUp(parentId: IssueId?): List<Issue> {
-            val parent = parentId?.let { issues[it] } ?: return emptyList()
+        suspend fun rollUp(parentId: IssueId?): List<Issue> {
+            if (parentId == null) return emptyList()
             val graph = graph()
+            val parent = issues[parentId] ?: return emptyList()
             val changed = mutableListOf<Issue>()
             for (issue in listOf(parent) + graph.ancestors(parent)) {
                 val status = rolledUpStatus(issue, graph.children(issue))

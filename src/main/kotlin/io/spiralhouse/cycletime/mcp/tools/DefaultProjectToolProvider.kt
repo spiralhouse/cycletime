@@ -11,6 +11,7 @@ import io.spiralhouse.cycletime.application.services.WorkspaceService
 import io.spiralhouse.cycletime.domain.entities.Project
 import io.spiralhouse.cycletime.domain.valueobjects.IssueStatus
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectStatus
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
 class DefaultProjectToolProvider(
@@ -58,10 +59,17 @@ class DefaultProjectToolProvider(
                 "get_project",
                 "Project details",
                 "Show one project.",
-                listOf(projectParam),
+                listOf(projectParam, flag("includeDeleted")),
                 workspaces,
                 READ
-            ) { args -> describe(workspaces.resolve(args.text("project"))) },
+            ) { args ->
+                val ref = args.text("project")
+                if (args.flag("includeDeleted") && ref != null && workspaces.find(ref) == null) {
+                    summary(deletedProject(ref))
+                } else {
+                    describe(workspaces.resolve(ref))
+                }
+            },
             tool(
                 "list_projects",
                 "List projects",
@@ -76,7 +84,7 @@ class DefaultProjectToolProvider(
                         projectService.listProjects().projects + projectService.listDeletedProjects().projects
                     else -> projectService.listProjects().projects
                 }
-                compact("projects" to projects.map { summary(it) })
+                compact("projects" to JsonArray(projects.map { summary(it) }))
             },
             tool(
                 "get_status",

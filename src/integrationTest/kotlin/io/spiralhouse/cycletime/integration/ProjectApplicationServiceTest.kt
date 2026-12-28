@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.integration
 
+import io.spiralhouse.cycletime.test.utils.dropProductSchema
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
@@ -25,7 +26,6 @@ import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
 import io.spiralhouse.cycletime.infrastructure.database.ProjectsTable
 import io.spiralhouse.cycletime.infrastructure.di.modules.test.createTestDatabase
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.transactions.TransactionManager
 import org.jetbrains.exposed.sql.deleteAll
@@ -89,13 +89,7 @@ class ProjectApplicationServiceTest : StringSpec({
     afterSpec {
         transaction(database) {
             // Drop tables in correct order (child tables first, then parent tables)
-            SchemaUtils.drop(
-                IssueDependenciesTable,
-                IssueLabelsTable,
-                SessionStatesTable,
-                IssuesTable,
-                ProjectsTable
-            )
+            dropProductSchema()
         }
         TransactionManager.closeAndUnregister(database)
     }

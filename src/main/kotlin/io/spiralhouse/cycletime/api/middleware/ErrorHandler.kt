@@ -247,7 +247,7 @@ class ErrorHandler {
                             HttpStatusCode.BadRequest,
                             ErrorResponse(
                                 error = "Invalid JSON format",
-                                details = cause.message ?: "Malformed JSON in request body",
+                                details = "Malformed JSON in request body",
                                 timestamp = timeProvider.now().toString()
                             )
                         )
@@ -257,7 +257,7 @@ class ErrorHandler {
                             HttpStatusCode.InternalServerError,
                             ErrorResponse(
                                 error = "Internal server error",
-                                details = cause.message,  // In production, consider hiding details for security
+                                details = "An unexpected error occurred",
                                 timestamp = timeProvider.now().toString()
                             )
                         )

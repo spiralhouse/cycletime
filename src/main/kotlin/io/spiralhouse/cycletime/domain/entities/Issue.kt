@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.domain.entities
 
+import io.spiralhouse.cycletime.domain.valueobjects.OneLine
 import io.spiralhouse.cycletime.domain.exceptions.DomainException
 import io.spiralhouse.cycletime.domain.services.TimeProvider
 import io.spiralhouse.cycletime.domain.valueobjects.*
@@ -141,6 +142,9 @@ class Issue private constructor(
      * Updates the issue assignee.
      */
     fun updateAssignee(newAssigneeId: String?) {
+        if (newAssigneeId != null && newAssigneeId.length > MAX_ASSIGNEE_LENGTH) {
+            throw DomainException("Assignee cannot exceed $MAX_ASSIGNEE_LENGTH characters")
+        }
         assigneeId = newAssigneeId
         updateTimestamp()
     }
@@ -160,6 +164,7 @@ class Issue private constructor(
         if (cleaned.any { it.length > MAX_LABEL_LENGTH }) {
             throw DomainException("Labels cannot exceed $MAX_LABEL_LENGTH characters")
         }
+        if (!cleaned.all(OneLine::isClean)) throw DomainException("A label ${OneLine.RULE}")
         _labels.clear()
         _labels.addAll(cleaned)
         updateTimestamp()
@@ -310,6 +315,7 @@ class Issue private constructor(
     companion object {
         private const val MAX_TITLE_LENGTH = 255
         private const val MAX_LABEL_LENGTH = 100
+        private const val MAX_ASSIGNEE_LENGTH = 100
 
         /**
          * Factory method to create a new Issue.
@@ -375,6 +381,9 @@ class Issue private constructor(
             when {
                 title.isBlank() -> {
                     throw DomainException("Issue title cannot be empty")
+                }
+                !OneLine.isClean(title) -> {
+                    throw DomainException("Issue title ${OneLine.RULE}")
                 }
                 title.length > MAX_TITLE_LENGTH -> {
                     throw DomainException("Issue title cannot exceed $MAX_TITLE_LENGTH characters")

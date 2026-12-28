@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.api.configuration
 
+import org.slf4j.LoggerFactory
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.response.*
@@ -106,9 +107,10 @@ object ApiConfiguration {
                         documentation = "/swagger"
                     ))
                 } catch (e: Exception) {
+                    LoggerFactory.getLogger("ApiConfiguration").error("The API description failed", e)
                     call.respond(HttpStatusCode.InternalServerError, mapOf(
                         "error" to "Internal error",
-                        "message" to (e.message ?: "Unknown error")
+                        "message" to "An unexpected error occurred"
                     ))
                 }
             }

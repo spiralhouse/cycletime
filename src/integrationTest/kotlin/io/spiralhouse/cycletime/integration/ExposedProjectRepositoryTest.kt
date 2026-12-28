@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.integration
 
+import io.spiralhouse.cycletime.test.utils.dropProductSchema
+import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
@@ -20,7 +22,6 @@ import io.spiralhouse.cycletime.infrastructure.persistence.ExposedProjectReposit
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.Instant
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteAll
 import org.jetbrains.exposed.sql.selectAll
@@ -71,7 +72,7 @@ class ExposedProjectRepositoryTest : DescribeSpec({
 
         // Create schema
         transaction(database) {
-            SchemaUtils.create(ProjectsTable, IssuesTable)
+            createProductSchema()
         }
 
         mockTimeProvider = MockTimeProvider()
@@ -92,7 +93,7 @@ class ExposedProjectRepositoryTest : DescribeSpec({
     afterSpec {
         // Clean up database after all tests
         transaction(database) {
-            SchemaUtils.drop(IssuesTable, ProjectsTable) // Drop child table first, then parent
+            dropProductSchema() // Drop child table first, then parent
         }
         TransactionManager.closeAndUnregister(database)
     }
@@ -1023,7 +1024,7 @@ class ExposedProjectRepositoryTest : DescribeSpec({
                 }
             }
 
-            it("should NOT cascade restore to previously deleted issues") {
+            it("should restore the issues that were deleted with the project") {
                 runTest {
                     // Arrange: Create project with issues and soft-delete all
                     val project = createTestProject(name = "Project with Deleted Issues")
@@ -1035,15 +1036,15 @@ class ExposedProjectRepositoryTest : DescribeSpec({
                     repository.save(project)
                     repository.softDelete(project.id) // Cascades to issues
 
-                    // Act: Restore only the project
+                    // Act: Restore the project
                     repository.restore(project.id)
 
-                    // Assert: Project is restored but issues remain deleted
+                    // Assert: Project and issues are restored
                     val restoredProject = repository.findById(project.id)
                     restoredProject shouldNotBe null
 
                     transaction(database) {
-                        // Issues should still have deleted_at set
+                        // Issues are no longer deleted
                         val deletedIssueCount = IssuesTable.selectAll()
                             .where {
                                 (IssuesTable.projectId eq project.id.value) and
@@ -1051,7 +1052,7 @@ class ExposedProjectRepositoryTest : DescribeSpec({
                             }
                             .count()
 
-                        deletedIssueCount shouldBe 2
+                        deletedIssueCount shouldBe 0
                     }
                 }
             }
@@ -1162,7 +1163,7 @@ class ExposedProjectRepositoryTest : DescribeSpec({
 
         describe("Edge Cases and Transaction Handling (SPI-875)") {
 
-            it("should handle restoring project with deleted issues correctly") {
+            it("should leave no issue deleted after restoring its project") {
                 runTest {
                     // Arrange: Create project, soft-delete it (cascades to issues), restore project
                     val project = createTestProject(name = "Project with Issues")
@@ -1178,7 +1179,7 @@ class ExposedProjectRepositoryTest : DescribeSpec({
                     // Act: Query the restored project
                     val restoredProject = repository.findById(project.id)
 
-                    // Assert: Project is active but issues remain deleted
+                    // Assert: Project and issues are active
                     restoredProject shouldNotBe null
 
                     transaction(database) {
@@ -1193,7 +1194,7 @@ class ExposedProjectRepositoryTest : DescribeSpec({
                                 (IssuesTable.deletedAt.isNotNull())
                             }
                             .count()
-                        deletedIssueCount shouldBe 2
+                        deletedIssueCount shouldBe 0
                     }
                 }
             }

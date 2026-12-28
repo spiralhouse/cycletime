@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.integration
 
+import io.spiralhouse.cycletime.test.utils.dropProductSchema
+import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.core.annotation.Ignored
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -28,7 +30,6 @@ import io.spiralhouse.cycletime.infrastructure.persistence.ExposedUnitOfWork
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.Instant
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.deleteAll
 import org.jetbrains.exposed.sql.transactions.transaction
 import kotlin.time.Duration.Companion.hours
@@ -103,7 +104,7 @@ class IssueApplicationServiceTest : StringSpec({
 
         // Create schema
         transaction(database) {
-            SchemaUtils.create(ProjectsTable, IssuesTable, IssueDependenciesTable)
+            createProductSchema()
         }
 
         // Setup dependencies with constructor injection
@@ -135,7 +136,7 @@ class IssueApplicationServiceTest : StringSpec({
 
     afterSpec {
         transaction(database) {
-            SchemaUtils.drop(IssueDependenciesTable, IssuesTable, ProjectsTable)
+            dropProductSchema()
         }
         // ARCHITECTURAL FIX: Proper database connection cleanup to prevent HikariDataSource closure issues
         org.jetbrains.exposed.sql.transactions.TransactionManager.closeAndUnregister(database)

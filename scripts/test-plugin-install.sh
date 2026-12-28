@@ -50,6 +50,12 @@ expect "$(session project_create_project '{"name":"Install check"}')" "Install c
 "$launcher" stop
 expect "$(session project_list_projects '{}')" "Install check"
 
+if [ "$(uname -s)" = Darwin ]; then
+    # macOS refuses to run unsigned programs that carry this mark; browsers set it, git and curl do not
+    marked=$(xattr -lr "$HOME/.claude" "$HOME/.cycletime/bin" 2>/dev/null | grep com.apple.quarantine || true)
+    [ -z "$marked" ] || die "marked as downloaded from the internet: $marked"
+fi
+
 step "the session start hook"
 expect "$("$launcher" context)" "Install check"
 if [ "$(uname -s)" = Darwin ]; then
@@ -75,4 +81,13 @@ start=$(date +%s)
 "$launcher" stop
 "$launcher" mcp </dev/null >/dev/null
 echo "cold start and stop: $(($(date +%s) - start)) s"
+
+step "uninstall as the README says, which keeps the data"
+~/.cycletime/bin/cycletime stop
+claude plugin uninstall cycletime@spiralhouse
+claude plugin marketplace remove spiralhouse
+rm -rf ~/.cycletime/bin
+[ -s ~/.cycletime/data/cycletime.mv.db ] || die "the data is gone"
+claude plugin install cycletime --marketplace "$marketplace"
+expect "$(session project_list_projects '{}')" "Install check"
 echo "All install checks passed"

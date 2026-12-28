@@ -20,3 +20,6 @@ class DependencyCycleException(message: String) : DomainException(message)
 class ValidationException(message: String) : DomainException(message)
 
 class ParentIssueDeletedException(message: String) : DomainException(message)
+
+/** A request refused because of the current state. Its message is written for the caller. */
+class RefusedException(message: String) : IllegalStateException(message)

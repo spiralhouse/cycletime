@@ -8,12 +8,12 @@ related: [../../architecture/decisions/ADR-008-soft-deletion-pattern.md, ../trou
 keywords: [delete, restore, undelete, soft-deletion, recovery]
 estimated_time: 5 minutes
 difficulty: beginner
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 ---
 
 # Restore deleted projects and tasks
 
-Deleting hides a project or task. It stays in the database and can be restored. You are promised 30 days for that. At present nothing is removed after that time either, but do not rely on it.
+Deleting hides a project or task. It stays in the database and can be restored. It can be restored for 30 days. After that, a daily clean-up removes it for good. You can choose from 1 to 365 days on the Settings page. A server started with `RETENTION_ENABLE_AUTO_PURGE=false` removes nothing.
 
 You can ask Claude in your own words. The tools it uses are named here, for checking or for scripts.
 
@@ -42,12 +42,10 @@ Cannot restore issue ... - parent ... is still deleted. Restore parent issue fir
 |---|---|---|
 | Find it | `project_list_projects` | `{"deleted": true}` |
 | Restore it | `project_restore_project` | `{"project": "DS"}` |
-| Find its tasks | `issue_list_deleted_issues` | `{"project": "DS"}` |
-| Restore each task | `issue_restore_issue` | `{"id": "DS-1"}` |
 
-The project comes back empty. Its tasks were deleted with it and are restored one at a time. The list of deleted tasks also contains those you had deleted on purpose before.
+The tasks that were deleted together with the project come back with it, and the answer says how many. Tasks you had deleted on purpose before stay deleted. To get one of those back, list them with `issue_list_deleted_issues` and restore it as above.
 
-For a project with many tasks, a [backup](../troubleshooting/mcp/recovery-checklist.md#4-put-a-backup-back) from before the deletion may be easier. It brings back everything, in all projects, as it was then. What you did after it is lost.
+If much was deleted one task at a time, a [backup](../troubleshooting/mcp/recovery-checklist.md#4-put-a-backup-back) from before the deletion may be easier. It brings back everything, in all projects, as it was then. What you did after it is lost.
 
 ## Changes other than deleting
 

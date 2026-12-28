@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.application.dto
 
+import io.spiralhouse.cycletime.domain.valueobjects.OneLine
 import io.spiralhouse.cycletime.domain.entities.Project
 import io.spiralhouse.cycletime.domain.valueobjects.IssueId
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
@@ -39,7 +40,7 @@ data class ProjectDto(
         fun fromProject(project: Project): ProjectDto {
             return ProjectDto(
                 id = project.id,
-                name = project.name,
+                name = OneLine.clean(project.name),
                 description = project.description,
                 status = project.status,
                 issues = project.issues,

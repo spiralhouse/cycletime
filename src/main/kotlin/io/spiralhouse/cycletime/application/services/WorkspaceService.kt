@@ -31,6 +31,9 @@ class WorkspaceService(
     /** Links the current folder to the project; false when the request names no folder. */
     suspend fun bind(projectId: ProjectId): Boolean {
         val path = folder() ?: return false
+        if (path.length > MAX_PATH_LENGTH) {
+            throw ValidationException("The folder path is longer than $MAX_PATH_LENGTH characters")
+        }
         graphLock.withLock { unitOfWork.execute { agentState.bindWorkspace(path, projectId, timeProvider.now()) } }
         return true
     }
@@ -90,5 +93,9 @@ class WorkspaceService(
         val all = unitOfWork.execute { projectRepository.findAll() }
         if (all.isEmpty()) return "none yet"
         return all.sortedBy { it.key ?: it.name }.joinToString(", ") { "${it.key ?: it.id.value} (${it.name})" }
+    }
+
+    private companion object {
+        const val MAX_PATH_LENGTH = 1000
     }
 }

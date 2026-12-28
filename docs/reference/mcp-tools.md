@@ -42,7 +42,7 @@ Conventions:
 |------|-----------|--------------|
 | `issue_create_issue` | title*, project, description, type, parent, priority, estimate, assignee, labels[], position, blockedBy[] | Adds one task |
 | `issue_create_issue_hierarchy` | items[]*, project | Adds many tasks at once, all or nothing |
-| `issue_get_issue` | id* | One issue in full |
+| `issue_get_issue` | id*, includeDeleted | One issue in full |
 | `issue_list_issues` | project, status, type, priority, assignee, parent, label, text, ready, includeDeleted, limit, cursor | Tasks in project order: 25 by default, 100 at most |
 | `issue_update_issue` | id*, title, description, status, priority, estimate, assignee, parent, position, labels[], addBlockedBy[], removeBlockedBy[], force, reason | Changes any field; an empty string clears description, assignee, parent, estimate or position; status todo reopens |
 
@@ -65,7 +65,7 @@ numbered, and so ordered, as given.
 | `project_create_project` | name*, description, key | New project, linked to this folder |
 | `project_link_folder` | project* | Links this folder to an existing project |
 | `project_get_status` | project | Progress, what is in progress or blocked, and what is next; reserves nothing |
-| `project_get_project` | project | One project |
+| `project_get_project` | project, includeDeleted | One project |
 | `project_list_projects` | deleted, includeDeleted | All projects |
 | `project_update_project` | project*, name, description, status | Rename, describe, archive or complete |
 

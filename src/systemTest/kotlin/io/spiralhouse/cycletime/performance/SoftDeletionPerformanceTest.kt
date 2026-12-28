@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.performance
 
+import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.shouldBe
@@ -17,7 +18,6 @@ import io.spiralhouse.cycletime.infrastructure.persistence.ExposedProjectReposit
 import io.spiralhouse.cycletime.infrastructure.persistence.ExposedUnitOfWork
 import kotlinx.coroutines.test.runTest
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.statements.api.ExposedConnection
 import org.jetbrains.exposed.sql.statements.StatementType
 import org.jetbrains.exposed.sql.transactions.TransactionManager
@@ -112,7 +112,7 @@ class SoftDeletionPerformanceTest : StringSpec({
 
         // Create schema
         transaction(database) {
-            SchemaUtils.create(*TableRegistry.ALL_TABLES.toTypedArray())
+            createProductSchema()
         }
 
         // Initialize services

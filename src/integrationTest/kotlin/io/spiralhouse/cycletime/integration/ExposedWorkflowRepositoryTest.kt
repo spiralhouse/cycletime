@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.integration
 
+import io.spiralhouse.cycletime.test.utils.dropProductSchema
+import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
@@ -21,7 +23,6 @@ import io.spiralhouse.cycletime.infrastructure.persistence.ExposedWorkflowReposi
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.Instant
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.deleteAll
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.transactions.TransactionManager
@@ -79,7 +80,7 @@ class ExposedWorkflowRepositoryTest : StringSpec({
 
         // Create schema
         transaction(database) {
-            SchemaUtils.create(WorkflowsTable)
+            createProductSchema()
         }
 
         mockTimeProvider = MockTimeProvider()
@@ -100,7 +101,7 @@ class ExposedWorkflowRepositoryTest : StringSpec({
     afterSpec {
         // Clean up database after all tests
         transaction(database) {
-            SchemaUtils.drop(WorkflowsTable)
+            dropProductSchema()
         }
         TransactionManager.closeAndUnregister(database)
     }

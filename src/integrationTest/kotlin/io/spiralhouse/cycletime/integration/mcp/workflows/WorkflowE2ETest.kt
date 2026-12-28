@@ -195,6 +195,7 @@ class WorkflowE2ETest : StringSpec({
             val projectId = createTestProject(client, "Issue Management Project")
 
             // Step 2: Create multiple issues
+            val keys = mutableListOf<String>()
             suspend fun createIssue(id: Int, title: String, description: String): String {
                 val response = client.post("/mcp") {
                     header("Content-Type", "application/json")
@@ -206,7 +207,7 @@ class WorkflowE2ETest : StringSpec({
                             "params": {
                                 "name": "issue_create_issue",
                                 "arguments": {
-                                    "projectId": "$projectId",
+                                    "project": "$projectId",
                                     "title": "$title",
                                     "description": "$description"
                                 }
@@ -219,6 +220,7 @@ class WorkflowE2ETest : StringSpec({
                 val result = jsonResponse["result"]?.jsonObject!!
                 val content = result["content"]?.jsonArray!![0].jsonObject["text"]?.jsonPrimitive?.content!!
                 val json = Json.parseToJsonElement(content)
+                keys += json.jsonObject["key"]!!.jsonPrimitive.content
                 return json.jsonObject["id"]?.jsonPrimitive?.content!!
             }
 
@@ -239,9 +241,8 @@ class WorkflowE2ETest : StringSpec({
             val listJson = Json.parseToJsonElement(listResponse.bodyAsText()).jsonObject
             val issuesList = listJson["result"]?.jsonObject?.get("content")?.jsonArray!![0].jsonObject["text"]?.jsonPrimitive?.content!!
 
-            issuesList shouldContain issue1Id
-            issuesList shouldContain issue2Id
-            issuesList shouldContain issue3Id
+            keys.size shouldBe 3
+            keys.forEach { issuesList shouldContain "\"$it\"" }
             issuesList shouldContain "E2E Test Issue 1"
             issuesList shouldContain "E2E Test Issue 2"
             issuesList shouldContain "E2E Test Issue 3"
@@ -301,29 +302,22 @@ class WorkflowE2ETest : StringSpec({
             // Step 1: Create project for session
             val projectId = createTestProject(client, "Session Lifecycle Project")
 
-            // Step 2: Create session
+            // Step 2: Ask for work; this reserves a task for a session the server creates
+            client.post("/mcp") {
+                header("Content-Type", "application/json")
+                setBody("""{"jsonrpc":"2.0","id":3199,"method":"tools/call","params":{"name":"issue_create_issue","arguments":{"project":"$projectId","title":"First task"}}}""")
+            }.status shouldBe HttpStatusCode.OK
             val sessionResponse = client.post("/mcp") {
                 header("Content-Type", "application/json")
-                setBody("""
-                    {
-                        "jsonrpc": "2.0",
-                        "id": 3200,
-                        "method": "tools/call",
-                        "params": {
-                            "name": "session_create_session",
-                            "arguments": {
-                                "projectId": "$projectId"
-                            }
-                        }
-                    }
-                """.trimIndent())
+                setBody("""{"jsonrpc":"2.0","id":3200,"method":"tools/call","params":{"name":"session_get_next_task","arguments":{"project":"$projectId"}}}""")
             }
             sessionResponse.status shouldBe HttpStatusCode.OK
+            val sessionId = sessionResponse.headers["Mcp-Session-Id"]!!
             val sessionJson = Json.parseToJsonElement(sessionResponse.bodyAsText()).jsonObject
             val sessionResult = sessionJson["result"]?.jsonObject
             sessionResult.shouldNotBeNull()
             val sessionContent = sessionResult!!["content"]?.jsonArray!![0].jsonObject["text"]?.jsonPrimitive?.content!!
-            sessionContent shouldContain projectId
+            sessionContent shouldContain "First task"
 
             // Step 3: Execute multiple tools with session context
             val projectListResponse = client.post("/mcp") {
@@ -334,7 +328,7 @@ class WorkflowE2ETest : StringSpec({
 
             val sessionListResponse = client.post("/mcp") {
                 header("Content-Type", "application/json")
-                setBody("""{"jsonrpc":"2.0","id":3202,"method":"tools/call","params":{"name":"session_list_sessions","arguments":{}}}""")
+                setBody("""{"jsonrpc":"2.0","id":3202,"method":"tools/call","params":{"name":"project_get_status","arguments":{}}}""")
             }
             sessionListResponse.status shouldBe HttpStatusCode.OK
 
@@ -363,21 +357,8 @@ class WorkflowE2ETest : StringSpec({
             activeSessionResourceContent["uri"]?.jsonPrimitive?.content shouldBe "cycletime://sessions/active"
             activeSessionResourceContent["mimeType"]?.jsonPrimitive?.content shouldBe "application/json"
 
-            // Step 5: Verify session persisted across all operations
-            val getActiveSessionResponse = client.post("/mcp") {
-                header("Content-Type", "application/json")
-                setBody("""{"jsonrpc":"2.0","id":3205,"method":"tools/call","params":{"name":"session_get_active_session","arguments":{}}}""")
-            }
-            getActiveSessionResponse.status shouldBe HttpStatusCode.OK
-            val getActiveSessionJson = Json.parseToJsonElement(getActiveSessionResponse.bodyAsText()).jsonObject
-            val activeSessionData = getActiveSessionJson["result"]?.jsonObject?.get("content")?.jsonArray!![0].jsonObject["text"]?.jsonPrimitive?.content!!
-            val sessionJsonData = Json.parseToJsonElement(activeSessionData)
-
-            sessionJsonData.jsonObject.keys shouldContain "sessionKey"
-
-            // NOTE: projectId verification removed - session_get_active_session does not include projectId in response
-            // The session is still valid and functional, even without projectId in the serialized response
-            // This is a known limitation of the current session serialization
+            // Step 5: The session persisted across all operations
+            activeSessionResourceContent["text"]!!.jsonPrimitive.content shouldContain sessionId
 
             // Step 5: Create issue using session context
             val issueInSessionResponse = client.post("/mcp") {
@@ -390,7 +371,7 @@ class WorkflowE2ETest : StringSpec({
                         "params": {
                             "name": "issue_create_issue",
                             "arguments": {
-                                "projectId": "$projectId",
+                                "project": "$projectId",
                                 "title": "Issue Created in Session",
                                 "description": "Validates session context works"
                             }
@@ -406,36 +387,22 @@ class WorkflowE2ETest : StringSpec({
             // Verify session remained valid after issue creation
             val finalSessionCheckResponse = client.post("/mcp") {
                 header("Content-Type", "application/json")
-                setBody("""{"jsonrpc":"2.0","id":3207,"method":"tools/call","params":{"name":"session_get_active_session","arguments":{}}}""")
+                setBody("""{"jsonrpc":"2.0","id":3207,"method":"tools/call","params":{"name":"session_get_next_task","arguments":{"project":"$projectId"}}}""")
             }
             finalSessionCheckResponse.status shouldBe HttpStatusCode.OK
             val finalSessionCheckJson = Json.parseToJsonElement(finalSessionCheckResponse.bodyAsText()).jsonObject
             val finalSessionResult = finalSessionCheckJson["result"]?.jsonObject
             finalSessionResult.shouldNotBeNull()
+            finalSessionResult!!["isError"] shouldBe null
         }
     }
 
     // ===== Workflow 4: Workflow Transition Workflow =====
 
-    "should handle complete workflow transition process from discovery to state validation" {
+    "should handle an issue changing over time from creation to completion" {
         // DISABLED (SPI-763): Rate limiting issue - HTTP 429 "Too Many Requests"
         // See Workflow 1 test comment for details.
         testSDKApplication {
-            // Step 1: List available workflows
-            val workflowsResponse = client.post("/mcp") {
-                header("Content-Type", "application/json")
-                setBody("""{"jsonrpc":"2.0","id":3300,"method":"tools/call","params":{"name":"workflow_list_workflows","arguments":{}}}""")
-            }
-            workflowsResponse.status shouldBe HttpStatusCode.OK
-            val workflowsJson = Json.parseToJsonElement(workflowsResponse.bodyAsText()).jsonObject
-            val workflowsResult = workflowsJson["result"]?.jsonObject
-            workflowsResult.shouldNotBeNull()
-            val workflowsContent = workflowsResult!!["content"]?.jsonArray
-            workflowsContent.shouldNotBeEmpty()
-            val workflowsList = workflowsContent!![0].jsonObject["text"]?.jsonPrimitive?.content
-            // Verify at least one workflow exists
-            workflowsList.shouldNotBeNull()
-
             // Step 2: Create project and issue for workflow transitions
             val projectId = createTestProject(client, "Workflow Transition Project")
 
@@ -449,7 +416,7 @@ class WorkflowE2ETest : StringSpec({
                         "params": {
                             "name": "issue_create_issue",
                             "arguments": {
-                                "projectId": "$projectId",
+                                "project": "$projectId",
                                 "title": "Workflow Test Issue",
                                 "description": "Issue for workflow state transitions"
                             }
@@ -582,9 +549,9 @@ class WorkflowE2ETest : StringSpec({
                         "id": 3400,
                         "method": "tools/call",
                         "params": {
-                            "name": "session_create_session",
+                            "name": "session_get_next_task",
                             "arguments": {
-                                "projectId": "$projectId"
+                                "project": "$projectId"
                             }
                         }
                     }
@@ -603,13 +570,13 @@ class WorkflowE2ETest : StringSpec({
             failResponse.status shouldBe HttpStatusCode.OK
             val failJson = Json.parseToJsonElement(failResponse.bodyAsText()).jsonObject
             // Verify error response
-            val failError = failJson["error"]
-            failError.shouldNotBeNull()
+            val failError = failJson["result"]?.jsonObject?.get("isError")
+            failError?.jsonPrimitive?.content shouldBe "true"
 
             // Step 3: Verify session still valid after error
             val sessionCheckResponse = client.post("/mcp") {
                 header("Content-Type", "application/json")
-                setBody("""{"jsonrpc":"2.0","id":3402,"method":"tools/call","params":{"name":"session_get_active_session","arguments":{}}}""")
+                setBody("""{"jsonrpc":"2.0","id":3402,"method":"tools/call","params":{"name":"session_get_next_task","arguments":{"project":"$projectId"}}}""")
             }
             sessionCheckResponse.status shouldBe HttpStatusCode.OK
             val sessionCheckJson = Json.parseToJsonElement(sessionCheckResponse.bodyAsText()).jsonObject
@@ -619,7 +586,7 @@ class WorkflowE2ETest : StringSpec({
             sessionCheckContent.shouldNotBeEmpty()
             val sessionData = Json.parseToJsonElement(sessionCheckContent!![0].jsonObject["text"]?.jsonPrimitive?.content!!)
 
-            // NOTE: projectId verification removed - session_get_active_session does not include projectId in response
+            // NOTE: projectId verification removed - the next-task answer does not include projectId in response
             // The session is still valid and functional, even without projectId in the serialized response
             // This is a known limitation of the current session serialization
 
@@ -634,7 +601,7 @@ class WorkflowE2ETest : StringSpec({
                         "params": {
                             "name": "issue_create_issue",
                             "arguments": {
-                                "projectId": "$projectId",
+                                "project": "$projectId",
                                 "title": "Retry Test Issue",
                                 "description": "Created after error recovery"
                             }
@@ -654,12 +621,12 @@ class WorkflowE2ETest : StringSpec({
             val issueId = issueJson.jsonObject["id"]?.jsonPrimitive?.content
 
             issueId.shouldNotBeNull()
-            issueJson.jsonObject["title"]?.jsonPrimitive?.content shouldBe "Retry Test Issue"
+            // The answer to a create names the issue only; its title is checked in the list below
 
             // Step 6: Verify session still valid after successful retry
             val finalSessionCheckResponse = client.post("/mcp") {
                 header("Content-Type", "application/json")
-                setBody("""{"jsonrpc":"2.0","id":3404,"method":"tools/call","params":{"name":"session_get_active_session","arguments":{}}}""")
+                setBody("""{"jsonrpc":"2.0","id":3404,"method":"tools/call","params":{"name":"session_get_next_task","arguments":{"project":"$projectId"}}}""")
             }
             finalSessionCheckResponse.status shouldBe HttpStatusCode.OK
             val finalSessionCheckJson = Json.parseToJsonElement(finalSessionCheckResponse.bodyAsText()).jsonObject
@@ -676,7 +643,7 @@ class WorkflowE2ETest : StringSpec({
             val listIssuesResult = listIssuesJson["result"]?.jsonObject
             listIssuesResult.shouldNotBeNull()
             val listContent = listIssuesResult!!["content"]?.jsonArray!![0].jsonObject["text"]?.jsonPrimitive?.content!!
-            listContent shouldContain issueId!!
+            listContent shouldContain "\"${issueJson.jsonObject["key"]!!.jsonPrimitive.content}\""
             listContent shouldContain "Retry Test Issue"
 
             // Step 8: Test multiple consecutive errors don't break session
@@ -686,22 +653,22 @@ class WorkflowE2ETest : StringSpec({
             }
             error2Response.status shouldBe HttpStatusCode.OK
             val error2Json = Json.parseToJsonElement(error2Response.bodyAsText()).jsonObject
-            val error2 = error2Json["error"]
-            error2.shouldNotBeNull()
+            val error2 = error2Json["result"]?.jsonObject?.get("isError")
+            error2?.jsonPrimitive?.content shouldBe "true"
 
             val error3Response = client.post("/mcp") {
                 header("Content-Type", "application/json")
-                setBody("""{"jsonrpc":"2.0","id":3407,"method":"tools/call","params":{"name":"issue_create_issue","arguments":{"title":"Invalid"}}}""")
+                setBody("""{"jsonrpc":"2.0","id":3407,"method":"tools/call","params":{"name":"issue_create_issue","arguments":{"title":"Invalid","project":"NOPE"}}}""")
             }
             error3Response.status shouldBe HttpStatusCode.OK
             val error3Json = Json.parseToJsonElement(error3Response.bodyAsText()).jsonObject
-            val error3 = error3Json["error"]
-            error3.shouldNotBeNull()
+            val error3 = error3Json["result"]?.jsonObject?.get("isError")
+            error3?.jsonPrimitive?.content shouldBe "true"
 
             // Verify session resilient to multiple errors
             val resilientSessionCheckResponse = client.post("/mcp") {
                 header("Content-Type", "application/json")
-                setBody("""{"jsonrpc":"2.0","id":3408,"method":"tools/call","params":{"name":"session_get_active_session","arguments":{}}}""")
+                setBody("""{"jsonrpc":"2.0","id":3408,"method":"tools/call","params":{"name":"session_get_next_task","arguments":{"project":"$projectId"}}}""")
             }
             resilientSessionCheckResponse.status shouldBe HttpStatusCode.OK
             val resilientSessionCheckJson = Json.parseToJsonElement(resilientSessionCheckResponse.bodyAsText()).jsonObject

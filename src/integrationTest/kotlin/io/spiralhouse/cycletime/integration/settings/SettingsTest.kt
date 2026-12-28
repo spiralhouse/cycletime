@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.integration.settings
 
+import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
@@ -26,6 +27,7 @@ import io.spiralhouse.cycletime.settings.SharedOwner
 import io.spiralhouse.cycletime.settings.TrackerKeys
 import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
 import io.spiralhouse.cycletime.sync.port.SecretStore
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.datetime.Clock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -243,8 +245,13 @@ class SettingsTest : StringSpec({
         val folder = Files.createTempDirectory("ct-backup")
         val database = "jdbc:h2:file:${folder.resolve("db")};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE"
         dashboardServer(database, folder) {
+            // The server also takes a daily one of its own when it starts, in the background. Wait for
+            // it, or it may finish after the manual one and be the newest, which the page then names.
+            eventually(10.seconds) {
+                val names = Files.list(folder.resolve("backups")).use { files -> files.map { "$it" }.toList() }
+                names.count { "daily" in it && it.endsWith(".zip") } shouldBe 1
+            }
             submit("$PAGE/backup").status shouldBe HttpStatusCode.Found
-            // The server also takes a daily one of its own when it starts.
             val made = Files.list(folder.resolve("backups")).use { it.toList() }.single { "manual" in "$it" }
             Files.size(made) shouldNotBe 0L
             val page = browser.get(PAGE).bodyAsText()

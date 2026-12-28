@@ -6,6 +6,7 @@ import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.collections.shouldContain as shouldContainElement
 import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.string.shouldStartWith
@@ -63,7 +64,7 @@ class StreamableHttpIntegrationTest : StringSpec({
     // CORE FUNCTIONALITY TESTS (MUST FAIL)
     // ========================================
 
-    "POST /mcp with tools/list should return all 17 registered tools from SDK" {
+    "POST /mcp with tools/list should return every registered tool" {
         testSDKApplication {
             val response = client.post("/mcp") {
                 header("Content-Type", "application/json")
@@ -82,10 +83,8 @@ class StreamableHttpIntegrationTest : StringSpec({
             val tools = result!!["tools"]?.jsonArray
             tools shouldNotBe null
 
-            // CRITICAL: SDK should have 27 tools registered (17 original + 9 soft-deletion + 1 additional)
-            // Updated for SPI-879: added 9 soft-deletion tools (delete, restore, list_deleted)
             tools!!.size shouldBeGreaterThan 0
-            tools.size shouldBe 27
+            tools.size shouldBe 22
         }
     }
 
@@ -106,18 +105,14 @@ class StreamableHttpIntegrationTest : StringSpec({
             // This WILL FAIL because StreamableHttpHandler returns empty array
             val toolNames = tools.map { it.jsonObject["name"]?.jsonPrimitive?.content!! }
 
-            // Verify specific tools from each provider (log evidence)
-            toolNames shouldContainAll listOf(
-                "project_create_project",
-                "project_get_project",
-                "project_list_projects",
-                "project_update_project",
-                "issue_create_issue",
-                "issue_get_issue",
-                "issue_list_issues",
-                "issue_update_issue",
-                "session_get_active_session",
-                "workflow_list_workflows"
+            // The whole surface, so that no tool can appear or vanish unnoticed
+            toolNames shouldContainExactlyInAnyOrder listOf(
+                "project_create_project", "project_link_folder", "project_get_project", "project_list_projects",
+                "project_get_status", "project_update_project", "project_delete_project", "project_restore_project",
+                "issue_create_issue", "issue_create_issue_hierarchy", "issue_get_issue", "issue_list_issues",
+                "issue_update_issue", "issue_set_priority", "issue_delete_issue", "issue_restore_issue",
+                "issue_list_deleted_issues", "issue_start_issue", "issue_complete_issue", "issue_block_issue",
+                "issue_unblock_issue", "session_get_next_task"
             )
         }
     }
@@ -155,7 +150,7 @@ class StreamableHttpIntegrationTest : StringSpec({
         }
     }
 
-    "POST /mcp with resources/list should return all 10 registered resources from SDK" {
+    "POST /mcp with resources/list should return every registered resource" {
         testSDKApplication {
             val response = client.post("/mcp") {
                 header("Content-Type", "application/json")
@@ -174,10 +169,11 @@ class StreamableHttpIntegrationTest : StringSpec({
             val resources = result!!["resources"]?.jsonArray
             resources shouldNotBe null
 
-            // CRITICAL: SDK should have 10 resources registered (4 providers)
             // This WILL FAIL because StreamableHttpHandler returns empty array
-            resources!!.size shouldBeGreaterThan 0
-            resources.size shouldBe 10
+            resources!!.map { it.jsonObject["uri"]!!.jsonPrimitive.content } shouldContainExactlyInAnyOrder listOf(
+                "cycletime://projects", "cycletime://projects/{id}", "cycletime://issues", "cycletime://issues/{id}",
+                "cycletime://sessions", "cycletime://sessions/{id}", "cycletime://sessions/active"
+            )
         }
     }
 
@@ -290,8 +286,7 @@ class StreamableHttpIntegrationTest : StringSpec({
             val tools = result["tools"]?.jsonArray!!
 
             // CRITICAL: Should return tools even without session
-            // Updated for SPI-879: added 9 soft-deletion tools (delete, restore, list_deleted)
-            tools.size shouldBe 27
+            tools.size shouldBe 22
         }
     }
 
@@ -321,8 +316,7 @@ class StreamableHttpIntegrationTest : StringSpec({
             val tools = result["tools"]?.jsonArray!!
 
             // CRITICAL: Should still return all tools in SSE format
-            // Updated for SPI-879: added 9 soft-deletion tools (delete, restore, list_deleted)
-            tools.size shouldBe 27
+            tools.size shouldBe 22
         }
     }
 
@@ -344,12 +338,11 @@ class StreamableHttpIntegrationTest : StringSpec({
             val tools = result["tools"]?.jsonArray!!
 
             // Should still return all tools
-            // Updated for SPI-879: added 9 soft-deletion tools (delete, restore, list_deleted)
-            tools.size shouldBe 27
+            tools.size shouldBe 22
         }
     }
 
-    "POST /mcp with tools/list should include tools from all 4 providers" {
+    "POST /mcp with tools/list should include tools from every provider" {
         testSDKApplication {
             val response = client.post("/mcp") {
                 header("Content-Type", "application/json")
@@ -362,14 +355,6 @@ class StreamableHttpIntegrationTest : StringSpec({
             val result = jsonResponse["result"]?.jsonObject!!
             val tools = result["tools"]?.jsonArray!!
 
-            // CRITICAL: Verify all 4 providers are registered
-            // Updated for SPI-879 soft-deletion tools:
-            // - project: 7 tools (4 original + 3 soft-deletion: delete, restore, list_deleted)
-            // - issue: 7 tools (4 original + 3 soft-deletion: delete, restore, list_deleted)
-            // - session: 6 tools (unchanged)
-            // - workflow: 7 tools (4 original + 3 soft-deletion: delete, restore, list_deleted)
-            // Total: 27 tools (17 original + 9 soft-deletion + 1 additional)
-
             val toolNames = tools.map { it.jsonObject["name"]?.jsonPrimitive?.content!! }
 
             // Count tools per provider
@@ -378,11 +363,10 @@ class StreamableHttpIntegrationTest : StringSpec({
             val sessionTools = toolNames.count { it.startsWith("session_") }
             val workflowTools = toolNames.count { it.startsWith("workflow_") }
 
-            // Verify counts match SPI-879 implementation
-            projectTools shouldBe 7
-            issueTools shouldBe 7
-            sessionTools shouldBe 6
-            workflowTools shouldBe 7
+            projectTools shouldBe 8
+            issueTools shouldBe 13
+            sessionTools shouldBe 1
+            workflowTools shouldBe 0
         }
     }
 
@@ -423,7 +407,7 @@ class StreamableHttpIntegrationTest : StringSpec({
         }
     }
 
-    "POST /mcp initialize should advertise capabilities (SDK limitation documented in SPI-777)" {
+    "POST /mcp initialize should advertise only what exists" {
         testSDKApplication {
             val response = client.post("/mcp") {
                 header("Content-Type", "application/json")
@@ -454,27 +438,13 @@ class StreamableHttpIntegrationTest : StringSpec({
             val resources = capabilities!!["resources"]?.jsonObject
             resources shouldNotBe null
 
-            // KNOWN SDK LIMITATION (SPI-777):
-            // MCP Kotlin SDK v0.7.6 ignores explicit subscribe=false, listChanged=false values
-            // SDK hardcodes these to true regardless of what we pass in ServerCapabilities.Resources()
-            // Our code explicitly sets these to false (see MCPSdkServer.kt:61-62)
-            // but SDK serialization overrides with true
-            //
-            // This creates a protocol mismatch:
-            // - Capabilities advertise: subscribe=true, listChanged=true
-            // - Actual behavior: ResourceRpcHandler throws UnsupportedOperationException
-            //
-            // Clients must handle this gracefully. When SPI-579 implements subscription support,
-            // these values will correctly reflect true (matching capabilities and implementation)
-            //
-            // For now, we document this SDK limitation and expect true values in tests:
-            resources!!["subscribe"]?.jsonPrimitive?.boolean shouldBe true
-            resources["listChanged"]?.jsonPrimitive?.boolean shouldBe true
+            // Neither subscriptions nor change notifications exist, so neither is claimed
+            resources!!["subscribe"]?.jsonPrimitive?.boolean shouldNotBe true
+            resources["listChanged"]?.jsonPrimitive?.boolean shouldNotBe true
 
-            // Verify tool capabilities (correctly supports listChanged)
             val tools = capabilities["tools"]?.jsonObject
             tools shouldNotBe null
-            tools!!["listChanged"]?.jsonPrimitive?.boolean shouldBe true
+            tools!!["listChanged"]?.jsonPrimitive?.boolean shouldNotBe true
         }
     }
 
@@ -652,77 +622,34 @@ class StreamableHttpIntegrationTest : StringSpec({
         }
     }
 
-    "POST /mcp with tools/call should execute session_create_session with session context" {
+    "POST /mcp with tools/call should execute session_get_next_task with session context" {
         testSDKApplication {
-            // ARRANGE: Create project first
-            val projectResponse = client.post("/mcp") {
-                header("Content-Type", "application/json")
-                setBody("""
-                    {
-                        "jsonrpc": "2.0",
-                        "id": 103,
-                        "method": "tools/call",
-                        "params": {
-                            "name": "project_create_project",
-                            "arguments": {
-                                "name": "Session Test Project"
-                            }
-                        }
-                    }
-                """.trimIndent())
+            suspend fun call(id: Int, name: String, arguments: String, session: String? = null): Pair<String?, JsonObject> {
+                val response = client.post("/mcp") {
+                    header("Content-Type", "application/json")
+                    session?.let { header("Mcp-Session-Id", it) }
+                    setBody(
+                        """{"jsonrpc":"2.0","id":$id,"method":"tools/call","params":{"name":"$name","arguments":$arguments}}"""
+                    )
+                }
+                response.status shouldBe HttpStatusCode.OK
+                val result = Json.parseToJsonElement(response.bodyAsText()).jsonObject["result"]!!.jsonObject
+                val text = result["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+                return response.headers["Mcp-Session-Id"] to Json.parseToJsonElement(text).jsonObject
             }
+            call(103, "project_create_project", """{"name":"Session Test Project","key":"STP"}""")
+            call(104, "issue_create_issue", """{"project":"STP","title":"Only task"}""")
 
-            val projectResult = Json.parseToJsonElement(projectResponse.bodyAsText()).jsonObject
-            val projectContent = projectResult["result"]?.jsonObject?.get("content")?.jsonArray?.get(0)?.jsonObject
-            val projectText = projectContent?.get("text")?.jsonPrimitive?.content
+            // The server creates the session; the task it hands out belongs to that session alone
+            val (session, first) = call(105, "session_get_next_task", """{"project":"STP"}""")
+            session shouldNotBe null
+            first["task"]!!.jsonObject["key"]!!.jsonPrimitive.content shouldBe "STP-1"
 
-            // Extract project ID from response (assuming JSON format in text)
-            val projectId = if (projectText?.contains("\"id\"") == true) {
-                // Parse the JSON from text content
-                val projectJson = Json.parseToJsonElement(projectText).jsonObject
-                projectJson["id"]?.jsonPrimitive?.content
-            } else {
-                // Fallback: use a test ID if creation didn't work as expected
-                "test-project-id"
-            }
-
-            // ACT: Create session with project ID
-            // Note: Don't send Mcp-Session-Id header - let system create new session
-            val sessionResponse = client.post("/mcp") {
-                header("Content-Type", "application/json")
-                // Removed hardcoded session ID - system will create one (SPI-765 security fix)
-                setBody("""
-                    {
-                        "jsonrpc": "2.0",
-                        "id": 104,
-                        "method": "tools/call",
-                        "params": {
-                            "name": "session_create_session",
-                            "arguments": {
-                                "projectId": "$projectId"
-                            }
-                        }
-                    }
-                """.trimIndent())
-            }
-
-            // ASSERT: Should create real session with project context
-            sessionResponse.status shouldBe HttpStatusCode.OK
-            val jsonResponse = Json.parseToJsonElement(sessionResponse.bodyAsText()).jsonObject
-
-            val result = jsonResponse["result"]?.jsonObject
-            result shouldNotBe null
-
-            val content = result!!["content"]?.jsonArray
-            val textContent = content!![0].jsonObject["text"]?.jsonPrimitive?.content
-            textContent shouldNotBe null
-
-            // Should contain session creation confirmation with project ID
-            textContent!!.shouldContain("session")
-            if (projectId != null) {
-                textContent.shouldContain(projectId)
-            }
-            textContent.shouldNotContain("Tool executed successfully")
+            call(106, "session_get_next_task", """{"project":"STP"}""", session)
+                .second["task"]!!.jsonObject["key"]!!.jsonPrimitive.content shouldBe "STP-1"
+            val (other, second) = call(107, "session_get_next_task", """{"project":"STP"}""")
+            other shouldNotBe session
+            second["task"] shouldBe null
         }
     }
 
@@ -792,7 +719,7 @@ class StreamableHttpIntegrationTest : StringSpec({
         }
     }
 
-    "POST /mcp with tools/call should return JSON-RPC error for missing required parameters" {
+    "POST /mcp with tools/call should return a tool error for missing required parameters" {
         testSDKApplication {
             val response = client.post("/mcp") {
                 header("Content-Type", "application/json")
@@ -809,24 +736,18 @@ class StreamableHttpIntegrationTest : StringSpec({
                 """.trimIndent())
             }
 
-            // Should return JSON-RPC error for missing "name" parameter
             response.status shouldBe HttpStatusCode.OK
 
             val jsonResponse = Json.parseToJsonElement(response.bodyAsText()).jsonObject
+            jsonResponse["error"] shouldBe null
 
-            // Should have error object
-            jsonResponse["error"] shouldNotBe null
-
-            val error = jsonResponse["error"]?.jsonObject
-            error shouldNotBe null
-
-            // JSON-RPC error code -32602 = Invalid params
-            error!!["code"]?.jsonPrimitive?.int shouldBe -32602
-            error["message"]?.jsonPrimitive?.content?.lowercase() shouldContain "param"
+            val result = jsonResponse["result"]!!.jsonObject
+            result["isError"]?.jsonPrimitive?.boolean shouldBe true
+            result["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content shouldContain "name is required"
         }
     }
 
-    "POST /mcp with tools/call should return JSON-RPC error for tool execution failures" {
+    "POST /mcp with tools/call should return a tool error for tool execution failures" {
         testSDKApplication {
             // Try to get non-existent project
             val response = client.post("/mcp") {
@@ -839,29 +760,21 @@ class StreamableHttpIntegrationTest : StringSpec({
                         "params": {
                             "name": "project_get_project",
                             "arguments": {
-                                "id": "nonexistent-project-id-12345"
+                                "project": "nonexistent-project-id-12345"
                             }
                         }
                     }
                 """.trimIndent())
             }
 
-            // Should return success response with error object (JSON-RPC compliance)
             response.status shouldBe HttpStatusCode.OK
 
             val jsonResponse = Json.parseToJsonElement(response.bodyAsText()).jsonObject
+            jsonResponse["error"] shouldBe null
 
-            // JSON-RPC spec: errors are returned in error object, not result.isError
-            val error = jsonResponse["error"]?.jsonObject
-            error shouldNotBe null
-
-            // Should have error code and message
-            val errorCode = error!!["code"]?.jsonPrimitive?.int
-            errorCode shouldNotBe null
-
-            val errorMessage = error["message"]?.jsonPrimitive?.content
-            errorMessage shouldNotBe null
-            errorMessage!!.lowercase().shouldContain("not found")
+            val result = jsonResponse["result"]!!.jsonObject
+            result["isError"]?.jsonPrimitive?.boolean shouldBe true
+            result["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content shouldContain "No project"
         }
     }
 
@@ -956,7 +869,7 @@ class StreamableHttpIntegrationTest : StringSpec({
                         "id": 111,
                         "method": "tools/call",
                         "params": {
-                            "name": "session_get_active_session",
+                            "name": "session_get_next_task",
                             "arguments": {}
                         }
                     }

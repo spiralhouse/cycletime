@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.integration.mcp
 
+import io.kotest.matchers.string.shouldStartWith
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldNotBeEmpty
@@ -136,8 +137,6 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
         projectId: String,
         parentId: String? = null
     ): String {
-        val parentIdJson = if (parentId != null) """"parentId": "$parentId",""" else ""
-
         val response = client.post("/mcp") {
             header("Content-Type", "application/json")
             setBody("""
@@ -150,8 +149,8 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
                         "arguments": {
                             "title": "$title",
                             "type": "$type",
-                            "projectId": "$projectId"${ if (parentId != null) """,
-                            "parentId": "$parentId"""" else ""}
+                            "project": "$projectId"${ if (parentId != null) """,
+                            "parent": "$parentId"""" else ""}
                         }
                     }
                 }
@@ -174,6 +173,16 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
 
         return json.jsonObject["id"]?.jsonPrimitive?.content
             ?: throw IllegalStateException("Failed to extract issue ID from response")
+    }
+
+    suspend fun projectKey(client: io.ktor.client.HttpClient, projectId: String): String {
+        val response = client.post("/mcp") {
+            header("Content-Type", "application/json")
+            setBody("""{"jsonrpc":"2.0","id":1003,"method":"tools/call","params":{"name":"project_get_project","arguments":{"project":"$projectId"}}}""")
+        }
+        val text = Json.parseToJsonElement(response.bodyAsText()).jsonObject["result"]!!.jsonObject["content"]!!
+            .jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+        return Json.parseToJsonElement(text).jsonObject["key"]!!.jsonPrimitive.content
     }
 
     /**
@@ -237,14 +246,14 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
             val epic = getIssueViaMcp(client, epicId)
             epic["id"]?.jsonPrimitive?.content shouldBe epicId
             epic["title"]?.jsonPrimitive?.content shouldBe "Epic: User Authentication"
-            epic["type"]?.jsonPrimitive?.content shouldBe "EPIC"
-            epic["projectId"]?.jsonPrimitive?.content shouldBe projectId
+            epic["type"]?.jsonPrimitive?.content shouldBe "epic"
+            epic["key"]!!.jsonPrimitive.content shouldStartWith projectKey(client, projectId)
 
             // CRITICAL: Epic must have null parentId
-            val parentIdElement = epic["parentId"]
+            val parentElement = epic["parent"]
             // parentId can be a JSON null or omitted entirely
-            if (parentIdElement != null && parentIdElement !is kotlinx.serialization.json.JsonNull) {
-                parentIdElement.jsonPrimitive.content shouldBe ""
+            if (parentElement != null && parentElement !is kotlinx.serialization.json.JsonNull) {
+                parentElement.jsonPrimitive.content shouldBe ""
             }
         }
     }
@@ -274,11 +283,11 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
             val story = getIssueViaMcp(client, storyId)
             story["id"]?.jsonPrimitive?.content shouldBe storyId
             story["title"]?.jsonPrimitive?.content shouldBe "User Login"
-            story["type"]?.jsonPrimitive?.content shouldBe "STORY"
-            story["projectId"]?.jsonPrimitive?.content shouldBe projectId
+            story["type"]?.jsonPrimitive?.content shouldBe "story"
+            story["key"]!!.jsonPrimitive.content shouldStartWith projectKey(client, projectId)
 
             // CRITICAL: Story must have Epic as parentId
-            story["parentId"]?.jsonPrimitive?.content shouldBe epicId
+            story["parent"]?.jsonPrimitive?.content shouldBe getIssueViaMcp(client, epicId)["key"]!!.jsonPrimitive.content
         }
     }
 
@@ -314,18 +323,15 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
             val subtask = getIssueViaMcp(client, subtaskId)
             subtask["id"]?.jsonPrimitive?.content shouldBe subtaskId
             subtask["title"]?.jsonPrimitive?.content shouldBe "Create login form"
-            subtask["type"]?.jsonPrimitive?.content shouldBe "SUBTASK"
-            subtask["projectId"]?.jsonPrimitive?.content shouldBe projectId
+            subtask["type"]?.jsonPrimitive?.content shouldBe "subtask"
+            subtask["key"]!!.jsonPrimitive.content shouldStartWith projectKey(client, projectId)
 
             // CRITICAL: Subtask must have Story as parentId
-            subtask["parentId"]?.jsonPrimitive?.content shouldBe storyId
+            subtask["parent"]?.jsonPrimitive?.content shouldBe getIssueViaMcp(client, storyId)["key"]!!.jsonPrimitive.content
         }
     }
 
-    "should create complete Epic → Story → Subtask hierarchy via MCP tool".config(enabled = false) {
-        // DISABLED (SPI-763): Rate limiting issue - HTTP 429 "Too Many Requests"
-        // This test creates multiple issues (Epic, Story, Subtask) and retrieves them, triggering rate limiting.
-        // Same infrastructure issue as WorkflowE2ETest - requires test configuration changes.
+    "should create complete Epic → Story → Subtask hierarchy via MCP tool" {
         testSDKApplication {
             // Setup: Create test project
             val projectId = createTestProject(client, "Test Complete Hierarchy")
@@ -359,17 +365,17 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
             val subtask = getIssueViaMcp(client, subtaskId)
 
             // Epic: No parent
-            epic["parentId"].let { element ->
+            epic["parent"].let { element ->
                 if (element != null) {
                     element.jsonPrimitive.content shouldBe ""
                 }
             }
 
             // Story: Epic parent
-            story["parentId"]?.jsonPrimitive?.content shouldBe epicId
+            story["parent"]?.jsonPrimitive?.content shouldBe getIssueViaMcp(client, epicId)["key"]!!.jsonPrimitive.content
 
             // Subtask: Story parent
-            subtask["parentId"]?.jsonPrimitive?.content shouldBe storyId
+            subtask["parent"]?.jsonPrimitive?.content shouldBe getIssueViaMcp(client, storyId)["key"]!!.jsonPrimitive.content
         }
     }
 
@@ -390,9 +396,9 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
             // Verify: Story should exist with no parent
             val story = getIssueViaMcp(client, storyId)
             story["id"]?.jsonPrimitive?.content shouldBe storyId
-            story["type"]?.jsonPrimitive?.content shouldBe "STORY"
+            story["type"]?.jsonPrimitive?.content shouldBe "story"
             // parentId can be a JSON null or omitted entirely
-            story["parentId"].let { element ->
+            story["parent"].let { element ->
                 if (element != null && element !is kotlinx.serialization.json.JsonNull) {
                     element.jsonPrimitive.content shouldBe ""
                 }
@@ -402,10 +408,7 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
 
     // ===== Invalid Hierarchy Tests =====
 
-    "should reject Epic with parent via MCP tool".config(enabled = false) {
-        // DISABLED (SPI-763): Requires hierarchy validation feature not yet implemented in Streamable HTTP transport
-        // This test expects an error when creating an Epic with a parent, but hierarchy validation
-        // is not implemented. Re-enable when hierarchy validation is added.
+    "should reject Epic with parent via MCP tool" {
         testSDKApplication {
             // Setup: Create test project and Epic
             val projectId = createTestProject(client, "Test Epic with Parent Rejection")
@@ -430,8 +433,8 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
                             "arguments": {
                                 "title": "Child Epic",
                                 "type": "EPIC",
-                                "projectId": "$projectId",
-                                "parentId": "$parentEpicId"
+                                "project": "$projectId",
+                                "parent": "$parentEpicId"
                             }
                         }
                     }
@@ -441,19 +444,16 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
             response.status shouldBe HttpStatusCode.OK
 
             val jsonResponse = Json.parseToJsonElement(response.bodyAsText()).jsonObject
-            val error = jsonResponse["error"]?.jsonObject
-            error.shouldNotBeNull()
+            val refused = jsonResponse["result"]!!.jsonObject
+            refused["isError"]?.jsonPrimitive?.content shouldBe "true"
 
             // Verify error message indicates hierarchy violation
-            val errorMessage = error["message"]?.jsonPrimitive?.content ?: ""
+            val errorMessage = refused["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
             errorMessage shouldContain "hierarchy" // or "cannot have parent" or similar
         }
     }
 
-    "should reject Subtask with Epic parent via MCP tool".config(enabled = false) {
-        // DISABLED (SPI-763): Requires hierarchy validation feature not yet implemented in Streamable HTTP transport
-        // This test expects an error when creating a Subtask with an Epic parent, but hierarchy validation
-        // is not implemented. Re-enable when hierarchy validation is added.
+    "should reject Subtask with Epic parent via MCP tool" {
         testSDKApplication {
             // Setup: Create test project and Epic
             val projectId = createTestProject(client, "Test Subtask with Epic Parent Rejection")
@@ -478,8 +478,8 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
                             "arguments": {
                                 "title": "Invalid Subtask",
                                 "type": "SUBTASK",
-                                "projectId": "$projectId",
-                                "parentId": "$epicId"
+                                "project": "$projectId",
+                                "parent": "$epicId"
                             }
                         }
                     }
@@ -489,19 +489,16 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
             response.status shouldBe HttpStatusCode.OK
 
             val jsonResponse = Json.parseToJsonElement(response.bodyAsText()).jsonObject
-            val error = jsonResponse["error"]?.jsonObject
-            error.shouldNotBeNull()
+            val refused = jsonResponse["result"]!!.jsonObject
+            refused["isError"]?.jsonPrimitive?.content shouldBe "true"
 
             // Verify error message indicates hierarchy violation
-            val errorMessage = error["message"]?.jsonPrimitive?.content ?: ""
+            val errorMessage = refused["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
             errorMessage shouldContain "hierarchy" // or "cannot have Epic parent" or similar
         }
     }
 
-    "should reject Subtask with no parent via MCP tool".config(enabled = false) {
-        // DISABLED (SPI-763): Requires hierarchy validation feature not yet implemented in Streamable HTTP transport
-        // This test expects an error when creating a Subtask with no parent, but hierarchy validation
-        // is not implemented. Re-enable when hierarchy validation is added.
+    "should reject Subtask with no parent via MCP tool" {
         testSDKApplication {
             // Setup: Create test project
             val projectId = createTestProject(client, "Test Subtask without Parent Rejection")
@@ -519,7 +516,7 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
                             "arguments": {
                                 "title": "Orphan Subtask",
                                 "type": "SUBTASK",
-                                "projectId": "$projectId"
+                                "project": "$projectId"
                             }
                         }
                     }
@@ -529,19 +526,16 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
             response.status shouldBe HttpStatusCode.OK
 
             val jsonResponse = Json.parseToJsonElement(response.bodyAsText()).jsonObject
-            val error = jsonResponse["error"]?.jsonObject
-            error.shouldNotBeNull()
+            val refused = jsonResponse["result"]!!.jsonObject
+            refused["isError"]?.jsonPrimitive?.content shouldBe "true"
 
             // Verify error message indicates hierarchy violation
-            val errorMessage = error["message"]?.jsonPrimitive?.content ?: ""
+            val errorMessage = refused["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
             errorMessage shouldContain "hierarchy" // or "must have Story parent" or similar
         }
     }
 
-    "should reject Story with Subtask parent via MCP tool".config(enabled = false) {
-        // DISABLED (SPI-763): Requires hierarchy validation feature not yet implemented in Streamable HTTP transport
-        // This test expects an error when creating a Story with a Subtask parent, but hierarchy validation
-        // is not implemented. Re-enable when hierarchy validation is added.
+    "should reject Story with Subtask parent via MCP tool" {
         testSDKApplication {
             // Setup: Create test project, Epic, Story, and Subtask
             val projectId = createTestProject(client, "Test Story with Subtask Parent Rejection")
@@ -580,8 +574,8 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
                             "arguments": {
                                 "title": "Invalid Story",
                                 "type": "STORY",
-                                "projectId": "$projectId",
-                                "parentId": "$subtaskId"
+                                "project": "$projectId",
+                                "parent": "$subtaskId"
                             }
                         }
                     }
@@ -591,21 +585,18 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
             response.status shouldBe HttpStatusCode.OK
 
             val jsonResponse = Json.parseToJsonElement(response.bodyAsText()).jsonObject
-            val error = jsonResponse["error"]?.jsonObject
-            error.shouldNotBeNull()
+            val refused = jsonResponse["result"]!!.jsonObject
+            refused["isError"]?.jsonPrimitive?.content shouldBe "true"
 
             // Verify error message indicates hierarchy violation
-            val errorMessage = error["message"]?.jsonPrimitive?.content ?: ""
+            val errorMessage = refused["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
             errorMessage shouldContain "hierarchy" // or "cannot have Subtask parent" or similar
         }
     }
 
     // ===== Additional Scenario Tests =====
 
-    "should inherit project from parent when projectId not specified via MCP tool".config(enabled = false) {
-        // DISABLED (SPI-763): Requires hierarchy validation and project inheritance feature not yet implemented
-        // This test verifies project inheritance from parent issues, which requires full hierarchy support.
-        // Re-enable when hierarchy validation is added.
+    "should inherit project from parent when projectId not specified via MCP tool" {
         testSDKApplication {
             // Setup: Create test project and Epic
             val projectId = createTestProject(client, "Test Project Inheritance")
@@ -629,14 +620,11 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
 
             // Verify: Story should have same projectId as Epic
             val story = getIssueViaMcp(client, storyId)
-            story["projectId"]?.jsonPrimitive?.content shouldBe projectId
+            story["key"]!!.jsonPrimitive.content shouldStartWith projectKey(client, projectId)
         }
     }
 
-    "should reject creation with non-existent parent ID via MCP tool".config(enabled = false) {
-        // DISABLED (SPI-763): Requires hierarchy validation feature not yet implemented in Streamable HTTP transport
-        // This test expects an error when creating an issue with a non-existent parent ID, but hierarchy validation
-        // is not implemented. Re-enable when hierarchy validation is added.
+    "should reject creation with non-existent parent ID via MCP tool" {
         testSDKApplication {
             // Setup: Create test project
             val projectId = createTestProject(client, "Test Invalid Parent ID")
@@ -655,8 +643,8 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
                             "arguments": {
                                 "title": "Story with fake parent",
                                 "type": "STORY",
-                                "projectId": "$projectId",
-                                "parentId": "$fakeParentId"
+                                "project": "$projectId",
+                                "parent": "$fakeParentId"
                             }
                         }
                     }
@@ -666,11 +654,11 @@ class IssueHierarchyMcpIntegrationTest : StringSpec({
             response.status shouldBe HttpStatusCode.OK
 
             val jsonResponse = Json.parseToJsonElement(response.bodyAsText()).jsonObject
-            val error = jsonResponse["error"]?.jsonObject
-            error.shouldNotBeNull()
+            val refused = jsonResponse["result"]!!.jsonObject
+            refused["isError"]?.jsonPrimitive?.content shouldBe "true"
 
             // Verify error message indicates parent not found
-            val errorMessage = error["message"]?.jsonPrimitive?.content ?: ""
+            val errorMessage = refused["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
             // Error should mention either "not found" or "Issue"
             val hasNotFound = errorMessage.contains("not found", ignoreCase = true)
             val hasIssue = errorMessage.contains("Issue", ignoreCase = true)

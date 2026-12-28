@@ -60,6 +60,12 @@ class ExposedProjectRepository(
 
     companion object {
         private val logger = LoggerFactory.getLogger(ExposedProjectRepository::class.java)
+
+        /**
+         * Whether restoring a project also restores the issues that the same deletion removed.
+         * ADR-008 says children are not auto-restored; see its note before changing this.
+         */
+        private val restoresIssuesWithProject = true
     }
 
     /**
@@ -231,17 +237,19 @@ class ExposedProjectRepository(
     override suspend fun softDelete(id: ProjectId) {
         dbQuery {
             // 1. Verify project exists (throw exception if not)
-            val exists = ProjectsTable
+            val row = ProjectsTable
                 .selectAll()
                 .where { ProjectsTable.id eq id.value }
-                .count() > 0
-
-            if (!exists) {
-                throw ProjectNotFoundException(id.value)
-            }
+                .singleOrNull() ?: throw ProjectNotFoundException(id.value)
 
             // 2. Set deleted_at timestamp on project
             val now = timeProvider.now()
+            // Restore finds a deletion's issues by its time, so deleting again moves theirs along.
+            row[ProjectsTable.deletedAt]?.let { previous ->
+                IssuesTable.update({ (IssuesTable.projectId eq id.value) and (IssuesTable.deletedAt eq previous) }) {
+                    it[deletedAt] = now
+                }
+            }
             ProjectsTable.update({ ProjectsTable.id eq id.value }) {
                 it[deletedAt] = now
             }
@@ -273,7 +281,7 @@ class ExposedProjectRepository(
                 .singleOrNull()
                 ?.get(ProjectsTable.deletedAt) ?: return@dbQuery
 
-            val issues = IssuesTable.update({
+            val issues = if (!restoresIssuesWithProject) 0 else IssuesTable.update({
                 (IssuesTable.projectId eq id.value) and (IssuesTable.deletedAt eq deletedWith)
             }) {
                 it[deletedAt] = null

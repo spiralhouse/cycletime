@@ -22,19 +22,19 @@ class CoreMigrationsTest : StringSpec({
                     "description TEXT, status VARCHAR(50) DEFAULT 'active' NOT NULL, " +
                     "created_at TIMESTAMP NOT NULL, updated_at TIMESTAMP NOT NULL, deleted_at TIMESTAMP)",
                 "CREATE TABLE issues (id VARCHAR(100) PRIMARY KEY, project_id VARCHAR(100), " +
-                    "parent_id VARCHAR(100), title VARCHAR(500) NOT NULL, description TEXT, " +
-                    "type VARCHAR(50) NOT NULL, status VARCHAR(50) NOT NULL, priority INT DEFAULT 0 NOT NULL, " +
+                    "parent_id VARCHAR(100), title VARCHAR(255) NOT NULL, description TEXT, " +
+                    "issue_type VARCHAR(20) NOT NULL, status VARCHAR(50) NOT NULL, priority INT DEFAULT 0 NOT NULL, " +
                     "estimate INT, assignee_id VARCHAR(100), created_at TIMESTAMP NOT NULL, " +
                     "updated_at TIMESTAMP NOT NULL, deleted_at TIMESTAMP)",
-                "CREATE TABLE issue_dependencies (blocker_id VARCHAR(100) NOT NULL, " +
+                "CREATE TABLE issue_dependencies (id VARCHAR(100) PRIMARY KEY, blocker_id VARCHAR(100) NOT NULL, " +
                     "blocked_id VARCHAR(100) NOT NULL, dependency_type VARCHAR(50) NOT NULL, " +
-                    "created_at TIMESTAMP NOT NULL, PRIMARY KEY (blocker_id, blocked_id))",
+                    "created_at TIMESTAMP NOT NULL)",
                 "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p', 'Old App', $at, $at)",
-                "INSERT INTO issues (id, project_id, title, type, status, created_at, updated_at) " +
+                "INSERT INTO issues (id, project_id, title, issue_type, status, created_at, updated_at) " +
                     "VALUES ('i1', 'p', 'one', 'STORY', 'TODO', $at, $at)",
-                "INSERT INTO issues (id, project_id, title, type, status, created_at, updated_at) " +
+                "INSERT INTO issues (id, project_id, title, issue_type, status, created_at, updated_at) " +
                     "VALUES ('i2', 'p', 'two', 'STORY', 'TODO', $at, $at)",
-                "INSERT INTO issue_dependencies VALUES ('i1', 'i2', 'depends', $at)"
+                "INSERT INTO issue_dependencies VALUES ('d1', 'i1', 'i2', 'depends', $at)"
             ).forEach { exec(it) }
         }
 

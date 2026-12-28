@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.application.dto
 
+import io.spiralhouse.cycletime.domain.valueobjects.OneLine
 import io.spiralhouse.cycletime.domain.entities.Issue
 import io.spiralhouse.cycletime.domain.valueobjects.*
 import io.spiralhouse.cycletime.infrastructure.serialization.InstantSerializer
@@ -49,7 +50,7 @@ data class IssueDto(
         fun fromIssue(issue: Issue): IssueDto {
             return IssueDto(
                 id = issue.id,
-                title = issue.title,
+                title = OneLine.clean(issue.title),
                 description = issue.description,
                 type = issue.type,
                 status = issue.status,
@@ -64,7 +65,7 @@ data class IssueDto(
                 priority = issue.priority,
                 number = issue.number,
                 position = issue.position,
-                labels = issue.labels,
+                labels = issue.labels.map(OneLine::clean),
                 blockedReason = issue.blockedReason
             )
         }

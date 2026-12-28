@@ -63,13 +63,16 @@ class DatabaseBackups(
         private const val DAY_MILLIS = 24L * 60 * 60 * 1000
 
         fun write(dataSource: DataSource, file: Path) {
-            val target = file.toAbsolutePath().toString()
+            // Under another name until it is complete, so a half-written one is never listed or restored.
+            val partial = file.resolveSibling("${file.fileName}.partial")
+            val target = partial.toAbsolutePath().toString()
             require('\'' !in target) { "A backup path must not contain a quote: $target" }
             dataSource.connection.use { connection ->
                 connection.autoCommit = true
                 connection.createStatement().use { it.execute("BACKUP TO '$target'") }
             }
-            runCatching { Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------")) }
+            runCatching { Files.setPosixFilePermissions(partial, PosixFilePermissions.fromString("rw-------")) }
+            Files.move(partial, file, StandardCopyOption.ATOMIC_MOVE)
         }
 
         /** Writes the database held in the backup [zip] to [target]. */

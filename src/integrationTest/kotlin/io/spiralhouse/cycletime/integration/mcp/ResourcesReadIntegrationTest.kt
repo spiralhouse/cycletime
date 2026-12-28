@@ -145,8 +145,8 @@ class ResourcesReadIntegrationTest : StringSpec({
                 toolName = "issue_create_issue",
                 arguments = mapOf(
                     "title" to "Test Issue",
-                    "projectId" to projectId,
-                    "issueType" to "Story"
+                    "project" to projectId,
+                    "type" to "story"
                 ),
                 id = 111
             )
@@ -253,8 +253,8 @@ class ResourcesReadIntegrationTest : StringSpec({
                 toolName = "issue_create_issue",
                 arguments = mapOf(
                     "title" to "Specific Test Issue",
-                    "projectId" to projectId,
-                    "issueType" to "Epic"
+                    "project" to projectId,
+                    "type" to "epic"
                 ),
                 id = 131
             )
@@ -490,9 +490,9 @@ class ResourcesReadIntegrationTest : StringSpec({
 
     "should return empty contents array for empty collection" {
         testSDKApplication {
-            // ACT: Read workflows (likely empty in fresh test database)
+            // ACT: Read issues (empty in a fresh test database)
             val readRequest = MCPRequestBuilders.buildResourceReadRequest(
-                uri = "cycletime://workflows",
+                uri = "cycletime://issues",
                 id = 10
             )
             val response = client.sendMCPRequest(readRequest)
@@ -502,11 +502,9 @@ class ResourcesReadIntegrationTest : StringSpec({
 
             val jsonResponse = Json.parseToJsonElement(response.bodyAsText()).jsonObject
             val result = jsonResponse["result"]!!.jsonObject
-            val contents = result["contents"]?.jsonArray
-
-            contents shouldNotBe null
-            // Note: Implementation may return empty array or array with empty JSON array in text
-            // Both are valid MCP responses for empty collections
+            val contents = result["contents"]!!.jsonArray
+            val text = contents.single().jsonObject["text"]!!.jsonPrimitive.content
+            Json.parseToJsonElement(text).jsonObject["totalCount"]!!.jsonPrimitive.content shouldBe "0"
         }
     }
 

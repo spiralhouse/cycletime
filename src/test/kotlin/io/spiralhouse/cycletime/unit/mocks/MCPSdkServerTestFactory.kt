@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.unit.mocks
 
+import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.spiralhouse.cycletime.application.services.IssueApplicationService
 import io.spiralhouse.cycletime.application.services.NextTaskService
 import io.spiralhouse.cycletime.application.services.WorkspaceService
@@ -21,7 +22,6 @@ import io.spiralhouse.cycletime.mcp.tools.DefaultIssueToolProvider
 import io.spiralhouse.cycletime.mcp.tools.DefaultProjectToolProvider
 import io.spiralhouse.cycletime.mcp.tools.DefaultSessionToolProvider
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.transactions.transaction
 
 /**
@@ -50,7 +50,7 @@ object MCPSdkServerTestFactory {
 
         // Create schema
         transaction(database) {
-            SchemaUtils.create(*TableRegistry.ALL_TABLES.toTypedArray())
+            createProductSchema()
         }
 
         // Create time provider

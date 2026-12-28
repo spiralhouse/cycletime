@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.mcp.sdk
 
+import io.spiralhouse.cycletime.domain.valueobjects.OneLine
+import io.spiralhouse.cycletime.domain.exceptions.RefusedException
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.request.*
@@ -274,7 +276,7 @@ class StreamableHttpHandler(
             buildErrorResponse(id, ERROR_CODE_SERVER_ERROR, "Resource not found: $uri")
         } catch (e: Exception) {
             logger.error("Failed to read resource: $uri", e)
-            buildErrorResponse(id, ERROR_CODE_SERVER_ERROR, "Failed to read resource: ${e.message}")
+            buildErrorResponse(id, ERROR_CODE_SERVER_ERROR, "Failed to read resource because of an internal error. See the server log")
         }
     }
 
@@ -375,8 +377,8 @@ class StreamableHttpHandler(
 
     /** Our own refusals say what to do; anything else must not leak internals. */
     private fun failureMessage(error: Throwable): String = when (error) {
-        is ApplicationException, is DomainException, is IllegalArgumentException, is IllegalStateException ->
-            error.message ?: "The request was refused"
+        is ApplicationException, is DomainException, is IllegalArgumentException, is RefusedException ->
+            OneLine.clean(error.message ?: "The request was refused")
         else -> {
             logger.error("Tool failed unexpectedly", error)
             "CycleTime could not do that because of an internal error; nothing was changed. See the server log"

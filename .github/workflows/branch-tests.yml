@@ -29,7 +29,7 @@ jobs:
           - { name: Integration tests, tasks: integrationTest, results: integrationTest }
           - { name: System tests, tasks: systemTest, results: systemTest }
           # koverVerify runs the unit and integration tests once more, to measure their coverage
-          - { name: Detekt and coverage, tasks: detekt koverVerify koverLog, results: unitTest integrationTest }
+          - { name: Detekt and coverage, tasks: detekt koverVerify, results: unitTest integrationTest }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,6 +51,13 @@ jobs:
         run: |
           # shellcheck disable=SC2086
           ./gradlew $TASKS --continue --no-daemon --no-build-cache
+
+      # On its own, so that failing tests do not hide the figure
+      - name: Line coverage of the unit and integration tests
+        if: ${{ !cancelled() && matrix.tasks == 'detekt koverVerify' }}
+        run: |
+          ./gradlew koverLog -x unitTest -x integrationTest --no-daemon --no-build-cache | tee kover.txt
+          grep -i coverage kover.txt >>"$GITHUB_STEP_SUMMARY"
 
       - name: Results
         if: ${{ !cancelled() }}

@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime
 
+import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.spiralhouse.cycletime.domain.entities.Project
@@ -11,7 +12,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.deleteAll
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.transactions.TransactionManager
@@ -37,7 +37,7 @@ class ThreadSafetyQuickTest : StringSpec({
             TransactionManager.defaultDatabase = database
 
             transaction(database) {
-                SchemaUtils.create(ProjectsTable, IssuesTable)
+                createProductSchema()
             }
 
             val mockTimeProvider = MockTimeProvider()

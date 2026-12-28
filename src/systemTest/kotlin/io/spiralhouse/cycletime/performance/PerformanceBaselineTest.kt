@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.performance
 
+import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.shouldBe
@@ -61,7 +62,7 @@ class PerformanceBaselineTest : StringSpec({
     beforeSpec {
         // Initialize database connection (using H2 in-memory for testing)
         database = Database.connect(
-            url = "jdbc:h2:mem:performance_test;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
+            url = "jdbc:h2:mem:performance_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
             driver = "org.h2.Driver"
         )
 
@@ -70,7 +71,7 @@ class PerformanceBaselineTest : StringSpec({
             // Enable query logging for N+1 detection
             addLogger(StdOutSqlLogger)
 
-            SchemaUtils.create(ProjectsTable, IssuesTable, IssueDependenciesTable)
+            createProductSchema()
         }
 
         // Initialize dependencies
@@ -170,7 +171,8 @@ class PerformanceBaselineTest : StringSpec({
                 // Add some blockers (5% of issues have blockers)
                 for (i in 0 until 8) {
                     val blockedIssue = subtasks[i * 12] // Every 12th subtask
-                    val blockingIssue = stories[i * 6] // Every 6th story
+                    // The next story: a task blocked by its own parent story could never start
+                    val blockingIssue = stories[i * 6 + 1]
 
                     issueService.addBlocker(
                         AddBlockerCommand(
@@ -263,8 +265,8 @@ class PerformanceBaselineTest : StringSpec({
 
         // Test batch status updates - follow proper transitions from BACKLOG
         val batchUpdateTime = measureTimeMillis {
-            // Update status for 20 subtasks
-            for (subtask in subtasks.take(20)) {
+            // Update status for 20 subtasks; every sixth is blocked by setup and may not start
+            for (subtask in subtasks.filterIndexed { index, _ -> index % 6 != 0 }.take(20)) {
                 // First move to TODO
                 issueService.updateStatus(
                     UpdateIssueStatusCommand(
@@ -322,8 +324,9 @@ class PerformanceBaselineTest : StringSpec({
             val backlogIssues = issueService.getIssuesByStatus(IssueStatus.BACKLOG)
             val inProgressIssues = issueService.getIssuesByStatus(IssueStatus.IN_PROGRESS)
 
-            backlogIssues.size shouldBe 140 // Most still in BACKLOG after batch update
-            inProgressIssues.size shouldBe 20 // 20 updated in batch operation
+            // 20 subtasks were started, and their 12 stories and 3 epics follow them
+            backlogIssues.size shouldBe 125
+            inProgressIssues.size shouldBe 35
         }
 
         println("List by status time (2 queries): ${listByStatusTime}ms")
