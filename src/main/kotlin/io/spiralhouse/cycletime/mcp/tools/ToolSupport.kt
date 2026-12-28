@@ -1,6 +1,7 @@
 package io.spiralhouse.cycletime.mcp.tools
 
 import io.spiralhouse.cycletime.domain.valueobjects.OneLine
+import io.spiralhouse.cycletime.application.dto.excerpt
 import io.spiralhouse.cycletime.application.services.Board
 import io.spiralhouse.cycletime.application.services.WorkspaceService
 import io.spiralhouse.cycletime.domain.entities.Issue
@@ -180,7 +181,7 @@ internal fun brief(board: Board, issue: Issue): JsonObject {
         "priority" to issue.priority.label(),
         "blockedBy" to board.keys(blockers.take(MAX_BLOCKERS)),
         "blockedByTotal" to blockers.size.takeIf { it > MAX_BLOCKERS },
-        "blocked" to issue.blockedReason
+        "blocked" to excerpt(issue.blockedReason)
     )
 }
 
