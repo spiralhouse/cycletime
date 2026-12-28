@@ -4,6 +4,7 @@ import io.ktor.server.application.Application
 import io.ktor.server.plugins.di.dependencies
 import io.ktor.server.routing.routing
 import io.ktor.util.AttributeKey
+import io.spiralhouse.cycletime.infrastructure.config.RuntimeSettings
 import io.spiralhouse.cycletime.ManagedTeam
 import io.spiralhouse.cycletime.TeamDirectory
 import io.spiralhouse.cycletime.accounts.Role
@@ -49,5 +50,6 @@ private fun fromEnvironment(database: Database, time: TimeProvider): TeamServer 
     val identity = GitHubOAuthIdentity(
         OAuthConfig(config.githubClientId, config.githubClientSecret, "${config.baseUrl}/sign-in/callback")
     )
-    return TeamServer(config, database, time, identity, stripe)
+    val exports = RuntimeSettings.fromEnvironment().home.root.resolve("exports")
+    return TeamServer(config, database, time, identity, stripe, exportFolder = exports)
 }

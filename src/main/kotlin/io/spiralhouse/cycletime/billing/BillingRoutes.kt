@@ -6,7 +6,9 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.http.content.LocalFileContent
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.Path
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
@@ -50,19 +52,31 @@ private suspend fun ApplicationCall.sendExport(
     userId: String,
     teamId: String
 ) {
-    val file = Files.createTempFile("cycletime-export-", ".json")
+    var file: Path? = null
     try {
         gate.serve(this, userId) {
-            export.write(userId, teamId, file)
+            val written = try {
+                export.newFile().also {
+                    file = it
+                    export.write(userId, teamId, it)
+                }
+            } catch (e: IOException) {
+                logger.error("An export could not be written: {}", e.message)
+                respondText(
+                    "The export could not be written; the server's disk may be full. Nothing was changed.",
+                    status = HttpStatusCode.InsufficientStorage
+                )
+                return@serve
+            }
             response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"cycletime-export.json\"")
             response.header(HttpHeaders.CacheControl, "no-store")
             // The place is free again by now; the download itself has its own limit.
             withTimeoutOrNull(export.timeLimit) {
-                respond(LocalFileContent(file.toFile(), ContentType.Application.Json))
+                respond(LocalFileContent(written.toFile(), ContentType.Application.Json))
             } ?: logger.info("Gave up on an export download that took longer than {}", export.timeLimit)
         }
     } finally {
-        Files.deleteIfExists(file)
+        file?.let(Files::deleteIfExists)
     }
 }
 

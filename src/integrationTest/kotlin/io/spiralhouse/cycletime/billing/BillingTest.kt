@@ -1,5 +1,8 @@
 package io.spiralhouse.cycletime.billing
 
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
+import io.spiralhouse.cycletime.accounts.AccountsDb
 import io.spiralhouse.cycletime.infrastructure.database.IssueLabelsTable
 import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
 import io.spiralhouse.cycletime.infrastructure.database.ProjectsTable
@@ -352,6 +355,23 @@ class BillingTest : StringSpec({
                 f.server.gate.used shouldBe 0
             }
         }()
+    }
+
+    "what a killed server left of an export is removed at start, and new ones are private" {
+        TeamFixture().use { fixture ->
+            val folder = Files.createTempDirectory("exports")
+            val left = Files.writeString(folder.resolve("cycletime-export-1.json"), "a team's data")
+            val other = Files.writeString(folder.resolve("notes.txt"), "not ours")
+
+            val export = TeamExport(AccountsDb(fixture.database, fixture.time), folder)
+
+            Files.exists(left) shouldBe false
+            Files.exists(other) shouldBe true
+            val file = export.newFile()
+            Files.getPosixFilePermissions(file) shouldBe PosixFilePermissions.fromString("rw-------")
+            Files.getPosixFilePermissions(folder) shouldBe PosixFilePermissions.fromString("rwx------")
+            folder.toFile().deleteRecursively()
+        }
     }
 
     "live keys are refused unless explicitly allowed, and half a configuration is refused" {
