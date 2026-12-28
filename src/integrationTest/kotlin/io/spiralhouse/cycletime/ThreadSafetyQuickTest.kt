@@ -14,7 +14,6 @@ import kotlinx.coroutines.test.runTest
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.deleteAll
 import org.jetbrains.exposed.sql.transactions.transaction
-import org.jetbrains.exposed.sql.transactions.TransactionManager
 
 /**
  * Quick thread-safety verification test.
@@ -33,9 +32,6 @@ class ThreadSafetyQuickTest : StringSpec({
                 driver = "org.h2.Driver"
             )
             
-            // Set the default database
-            TransactionManager.defaultDatabase = database
-
             transaction(database) {
                 createProductSchema()
             }
