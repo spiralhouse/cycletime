@@ -157,8 +157,8 @@ class DashboardApplicationService(
 
     suspend fun issue(id: IssueId): IssueDetails? {
         val board = issues.board()
-        if (id !in board.graph.byId) return null
-        val issue = unitOfWork.execute { issueRepository.findById(id) } ?: return null
+        val issue = unitOfWork.execute { issueRepository.findById(id) }.takeIf { id in board.graph.byId }
+            ?: return null
         val project = issue.projectId?.let { unitOfWork.execute { projectRepository.findById(it) } }
         return IssueDetails(project, issue, board, workers(listOf(issue))(issue))
     }

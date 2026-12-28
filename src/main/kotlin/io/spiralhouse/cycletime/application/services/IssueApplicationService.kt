@@ -3,7 +3,6 @@ package io.spiralhouse.cycletime.application.services
 import io.spiralhouse.cycletime.domain.exceptions.RefusedException
 import io.spiralhouse.cycletime.application.commands.*
 import io.spiralhouse.cycletime.application.context.currentCaller
-import io.spiralhouse.cycletime.application.dto.ListPage
 import io.spiralhouse.cycletime.application.dto.*
 import io.spiralhouse.cycletime.application.exceptions.*
 import io.spiralhouse.cycletime.domain.entities.Issue
@@ -436,8 +435,8 @@ class IssueApplicationService(
      * @param issueId The issue ID
      * @return IssueHierarchyExtendedDto representing the extended hierarchy
      * @throws io.spiralhouse.cycletime.application.exceptions.IssueNotFoundException if the issue doesn't exist
+     * The issue comes in full; its parent, and one page of its children, without descriptions.
      */
-    /** The issue in full, with its parent and one page of its children without descriptions. */
     suspend fun getIssueHierarchyExtended(issueId: IssueId, page: ListPage = ListPage()): IssueHierarchyExtendedDto {
         return unitOfWork.execute {
             val issue = findIssueOrThrow(issueId)

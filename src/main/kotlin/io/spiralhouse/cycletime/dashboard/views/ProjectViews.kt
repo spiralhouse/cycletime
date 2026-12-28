@@ -91,11 +91,7 @@ fun FlowContent.overview(view: ProjectOverview, now: Instant) {
                     }
                 }
             }
-            val more = view.started.total - view.started.items.size
-            if (more > 0) {
-                val address = address("${projectPath(view.project)}/issues", "status" to "in_progress")
-                p { a(href = address) { +"And $more more. See all in progress" } }
-            }
+            moreStarted(view)
         }
     }
     if (view.top.total > 0) {
@@ -122,6 +118,14 @@ fun FlowContent.overview(view: ProjectOverview, now: Instant) {
                 p { a(href = "${projectPath(view.project)}/issues") { +"And $hidden more. See all issues" } }
             }
         }
+    }
+}
+
+private fun FlowContent.moreStarted(view: ProjectOverview) {
+    val more = view.started.total - view.started.items.size
+    if (more > 0) {
+        val address = address("${projectPath(view.project)}/issues", "status" to "in_progress")
+        p { a(href = address) { +"And $more more. See all in progress" } }
     }
 }
 

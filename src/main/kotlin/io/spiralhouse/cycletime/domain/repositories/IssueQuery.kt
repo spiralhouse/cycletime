@@ -29,10 +29,12 @@ data class IssueQuery(
 /** [ORDER] is the order tasks are picked in when nothing else decides. */
 enum class IssueSort { ORDER, PRIORITY, UPDATED }
 
+private fun IssueQuery.isWithin(issue: Issue): Boolean =
+    (parentId == null || issue.parentId == parentId) && (among == null || issue.projectId in among)
+
 internal fun IssueQuery.matches(issue: Issue): Boolean =
-    (status == null || issue.status == status) &&
-        (parentId == null || issue.parentId == parentId) &&
-        (among == null || issue.projectId in among) &&
+    isWithin(issue) &&
+        (status == null || issue.status == status) &&
         (type == null || issue.type == type) &&
         (priority == null || issue.priority == priority) &&
         (label == null || issue.labels.any { it.equals(label, ignoreCase = true) }) &&
