@@ -84,7 +84,7 @@ we ship does so.
   listens only on the network it shares with the proxy, but whoever can join a container to that
   network reaches it without the proxy and its limits.
 - The proxy tells CycleTime each caller's address, replacing any `X-Forwarded-For` the caller sent.
-- CycleTime gets 512 MB, most of it for the heap. If it runs out it exits and is started again.
+- CycleTime gets 512 MB, half of it for the heap. If it runs out it exits and is started again.
 - CycleTime works on 8 requests of signed-in callers at once, one person on at most half of them;
   `CYCLETIME_CONCURRENT_REQUESTS` changes the number. Further requests wait their turn. One that
   would wait more than 20 seconds, or finds the queue full, is answered `503` before anything is
