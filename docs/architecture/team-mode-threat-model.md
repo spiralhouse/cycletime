@@ -82,8 +82,9 @@ Test files are under `src/integrationTest/kotlin/io/spiralhouse/cycletime/`.
   per address, slow signed-in uploads could). Many addresses together can still fill those 1,000, or
   the 8,000 connections the proxy takes. That stays open and is for the hoster's network protection.
 - A task description is at most 65,536 characters over MCP, the API, the dashboard and sync. The one
-  exception: a restored backup of an earlier version may hold longer ones, and an answer with one of
-  about a megabyte takes enough memory for a few of them to stop a server of the shipped size.
+  exception: a restored backup of an earlier version may hold longer ones. An answer with one of
+  about a megabyte takes many times the memory: a few hundred such calls stopped a 512 MB server,
+  and did not stop a 768 MB one in the same measurement (cgroup v1).
 - A proxy that only passes bytes on, or none, leaves the server writing to whoever does not read:
   200 such connections, with no sign-in, exhaust the heap. The shipped proxy cuts a caller that
   stops reading off after a minute or two.
@@ -91,6 +92,12 @@ Test files are under `src/integrationTest/kotlin/io/spiralhouse/cycletime/`.
   signed-in callers at once, one person on half of them; further ones wait or get 503
   (`accounts/WorkGate.kt`). Callers with several accounts can keep all places busy, and then others
   wait; just after a start, while Java warms up, that was up to 13 s in our measurement.
+- Memory, measured: the shipped compose set-up with 10,000 tasks on GitHub's Linux (cgroup v2,
+  which counts socket buffers), 200 and 1,000 callers from 8 accounts asking for the largest page,
+  the largest tool answer and the next task, reading their answers or not, while another person
+  worked. At 512 MB the peak was 425 MB (83 %, of which up to 35 MB socket buffers) and at 768 MB
+  562 MB (73 %); neither restarted, and the other person was always answered, at the slowest in 3.0
+  and 1.9 s. We ship 768 MB, because 83 % leaves too little room.
 - MCP sessions are limited per signed-in person: 120 new a minute and 100 held, 10,000 held on the
   server. Past a limit the one idle longest is ended, from whoever holds most, and nobody is
   refused. The count is kept in memory and starts again with the server.

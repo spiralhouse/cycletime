@@ -56,7 +56,7 @@ This is not a problem. CycleTime takes a free port instead, and sessions find it
 A folder is linked to one project. If a folder has no project and there is only one, CycleTime uses that one. If there are several, it asks. Tell Claude which project belongs to this folder, or ask it to create a new one.
 
 **"another session is working on it", but there is no other session**
-A task belongs to the session that started it. It is released when that session ends, or after 30 minutes of silence. If you are sure, tell Claude to start the task anyway. It then has to pass a reason, which is kept.
+A task belongs to the session that started it. It is released when that session ends, or after 30 minutes of silence. If you are sure, tell Claude to start the task anyway. It then has to pass a reason, which is kept. With an agent connected over plain HTTP (a team server), your own earlier session never stands in your way: starting the task moves it over.
 
 **"Nothing is ready to start"**
 Every open task waits for something. The answer lists what. Often a task is marked as blocked and nobody has lifted it: tell Claude "DS-5 can go on now".

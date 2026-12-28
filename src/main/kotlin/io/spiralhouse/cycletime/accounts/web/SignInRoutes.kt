@@ -6,6 +6,7 @@ import io.ktor.server.response.respondRedirect
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.spiralhouse.cycletime.infrastructure.auth.SignedOutEverywhereKey
 import io.spiralhouse.cycletime.accounts.AccountService
 import io.spiralhouse.cycletime.accounts.CredentialService
 import io.spiralhouse.cycletime.accounts.RateLimiter
@@ -85,6 +86,7 @@ fun Route.signInRoutes(
         call.handlingAccountErrors {
             val (signedIn, _) = auth.form(call)
             credentials.signOutEverywhere(signedIn.user.id)
+            call.application.attributes.getOrNull(SignedOutEverywhereKey)?.endSessions(signedIn.user.id)
             auth.signOut(call)
             call.seeOther("/sign-in")
         }

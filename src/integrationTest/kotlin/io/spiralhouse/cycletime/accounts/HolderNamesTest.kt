@@ -208,11 +208,11 @@ class HolderNamesTest : StringSpec({
         names {
             agent(ann).call("issue_start_issue", "id" to "APP-1")
             val second = agent(ann, program = null)
-            second.call("issue_complete_issue", "id" to "APP-1") shouldContain
-                "another session of yours is working on it (Claude Code, just now)"
             second.call("session_get_next_task", "project" to "APP") shouldContain "APP-1 One (another session of yours)"
             move(ann, BOARD, "in_progress", "todo") shouldContain "another session of yours is working on it"
             page(ann, TASK) shouldContain "Another session of yours (Claude Code)"
+            second.call("issue_complete_issue", "id" to "APP-1") shouldContain
+                "APP-1 taken over from another session of yours (Claude Code, last heard just now)"
         }
     }
 

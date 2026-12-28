@@ -85,7 +85,9 @@ we ship does so.
   listens only on the network it shares with the proxy, but whoever can join a container to that
   network reaches it without the proxy and its limits.
 - The proxy tells CycleTime each caller's address, replacing any `X-Forwarded-For` the caller sent.
-- CycleTime gets 512 MB, half of it for the heap. If it runs out it exits and is started again.
+- CycleTime gets 768 MB, half of it for the heap. If it runs out it exits and is started again.
+  Under the heaviest load we put on it (10,000 tasks, up to 1,000 callers, many of them not reading
+  their answers) it peaked at 562 MB; the machine needs room for that and for the proxy.
 - CycleTime works on 8 requests of signed-in callers at once, one person on at most half of them;
   `CYCLETIME_CONCURRENT_REQUESTS` changes the number. Further requests wait their turn. One that
   would wait more than 20 seconds, or finds the queue full, is answered `503` before anything is
@@ -210,6 +212,9 @@ repository, and have your service manager restart the server when it exits.
 
   Then run `/mcp` in Claude Code and authenticate. The browser asks which team the agent may use.
   An agent stays signed in for 90 days, or until it has been idle for 30, then asks again.
+- A closed or reconnected Claude Code does not lock you out of a task it had started: your next
+  session is told to start it again, and that moves it over. Teammates are refused while it is held
+  ([who holds a task](../reference/next-task.md#who-holds-a-task)).
 - For a machine without a browser, make an access token on the team's Access tokens page. It is
   shown once, belongs to one team, and stops working when revoked or when its owner leaves. Use it
   with `--header "Authorization: Bearer <token>"` on the `claude mcp add` command.

@@ -32,6 +32,13 @@ object Migrations {
         Migration(52, "session client names") {
             exec("ALTER TABLE client_sessions ADD COLUMN IF NOT EXISTS client_name VARCHAR(100)")
         },
-        Accounts53
+        Accounts53,
+        Migration(54, "tasks taken over between a person's sessions") {
+            exec(
+                "CREATE TABLE IF NOT EXISTS task_takeovers (issue_id VARCHAR(100) NOT NULL, " +
+                    "client_session VARCHAR(200) NOT NULL, program VARCHAR(100), taken_at TIMESTAMP NOT NULL, " +
+                    "PRIMARY KEY (issue_id, client_session))"
+            )
+        }
     )
 }

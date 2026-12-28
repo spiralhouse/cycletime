@@ -204,8 +204,12 @@ class DefaultIssueToolProvider(
             workspaces,
             ToolHints(idempotent = true)
         ) { args ->
-            val (board, issue) = issueService.startIssue(id(args), args.flag("force"), args.text("reason"))
-            compact("started" to board.key(issue), "title" to issue.title)
+            val started = issueService.startIssue(id(args), args.flag("force"), args.text("reason"))
+            compact(
+                "started" to started.board.key(started.issue),
+                "title" to started.issue.title,
+                "takenOver" to told(started.takenOver)
+            )
         },
         tool(
             "complete_issue",
@@ -220,6 +224,7 @@ class DefaultIssueToolProvider(
             val next = result.issue.projectId?.let { describeNext(nextTasks, issueService, it, claim = false) }
             compact(
                 "done" to board.key(result.issue),
+                "takenOver" to told(result.takenOver),
                 "parentsDone" to board.keys(result.parentsDone),
                 "canceled" to board.keys(result.canceled.take(MAX_NAMED)),
                 "canceledTotal" to result.canceled.size.takeIf { it > MAX_NAMED },
@@ -252,6 +257,9 @@ class DefaultIssueToolProvider(
             brief(board, issue)
         }
     )
+
+    private fun told(takenOver: List<String>): String? =
+        takenOver.takeIf { it.isNotEmpty() }?.joinToString("; ")
 
     private suspend fun id(args: Args): IssueId = issueService.resolveId(args.required("id"))
 
@@ -443,6 +451,7 @@ class DefaultIssueToolProvider(
             if (args.clears("estimate")) add(IssueField.ESTIMATE)
             if (args.clears("position")) add(IssueField.POSITION)
         }
+        var takenOver = emptyList<String>()
         issueService.updateIssue(
             UpdateIssueCommand(
                 id = id,
@@ -461,8 +470,9 @@ class DefaultIssueToolProvider(
                 force = args.flag("force"),
                 reason = args.text("reason")
             )
-        )
-        return line(id)
+        ) { takenOver = it }
+        val line = line(id)
+        return told(takenOver)?.let { JsonObject(line + ("takenOver" to JsonPrimitive(it))) } ?: line
     }
 
     private companion object {

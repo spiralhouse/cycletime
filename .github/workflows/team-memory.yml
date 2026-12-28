@@ -1,30 +1,24 @@
 # Does the team server, as docker-compose.team.yml ships it, stay inside its memory? GitHub's Linux
 # machines use cgroup v2, which charges a container for its socket buffers too.
-# Runs when this file changes on the integration branch, and by hand. Publishes and uploads nothing.
+# Runs by hand only. Publishes and uploads nothing.
 name: Team server memory
 
 on:
   workflow_dispatch:
     inputs:
+      memory:
+        description: Memory limit of the server, such as 512m (empty = as shipped)
       java_options:
         description: JAVA_TOOL_OPTIONS of the server (empty = as shipped)
-  push:
-    branches: [claude/dreamy-ritchie-a0cziu]
-    paths: ['.github/workflows/team-memory.yml']
 
 permissions:
   contents: read
 
 jobs:
   memory:
-    name: ${{ matrix.memory }}
+    name: Worst cases
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        # The server's container, with half of it for the heap as shipped
-        memory: ['512m', '768m']
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,6 +38,6 @@ jobs:
 
       - name: Worst cases against the running set-up
         env:
-          MEMORY: ${{ matrix.memory }}
+          MEMORY: ${{ inputs.memory }}
           JAVA_OPTIONS: ${{ inputs.java_options }}
         run: scripts/test-team-memory.sh

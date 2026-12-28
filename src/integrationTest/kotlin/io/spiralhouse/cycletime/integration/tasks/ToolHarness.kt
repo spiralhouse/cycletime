@@ -1,6 +1,7 @@
 package io.spiralhouse.cycletime.integration.tasks
 
 import io.spiralhouse.cycletime.test.utils.createProductSchema
+import io.spiralhouse.cycletime.application.context.McpSession
 import io.spiralhouse.cycletime.application.context.Principal
 import io.spiralhouse.cycletime.application.context.RequestContext
 import io.spiralhouse.cycletime.application.services.IssueApplicationService
@@ -66,10 +67,17 @@ class ToolHarness(
 
     fun close() = TransactionManager.closeAndUnregister(database)
 
-    /** One agent session working in one folder. */
-    inner class Agent(val session: String, private val folder: String? = "/work/app") {
+    /**
+     * One agent session working in one folder. [session] is the name its claims are held under;
+     * by default that of a bridge, which says when it ends.
+     */
+    inner class Agent(
+        val session: String,
+        private val folder: String? = "/work/app",
+        private val person: Principal = Principal.local
+    ) {
         suspend fun <T> inContext(block: suspend () -> T): T =
-            withContext(RequestContext(Principal.local, folder, session)) { block() }
+            withContext(RequestContext(person, folder, session) + McpSession(session, "Claude Code")) { block() }
 
         suspend fun tryCall(name: String, vararg args: Pair<String, Any?>): Result<JsonElement> = inContext {
             val tool = tools.getValue(name)

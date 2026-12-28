@@ -168,6 +168,16 @@ object ClientSessionsTable : Table("client_sessions") {
     override val primaryKey = PrimaryKey(id)
 }
 
+/** Which session a task was taken from by another one of the same person. */
+object TaskTakeoversTable : Table("task_takeovers") {
+    val issueId = varchar("issue_id", 100)
+    val clientSession = varchar("client_session", 200)
+    val program = varchar("program", 100).nullable()
+    val takenAt = timestamp("taken_at")
+
+    override val primaryKey = PrimaryKey(issueId, clientSession)
+}
+
 /**
  * Central registry for all database tables.
  *
@@ -195,6 +205,7 @@ object TableRegistry {
         AuditLogsTable,
         WorkspacesTable,
         ClientSessionsTable,
+        TaskTakeoversTable,
         SettingsTable,
 
         // Tables with dependencies on ProjectsTable

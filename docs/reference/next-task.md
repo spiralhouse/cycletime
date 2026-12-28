@@ -56,6 +56,13 @@ task is waiting for.
   description never has a name, because a tracker may show it to people outside the team.
 - A task you start on the dashboard is held for you in the same way, and your own agent is told
   that it was started there.
+- An agent connected over plain HTTP, without the plugin, cannot say when its session is over. So
+  what your own such session holds does not refuse your other sessions: starting or finishing the
+  task moves it there, and the answer says so. The earlier session is told when it next touches the
+  task, and changes nothing unless it starts the task again. Asking for the next task still does not
+  hand it out; the answer says to start it if that session is over. Teammates are refused as above.
+- When the server ends a session itself (a person holds too many, or signs out everywhere), its
+  tasks are offered to that person first. Others wait until the hold would have run out.
 - A reservation ends when you finish, block or release the task, or when your session ends or
   dies. On your own machine a session that is alive keeps its tasks, however long it is
   silent. On a team server without a heartbeat it lapses after 30 silent minutes.

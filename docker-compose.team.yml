@@ -36,13 +36,14 @@ services:
     build: .
     image: cycletime-team
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 768m
     environment:
       CYCLETIME_MODE: team
       CYCLETIME_TRUST_PROXY: "true"
       HOST: cycletime-listen
-      # Half of the 512 MB for the heap: Java needs about 200 MB beside it, and with a larger heap the
-      # container is killed under load. A restart instead of limping on if the heap runs out.
+      # Half of the 768 MB for the heap: Java needs about 200 MB beside it, the kernel some for
+      # connections, and with a larger heap the container is killed under load. A restart instead of
+      # limping on if the heap runs out.
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=50 -XX:+ExitOnOutOfMemoryError"
       CYCLETIME_BASE_URL: ${CYCLETIME_BASE_URL:?set CYCLETIME_BASE_URL to the https address people use}
       SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET to at least 32 random characters}
