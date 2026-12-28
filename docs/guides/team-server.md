@@ -40,6 +40,18 @@ The server refuses to start when a required setting is missing. There are no def
 Set `CYCLETIME_TEAM_CREATORS` or sign in and create the first team straight after the first start:
 until a team exists, whoever signs in first may create it.
 
+## Starting it
+
+```bash
+./gradlew buildFatJar
+CYCLETIME_MODE=team CYCLETIME_BASE_URL=https://tasks.example.com \
+  java -jar build/libs/<the -all jar> serve
+```
+
+Set the other variables from the table the same way, from a secret store rather than a script in the
+repository. The server listens on `0.0.0.0:8080` (`HOST` and `CYCLETIME_PORT` change that). Its
+database is a file under `CYCLETIME_HOME`; back that folder up.
+
 ## People and agents
 
 - Sign in at `<address>/sign-in`. A signed-in person who belongs to no team sees nothing.
@@ -55,7 +67,8 @@ until a team exists, whoever signs in first may create it.
 
   Then run `/mcp` in Claude Code and authenticate. The browser asks which team the agent may use.
 - For a machine without a browser, make an access token on the team's Access tokens page. It is
-  shown once, belongs to one team, and stops working when revoked or when its owner leaves.
+  shown once, belongs to one team, and stops working when revoked or when its owner leaves. Use it
+  with `--header "Authorization: Bearer <token>"` on the `claude mcp add` command.
 
 ## Keeping teams apart
 

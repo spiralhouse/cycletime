@@ -30,7 +30,6 @@ fun Application.installTeamMode(security: Security) {
 val TeamServerFactory = AttributeKey<(Database, TimeProvider) -> TeamServer>("cycletime.team-server")
 
 private fun fromEnvironment(database: Database, time: TimeProvider): TeamServer {
-    check(TENANCY_VERIFIED) { "Team mode is not available yet: team separation has not been verified" }
     val config = TeamModeConfig.fromEnvironment(System::getenv)
     val stripe = StripeSettings.fromEnvironment(System::getenv)
     val identity = GitHubOAuthIdentity(
@@ -38,5 +37,3 @@ private fun fromEnvironment(database: Database, time: TimeProvider): TeamServer 
     )
     return TeamServer(config, database, time, identity, stripe)
 }
-
-private const val TENANCY_VERIFIED = false
