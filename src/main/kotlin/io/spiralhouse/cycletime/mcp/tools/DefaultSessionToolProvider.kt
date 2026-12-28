@@ -5,7 +5,6 @@ import io.spiralhouse.cycletime.application.services.NextTaskResult
 import io.spiralhouse.cycletime.application.services.NextTaskService
 import io.spiralhouse.cycletime.application.services.WorkspaceService
 import io.spiralhouse.cycletime.application.services.Board
-import io.spiralhouse.cycletime.domain.services.NextTaskRule
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
 import kotlinx.serialization.json.JsonObject
 
@@ -51,22 +50,7 @@ internal suspend fun describeNext(
     val board = Board(result.graph, issueService.prefixes())
     val choice = result.choice ?: return nothingReady(board, result)
     val issue = choice.issue
-    val urgency = result.graph.urgency(issue)
     val parent = result.graph.ancestors(issue).firstOrNull()
-    val why = when (choice.why) {
-        NextTaskRule.Why.RESUME_OWN -> "resume: you already have it in progress"
-        NextTaskRule.Why.RESUME_INTERRUPTED ->
-            "resume: interrupted, the session that had it ended or went quiet before finishing"
-        NextTaskRule.Why.NEW -> {
-            val inherited = urgency.inheritedFrom
-            when {
-                inherited != null ->
-                    "${urgency.priority.name.lowercase()} because ${board.key(inherited)} is waiting for it"
-                urgency.priority.label() != null -> "most urgent ready task (${urgency.priority.label()})"
-                else -> "first ready task in project order"
-            }
-        }
-    }
     return compact(
         "task" to compact(
             "key" to board.key(issue),
@@ -78,7 +62,7 @@ internal suspend fun describeNext(
             "parent" to parent?.let { "${board.key(it)} ${it.title}" },
             "description" to issue.description
         ),
-        "why" to why,
+        "why" to result.why(board),
         "ready" to choice.readyCount,
         "alsoInProgress" to result.othersInProgress.map { "${board.key(it)} ${it.title} (another session)" },
         "done" to "${result.total - result.unfinished}/${result.total}",

@@ -177,6 +177,12 @@ class IssueApplicationService(
     suspend fun updateIssue(command: UpdateIssueCommand): IssueDto = write { work ->
         var issue = work.get(command.id)
         val caller = currentCaller()
+        if (command.expectedStatus != null && command.expectedStatus != issue.status) {
+            throw StatusChangeRefusedException(
+                "${work.name(issue)} was not changed: it moved to " +
+                    "${issue.status.getDisplayName().lowercase()} in the meantime."
+            )
+        }
 
         val clearParent = IssueField.PARENT in command.clear
         val moved = (command.parentId != null && command.parentId != issue.parentId) ||
@@ -874,9 +880,9 @@ class IssueApplicationService(
             val verb = if (finishing) "complete" else "start"
             if (refusals.isNotEmpty()) {
                 if (!force) {
-                    throw BusinessRuleViolationException(
-                        "Cannot $verb ${name(issue)}: ${refusals.joinToString("; ")}. " +
-                            "Fix that, or pass force=true with a reason"
+                    throw StatusChangeRefusedException(
+                        "Cannot $verb ${name(issue)}: ${refusals.joinToString("; ")}.",
+                        " Fix that, or pass force=true with a reason"
                     )
                 }
                 val note = "Forced $verb (${refusals.joinToString("; ")}): $reason"

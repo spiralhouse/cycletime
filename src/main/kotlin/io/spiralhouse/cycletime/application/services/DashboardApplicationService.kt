@@ -1,300 +1,235 @@
 package io.spiralhouse.cycletime.application.services
 
-import io.spiralhouse.cycletime.dashboard.dto.*
+import io.spiralhouse.cycletime.application.commands.UpdateIssueCommand
+import io.spiralhouse.cycletime.application.context.currentRequestContext
+import io.spiralhouse.cycletime.dashboard.dto.IssueViewDTO
+import io.spiralhouse.cycletime.dashboard.dto.ProjectHierarchyDTO
+import io.spiralhouse.cycletime.dashboard.dto.ProjectViewDTO
 import io.spiralhouse.cycletime.dashboard.mappers.DashboardMapper
+import io.spiralhouse.cycletime.domain.entities.Issue
+import io.spiralhouse.cycletime.domain.entities.Project
+import io.spiralhouse.cycletime.domain.repositories.AgentStateRepository
+import io.spiralhouse.cycletime.domain.repositories.IssueQuery
 import io.spiralhouse.cycletime.domain.repositories.IssueRepository
 import io.spiralhouse.cycletime.domain.repositories.ProjectRepository
+import io.spiralhouse.cycletime.domain.repositories.ProjectSummary
+import io.spiralhouse.cycletime.domain.repositories.Slice
 import io.spiralhouse.cycletime.domain.repositories.UnitOfWork
+import io.spiralhouse.cycletime.domain.services.TaskGraph
 import io.spiralhouse.cycletime.domain.services.TimeProvider
-import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
 import io.spiralhouse.cycletime.domain.valueobjects.IssueId
-import kotlin.time.Duration.Companion.minutes
+import io.spiralhouse.cycletime.domain.valueobjects.IssueStatus
+import io.spiralhouse.cycletime.domain.valueobjects.IssueType
+import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
+import kotlinx.coroutines.withContext
+import java.util.UUID
 
-/**
- * Application service for dashboard operations with intelligent caching.
- *
- * This service provides optimized data access for dashboard views through:
- * - **Smart Caching**: LRU cache with TTL for frequently accessed data
- * - **Batch Loading**: Minimizes database queries through efficient loading patterns
- * - **Hierarchy Building**: Constructs project/issue hierarchies without N+1 queries
- * - **Statistics**: Computes dashboard metrics from cached data
- *
- * ## Design Principles:
- * - **Performance**: Cache-first strategy reduces database load
- * - **Freshness**: Configurable TTL ensures data relevance
- * - **Consistency**: Explicit cache invalidation on data changes
- * - **Testability**: Injected dependencies enable comprehensive testing
- *
- * ## Caching Strategy:
- * - Project lists cached for 5 minutes
- * - Project hierarchies cached for 5 minutes
- * - Story subtasks cached for 3 minutes (more dynamic)
- * - Manual invalidation on project updates
- *
- * ## Usage Example:
- * ```kotlin
- * val service = DashboardApplicationService(
- *     projectRepository,
- *     issueRepository,
- *     unitOfWork,
- *     dashboardCache,
- *     timeProvider
- * )
- *
- * val projects = service.listProjects()
- * val hierarchy = service.getProjectHierarchy(projectId)
- * val subtasks = service.getStorySubtasks(storyId)
- * ```
- *
- * ## Thread Safety:
- * All methods are thread-safe through underlying cache and repository implementations.
- *
- * @property projectRepository Repository for project data access
- * @property issueRepository Repository for issue data access
- * @property unitOfWork Transaction coordinator for database operations
- * @property dashboardCache LRU cache with TTL for dashboard data
- * @property timeProvider Time provider for health status timestamps
- */
+/** How many tasks (issues without subtasks) are over, and how many there are. */
+data class Progress(val done: Int, val canceled: Int, val total: Int) {
+    val finished: Int get() = done + canceled
+
+    companion object {
+        fun of(tasks: Collection<Issue>) = of(tasks.groupingBy { it.status }.eachCount())
+
+        fun of(counts: Map<IssueStatus, Int>) =
+            Progress(counts[IssueStatus.DONE] ?: 0, counts[IssueStatus.CANCELED] ?: 0, counts.values.sum())
+    }
+}
+
+data class ProjectRow(val project: ProjectSummary, val progress: Progress)
+
+/** Who is on a started task: this user from the dashboard, a live agent session, or nobody any more. */
+enum class Worker { SELF, OTHER, NOBODY }
+
+data class ProjectOverview(
+    val project: Project,
+    val board: Board,
+    /** What the next agent to ask would be given. */
+    val next: NextTaskResult,
+    val progress: Progress,
+    val started: List<Pair<Issue, Worker>>,
+    /** The issues without a parent, each with the progress of the tasks under it. */
+    val top: Slice<Pair<Issue, Progress>>
+)
+
+/** One page of a project's issues. [board] knows their blockers and parents, and nothing else. */
+data class IssueList(
+    val project: Project,
+    val query: IssueQuery,
+    val issues: Slice<Issue>,
+    val board: Board,
+    val labels: List<String>
+)
+
+data class ProjectBoard(
+    val project: Project,
+    val board: Board,
+    val columns: Map<IssueStatus, Slice<Issue>>,
+    val canceled: Int
+)
+
+data class IssueDetails(val project: Project?, val issue: Issue, val board: Board, val worker: Worker)
+
+/** What the dashboard shows. Everything is read afresh, so it is what an agent would see now. */
 class DashboardApplicationService(
     private val projectRepository: ProjectRepository,
     private val issueRepository: IssueRepository,
     private val unitOfWork: UnitOfWork,
-    private val dashboardCache: DashboardCache,
+    private val issues: IssueApplicationService,
+    private val nextTasks: NextTaskService,
+    private val agentState: AgentStateRepository,
     private val timeProvider: TimeProvider
 ) {
+    suspend fun projects(text: String?, offset: Int, limit: Int): Slice<ProjectRow> = unitOfWork.execute {
+        val page = projectRepository.page(text, offset, limit)
+        val counts = issueRepository.taskCounts(page.items.map { it.id })
+        Slice(page.items.map { ProjectRow(it, Progress.of(counts[it.id].orEmpty())) }, page.total)
+    }
+
+    /** The project with this key or id. */
+    suspend fun findProject(ref: String): Project? = unitOfWork.execute {
+        if (isUuid(ref)) {
+            projectRepository.findById(ProjectId.fromString(ref))
+        } else {
+            projectRepository.findByKey(ref.uppercase())
+        }
+    }
+
+    suspend fun overview(project: Project): ProjectOverview {
+        // Asked as nobody in particular: work that someone holds is not on offer.
+        val next = asSession(ONLOOKER) { nextTasks.next(project.id, claim = false) }
+        val graph = next.graph
+        val mine = graph.byId.values.filter { it.projectId == project.id }
+        val tasks = mine.filter { graph.isLeaf(it) }
+        val top = mine.filter { it.parentId == null || it.parentId !in graph.byId }.sortedWith(TaskGraph.projectOrder)
+        val started = tasks.filter { it.status == IssueStatus.IN_PROGRESS }.sortedWith(TaskGraph.projectOrder)
+        val worker = workers(started)
+        return ProjectOverview(
+            project = project,
+            board = Board(graph, issues.prefixes()),
+            next = next,
+            progress = Progress.of(tasks),
+            started = started.map { it to worker(it) },
+            top = Slice(top.take(MAX_TOP).map { it to Progress.of(tasksUnder(graph, it)) }, top.size)
+        )
+    }
+
+    suspend fun issues(project: Project, query: IssueQuery): IssueList = unitOfWork.execute {
+        var page = issueRepository.page(query)
+        var shown = query
+        if (page.items.isEmpty() && page.total > 0) {
+            // Past the end, because the list got shorter: show the last page there is.
+            shown = query.copy(offset = (page.total - 1) / query.limit * query.limit)
+            page = issueRepository.page(shown)
+        }
+        IssueList(
+            project, shown, page,
+            Board(TaskGraph(withSurroundings(page.items)), issues.prefixes()),
+            issueRepository.labels(project.id)
+        )
+    }
+
+    suspend fun board(project: Project): ProjectBoard {
+        val board = issues.board()
+        val graph = board.graph
+        val tasks = graph.byId.values.filter { it.projectId == project.id && graph.isLeaf(it) }
+        val asPicked = compareByDescending<Issue> { graph.urgency(it).priority.level }.then(TaskGraph.projectOrder)
+        val latest = compareByDescending<Issue> { it.updatedAt }.then(TaskGraph.projectOrder)
+        val byStatus = tasks.groupBy { it.status }
+        return ProjectBoard(
+            project,
+            board,
+            COLUMNS.associateWith { status ->
+                val column = byStatus[status].orEmpty()
+                val order = if (status == IssueStatus.DONE) latest else asPicked
+                Slice(column.sortedWith(order).take(MAX_CARDS), column.size)
+            },
+            canceled = byStatus[IssueStatus.CANCELED].orEmpty().size
+        )
+    }
+
+    suspend fun issue(id: IssueId): IssueDetails? {
+        val board = issues.board()
+        val issue = board.graph.byId[id] ?: return null
+        val project = issue.projectId?.let { unitOfWork.execute { projectRepository.findById(it) } }
+        return IssueDetails(project, issue, board, workers(listOf(issue))(issue))
+    }
+
+    /**
+     * Moves a task by the same rules an agent works under. Starting it claims it for this user.
+     * @param seen the status it had on the page; the move is refused when that is out of date
+     */
+    suspend fun move(id: IssueId, seen: IssueStatus, to: IssueStatus) {
+        asSession(self()) {
+            issues.updateIssue(UpdateIssueCommand(id = id, status = to, expectedStatus = seen))
+        }
+    }
+
+    // The JSON API under /api/v1/dashboard
+
+    suspend fun listProjects(): List<ProjectViewDTO> = unitOfWork.execute {
+        DashboardMapper.toProjectViews(projectRepository.findAll())
+    }
+
+    /** @throws IllegalArgumentException when there is no such project */
+    suspend fun getProjectHierarchy(projectId: ProjectId): ProjectHierarchyDTO = unitOfWork.execute {
+        val project = requireNotNull(projectRepository.findById(projectId)) { "Project not found: ${projectId.value}" }
+        DashboardMapper.toProjectHierarchy(project, issueRepository.findByProject(projectId))
+    }
+
+    /** @throws IllegalArgumentException when there is no such story */
+    suspend fun getStorySubtasks(storyId: IssueId): List<IssueViewDTO> = unitOfWork.execute {
+        val story = issueRepository.findById(storyId)?.takeIf { it.type == IssueType.STORY }
+        requireNotNull(story) { "Story not found: ${storyId.value}" }
+        DashboardMapper.toIssueViews(issueRepository.findByParent(storyId))
+    }
+
+    /** [shown] with their ancestors and everything that blocks any of these. */
+    private suspend fun withSurroundings(shown: List<Issue>): Collection<Issue> {
+        val known = shown.associateByTo(LinkedHashMap()) { it.id }
+        var missing = shown.mapNotNull { it.parentId }.filter { it !in known }
+        while (missing.isNotEmpty()) {
+            val parents = issueRepository.findByIds(missing)
+            parents.forEach { known[it.id] = it }
+            missing = parents.mapNotNull { it.parentId }.filter { it !in known }
+        }
+        val blockers = known.values.flatMap { it.blockedBy }.filter { it !in known }
+        if (blockers.isNotEmpty()) issueRepository.findByIds(blockers).forEach { known[it.id] = it }
+        return known.values
+    }
+
+    private fun tasksUnder(graph: TaskGraph, issue: Issue): List<Issue> {
+        val children = graph.children(issue)
+        return if (children.isEmpty()) listOf(issue) else children.flatMap { tasksUnder(graph, it) }
+    }
+
+    private suspend fun workers(tasks: List<Issue>): (Issue) -> Worker {
+        val self = self()
+        val held = unitOfWork.execute { heldByOthers(tasks, self, agentState, timeProvider) }
+        return {
+            when {
+                it.claimedBy == self && !it.isInterrupted -> Worker.SELF
+                it.id in held -> Worker.OTHER
+                else -> Worker.NOBODY
+            }
+        }
+    }
+
+    /** The name this user's own claims carry. */
+    private suspend fun self(): String = "dashboard:${currentRequestContext()?.principal?.userId ?: "unknown"}"
+
+    private suspend fun <T> asSession(session: String, block: suspend () -> T): T {
+        val context = checkNotNull(currentRequestContext()) { "The dashboard needs a signed-in user" }
+        return withContext(context.copy(clientSession = session)) { block() }
+    }
+
     companion object {
-        // Cache keys
-        private const val PROJECTS_LIST_KEY = "dashboard:projects:all"
-        private const val PROJECT_HIERARCHY_PREFIX = "dashboard:project"
-        private const val STORY_SUBTASKS_PREFIX = "dashboard:story"
-        private const val SERVICE_HEALTH_KEY = "dashboard:health"
+        /** The board's columns. Canceled tasks are not work any more, so the board only counts them. */
+        val COLUMNS = IssueStatus.entries - IssueStatus.CANCELED
+        const val MAX_CARDS = 50
+        const val MAX_TOP = 50
+        private const val ONLOOKER = "dashboard-onlooker"
 
-        // Cache TTLs
-        private val PROJECTS_LIST_TTL = 5.minutes
-        private val PROJECT_HIERARCHY_TTL = 5.minutes
-        private val STORY_SUBTASKS_TTL = 3.minutes
-        private val SERVICE_HEALTH_TTL = 1.minutes
-    }
-
-    /**
-     * Lists all projects with basic information.
-     *
-     * Returns a cached list of all projects in the system optimized for
-     * dashboard display. Uses batch loading to minimize database queries.
-     *
-     * ## Caching:
-     * - Cached for 5 minutes
-     * - Invalidated on project creation/deletion
-     * - Key: "dashboard:projects:all"
-     *
-     * ## Performance:
-     * - Single database query for all projects
-     * - No N+1 query issues
-     * - Minimal DTO conversion overhead
-     *
-     * @return List of project view DTOs
-     */
-    suspend fun listProjects(): List<ProjectViewDTO> {
-        return dashboardCache.getOrPut(
-            key = PROJECTS_LIST_KEY,
-            ttl = PROJECTS_LIST_TTL
-        ) {
-            unitOfWork.execute {
-                val projects = projectRepository.findAll()
-                DashboardMapper.toProjectViews(projects)
-            }
-        }
-    }
-
-    /**
-     * Retrieves complete project hierarchy with organized issues.
-     *
-     * Builds a hierarchical view of a project with:
-     * - Project metadata
-     * - Epics with their stories and subtasks
-     * - Orphaned stories (stories without epic parents)
-     * - Statistical summary (counts, estimates)
-     *
-     * ## Caching:
-     * - Cached for 5 minutes per project
-     * - Invalidated when project or its issues change
-     * - Key pattern: "dashboard:project:{id}:hierarchy"
-     *
-     * ## Performance:
-     * - Two database queries: project + all issues
-     * - Hierarchy built in-memory (no additional queries)
-     * - Handles large issue sets efficiently
-     *
-     * ## Orphaned Story Handling:
-     * Stories without epic parents or with invalid parent references are
-     * collected separately for visibility and correction.
-     *
-     * @param projectId The project identifier
-     * @return Project hierarchy DTO with organized issues and statistics
-     * @throws IllegalArgumentException if project not found
-     */
-    suspend fun getProjectHierarchy(projectId: ProjectId): ProjectHierarchyDTO {
-        val cacheKey = "$PROJECT_HIERARCHY_PREFIX:${projectId.value}:hierarchy"
-
-        return dashboardCache.getOrPut(
-            key = cacheKey,
-            ttl = PROJECT_HIERARCHY_TTL
-        ) {
-            unitOfWork.execute {
-                // Load project
-                val project = projectRepository.findById(projectId)
-                    ?: throw IllegalArgumentException("Project not found: ${projectId.value}")
-
-                // Batch load all issues for this project (single query)
-                val issues = issueRepository.findByProject(projectId)
-
-                // Build hierarchy in-memory (no additional queries)
-                DashboardMapper.toProjectHierarchy(project, issues)
-            }
-        }
-    }
-
-    /**
-     * Retrieves subtasks for a specific story.
-     *
-     * Returns all direct subtasks of a story, organized for dashboard display.
-     * Uses caching for frequently accessed stories.
-     *
-     * ## Caching:
-     * - Cached for 3 minutes per story (shorter TTL due to higher volatility)
-     * - Invalidated when story's subtasks change
-     * - Key pattern: "dashboard:story:{id}:subtasks"
-     *
-     * ## Performance:
-     * - Single database query for subtasks
-     * - Lightweight DTO conversion
-     *
-     * @param storyId The story identifier
-     * @return List of subtask view DTOs
-     * @throws IllegalArgumentException if story not found or not a STORY type
-     */
-    suspend fun getStorySubtasks(storyId: IssueId): List<IssueViewDTO> {
-        val cacheKey = "$STORY_SUBTASKS_PREFIX:${storyId.value}:subtasks"
-
-        return dashboardCache.getOrPut(
-            key = cacheKey,
-            ttl = STORY_SUBTASKS_TTL
-        ) {
-            unitOfWork.execute {
-                // Verify story exists and is correct type
-                val story = issueRepository.findById(storyId)
-                    ?: throw IllegalArgumentException("Story not found: ${storyId.value}")
-
-                // Verify this is actually a STORY type (not EPIC or SUBTASK)
-                if (story.type != io.spiralhouse.cycletime.domain.valueobjects.IssueType.STORY) {
-                    throw IllegalArgumentException("Story not found: ${storyId.value}")
-                }
-
-                // Load all subtasks (single query)
-                val subtasks = issueRepository.findByParent(storyId)
-
-                // Convert to DTOs
-                DashboardMapper.toIssueViews(subtasks)
-            }
-        }
-    }
-
-    /**
-     * Retrieves service health status for dashboard monitoring.
-     *
-     * Provides real-time health information including:
-     * - Service status (healthy/degraded/down)
-     * - Uptime metrics
-     * - Dependency health (database, cache)
-     * - Performance metrics
-     *
-     * ## Caching:
-     * - Cached for 1 minute (short TTL for real-time monitoring)
-     * - Key: "dashboard:health"
-     *
-     * ## Implementation Note:
-     * Current implementation returns basic health status.
-     * Future enhancements: database ping, cache stats, memory usage.
-     *
-     * @return Service health DTO
-     */
-    suspend fun getServiceHealth(): ServiceHealthDTO {
-        return dashboardCache.getOrPut(
-            key = SERVICE_HEALTH_KEY,
-            ttl = SERVICE_HEALTH_TTL
-        ) {
-            val now = timeProvider.now()
-
-            ServiceHealthDTO(
-                status = "healthy",
-                timestamp = now,
-                uptime = 0L, // TODO: Track actual uptime from application start
-                dependencies = mapOf(
-                    "database" to "connected",
-                    "cache" to "active"
-                ),
-                metrics = mapOf(
-                    "cacheSize" to dashboardCache.size().toString()
-                )
-            )
-        }
-    }
-
-    /**
-     * Invalidates all cached data for a specific project.
-     *
-     * Removes project-related cache entries when project data changes:
-     * - Project list cache
-     * - Project hierarchy cache
-     * - Related story subtask caches
-     *
-     * ## Usage:
-     * Call this method after:
-     * - Project creation/update/deletion
-     * - Issue addition/removal from project
-     * - Project hierarchy changes
-     *
-     * ## Cache Invalidation Strategy:
-     * Uses pattern matching to find and remove all related entries.
-     * This ensures consistency without manual key tracking.
-     *
-     * @param projectId The project whose cache should be invalidated
-     */
-    suspend fun invalidateProject(projectId: ProjectId) {
-        // Invalidate project list (affects all projects)
-        dashboardCache.invalidate(PROJECTS_LIST_KEY)
-
-        // Invalidate specific project hierarchy
-        dashboardCache.invalidatePattern("$PROJECT_HIERARCHY_PREFIX:${projectId.value}:*")
-
-        // Note: Story subtasks are invalidated separately when issues change
-        // to avoid over-invalidation
-    }
-
-    /**
-     * Invalidates cache for a specific story's subtasks.
-     *
-     * Use this when subtasks are added, removed, or modified for a story.
-     *
-     * @param storyId The story whose subtask cache should be invalidated
-     */
-    suspend fun invalidateStorySubtasks(storyId: IssueId) {
-        dashboardCache.invalidate("$STORY_SUBTASKS_PREFIX:${storyId.value}:subtasks")
-    }
-
-    /**
-     * Clears all dashboard caches.
-     *
-     * Nuclear option for cache invalidation. Use when:
-     * - Bulk data imports complete
-     * - Database migrations occur
-     * - Cache corruption detected
-     *
-     * ## Performance Impact:
-     * Next dashboard requests will experience cache miss latency.
-     * Use sparingly.
-     */
-    suspend fun clearAllCaches() {
-        dashboardCache.clear()
+        fun isUuid(value: String): Boolean = runCatching { UUID.fromString(value) }.isSuccess
     }
 }

@@ -158,4 +158,30 @@ interface ProjectRepository {
     /** The project with this key, soft-deleted or not. */
     suspend fun findByKey(key: String): Project? =
         (findAll() + findDeleted()).firstOrNull { it.key.equals(key, ignoreCase = true) }
+
+    /** One page of the live projects whose name, key or description contains [text], by name. */
+    suspend fun page(text: String?, offset: Int, limit: Int): Slice<ProjectSummary> {
+        val matching = findAll()
+            .filter { project ->
+                text == null ||
+                    listOfNotNull(project.name, project.key, project.description).any { it.contains(text, true) }
+            }
+            .sortedWith(compareBy({ it.name.lowercase() }, { it.id.value }))
+        return Slice(
+            matching.drop(offset).take(limit).map {
+                ProjectSummary(it.id, it.key, it.name, it.description, it.status, it.updatedAt)
+            },
+            matching.size
+        )
+    }
 }
+
+/** A project without its issues. */
+data class ProjectSummary(
+    val id: ProjectId,
+    val key: String?,
+    val name: String,
+    val description: String?,
+    val status: ProjectStatus,
+    val updatedAt: Instant
+)

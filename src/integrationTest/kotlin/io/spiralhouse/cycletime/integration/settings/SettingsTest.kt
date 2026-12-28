@@ -1,0 +1,254 @@
+package io.spiralhouse.cycletime.integration.settings
+
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.plugins.di.dependencies
+import io.spiralhouse.cycletime.application.services.DataRetentionService
+import io.spiralhouse.cycletime.integration.dashboard.DashboardServer
+import io.spiralhouse.cycletime.integration.dashboard.dashboardServer
+import io.spiralhouse.cycletime.settings.RetentionJob
+import io.spiralhouse.cycletime.settings.SettingsService
+import io.spiralhouse.cycletime.settings.SettingsStore
+import io.spiralhouse.cycletime.settings.SharedOwner
+import io.spiralhouse.cycletime.settings.TrackerKeys
+import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
+import io.spiralhouse.cycletime.sync.port.SecretStore
+import kotlinx.datetime.Clock
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.sql.update
+import java.nio.file.Files
+import kotlin.time.Duration.Companion.days
+
+private const val API = "/api/v1/settings"
+private const val PAGE = "/dashboard/settings"
+private const val KEY = "lin_api_0123456789abcdefWXYZ"
+
+private suspend fun DashboardServer.send(path: String, body: String): HttpResponse =
+    browser.post(path) {
+        header(HttpHeaders.Host, "localhost")
+        header(HttpHeaders.Origin, "http://localhost")
+        setBody(body)
+    }
+
+private suspend fun HttpResponse.json(): JsonObject = Json.parseToJsonElement(bodyAsText()).jsonObject
+
+private fun JsonObject.text(name: String) = getValue(name).jsonPrimitive.content
+
+private suspend fun DashboardServer.secret(name: String): String? {
+    val secrets: SecretStore by application.dependencies
+    return secrets.get(name)
+}
+
+/** An issue that was deleted [age] days ago. */
+private suspend fun DashboardServer.deletedIssue(age: Int) {
+    val project = asAgent { projects.listProjects() }.projects.firstOrNull() ?: project()
+    val issue = story(project, "Deleted $age days ago")
+    asAgent { issues.deleteIssue(issue.id) }
+    val database: Database by application.dependencies
+    transaction(database) {
+        IssuesTable.update({ IssuesTable.id eq issue.id.value }) { it[deletedAt] = Clock.System.now() - age.days }
+    }
+}
+
+class SettingsTest : StringSpec({
+
+    "unsaved settings read as their defaults" {
+        dashboardServer {
+            val settings = browser.get(API).json()
+            settings.text("theme") shouldBe "system"
+            settings.text("retentionDays") shouldBe "30"
+            settings.text("linearKey") shouldBe "null"
+        }
+    }
+
+    "settings and keys survive a restart, and the key file is encrypted" {
+        val folder = Files.createTempDirectory("ct-settings")
+        val database = "jdbc:h2:file:${folder.resolve("db")};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE"
+        dashboardServer(database, folder) {
+            send(API, """{"theme":"dark","retentionDays":45,"linearKey":"$KEY"}""").status shouldBe HttpStatusCode.OK
+        }
+        dashboardServer(database, folder) {
+            val settings = browser.get(API).json()
+            settings.text("theme") shouldBe "dark"
+            settings.text("retentionDays") shouldBe "45"
+            settings.text("linearKey") shouldBe "********WXYZ"
+            secret("linear") shouldBe KEY
+        }
+        Files.walk(folder).use { files ->
+            files.filter { Files.isRegularFile(it) }.forEach {
+                String(Files.readAllBytes(it), Charsets.ISO_8859_1) shouldNotContain KEY
+            }
+        }
+    }
+
+    "a key is never sent back, and posting its hidden form changes nothing" {
+        dashboardServer {
+            send(API, """{"githubKey":"$KEY"}""")
+            val shown = browser.get(API).bodyAsText()
+            shown shouldContain "********WXYZ"
+            for (answer in listOf(shown, browser.get(PAGE).bodyAsText())) answer shouldNotContain KEY.take(12)
+
+            send(API, shown).status shouldBe HttpStatusCode.OK
+            secret("github") shouldBe KEY
+
+            send(API, """{"githubKey":"********ABCD"}""").status shouldBe HttpStatusCode.BadRequest
+            secret("github") shouldBe KEY
+
+            send(API, """{"githubKey":""}""").status shouldBe HttpStatusCode.OK
+            secret("github") shouldBe null
+        }
+    }
+
+    "wrong values are refused by name and nothing is saved" {
+        dashboardServer {
+            val refused = send(API, """{"theme":"pink","retentionDays":0,"linearKey":"has space"}""")
+            refused.status shouldBe HttpStatusCode.BadRequest
+            refused.json().getValue("errors").jsonObject.keys.toList() shouldContainExactly
+                listOf("theme", "retentionDays", "linearKey")
+            for (days in listOf("366", "-1", "1.5", "\"ten\"", "\"\"")) {
+                send(API, """{"theme":"dark","retentionDays":$days}""").status shouldBe HttpStatusCode.BadRequest
+            }
+            send(API, """{"colour":"dark"}""").status shouldBe HttpStatusCode.BadRequest
+            send(API, """not json""").status shouldBe HttpStatusCode.BadRequest
+            browser.get(API).json().text("theme") shouldBe "system"
+        }
+    }
+
+    "validate only checks" {
+        dashboardServer {
+            val good = send("$API/validate", """{"theme":"dark"}""")
+            good.json().text("valid") shouldBe "true"
+            send("$API/validate", """{"retentionDays":999}""").json().text("valid") shouldBe "false"
+            browser.get(API).json().text("theme") shouldBe "system"
+        }
+    }
+
+    "reset restores the defaults and keeps the keys" {
+        dashboardServer {
+            send(API, """{"theme":"dark","retentionDays":90,"linearKey":"$KEY"}""")
+            send("$API/reset", "").status shouldBe HttpStatusCode.OK
+            val settings = browser.get(API).json()
+            settings.text("theme") shouldBe "system"
+            settings.text("retentionDays") shouldBe "30"
+            settings.text("linearKey") shouldBe "********WXYZ"
+        }
+    }
+
+    "another site cannot change settings" {
+        dashboardServer {
+            for (path in listOf(API, "$API/reset", PAGE, "$PAGE/backup")) {
+                browser.post(path) {
+                    header(HttpHeaders.Host, "localhost")
+                    setBody("""{"theme":"dark"}""")
+                }.status shouldBe HttpStatusCode.Forbidden
+                browser.post(path) {
+                    header(HttpHeaders.Host, "localhost")
+                    header(HttpHeaders.Origin, "https://evil.example")
+                    setBody("""{"theme":"dark"}""")
+                }.status shouldBe HttpStatusCode.Forbidden
+            }
+            browser.get(API).json().text("theme") shouldBe "system"
+        }
+    }
+
+    "a shorter retention that would purge something needs a second yes" {
+        dashboardServer {
+            deletedIssue(age = 10)
+            deletedIssue(age = 20)
+            val warned = send(API, """{"retentionDays":7}""")
+            warned.status shouldBe HttpStatusCode.Conflict
+            warned.json().getValue("wouldPurge").jsonPrimitive.int shouldBe 2
+            browser.get(API).json().text("retentionDays") shouldBe "30"
+
+            val page = submit(PAGE, "retentionDays" to "15")
+            page.status shouldBe HttpStatusCode.Conflict
+            page.bodyAsText() shouldContain "1 deleted item is already older than that"
+            page.bodyAsText() shouldContain "value=\"15\""
+
+            submit(PAGE, "retentionDays" to "15", "confirm" to "yes").status shouldBe HttpStatusCode.Found
+            browser.get(API).json().text("retentionDays") shouldBe "15"
+        }
+    }
+
+    "the clean-up follows the setting without a restart" {
+        dashboardServer {
+            deletedIssue(age = 10)
+            deletedIssue(age = 40)
+            val database: Database by application.dependencies
+            val retention: DataRetentionService by application.dependencies
+            val time: io.spiralhouse.cycletime.domain.services.TimeProvider by application.dependencies
+            val secrets: SecretStore by application.dependencies
+            val service = SettingsService(SettingsStore(database, time), TrackerKeys(secrets), retention, 30)
+            val job = RetentionJob(service, retention)
+            suspend fun left() = asAgent { issues.listDeletedIssues() }.issues.map { it.title }
+
+            job.run { listOf(SharedOwner.Local) }
+            left() shouldContainExactly listOf("Deleted 10 days ago")
+
+            send(API, """{"retentionDays":5,"confirm":true}""").status shouldBe HttpStatusCode.OK
+            job.run { listOf(SharedOwner.Local) }
+            left().shouldBeEmpty()
+        }
+    }
+
+    "the page keeps what was typed next to the reason it was refused" {
+        dashboardServer {
+            val page = submit(PAGE, "retentionDays" to "soon<b>")
+            page.status shouldBe HttpStatusCode.BadRequest
+            val html = page.bodyAsText()
+            html shouldContain "value=\"soon&lt;b&gt;\""
+            html shouldContain "Enter a whole number of days from 1 to 365."
+            html shouldContain "aria-invalid=\"true\""
+
+            val key = submit(PAGE, "linearKey" to "has space inside")
+            key.status shouldBe HttpStatusCode.BadRequest
+            key.bodyAsText() shouldContain "A key has no spaces"
+        }
+    }
+
+    "the chosen theme is in the first byte of every page, also after signing out" {
+        dashboardServer {
+            submit(PAGE, "theme" to "dark").status shouldBe HttpStatusCode.Found
+            val page = browser.get("/dashboard")
+            page.bodyAsText() shouldContain "<html lang=\"en\" data-theme=\"dark\">"
+            val cookie = page.headers.getAll(HttpHeaders.SetCookie)!!.first { it.startsWith("ct_theme=") }
+            val signedOut = browser.get("/login") {
+                header("X-Signed-Out", "1")
+                header(HttpHeaders.Cookie, cookie.substringBefore(";"))
+            }
+            signedOut.bodyAsText() shouldContain "data-theme=\"dark\""
+        }
+    }
+
+    "a backup can be taken from the page and is listed there" {
+        val folder = Files.createTempDirectory("ct-backup")
+        val database = "jdbc:h2:file:${folder.resolve("db")};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE"
+        dashboardServer(database, folder) {
+            submit("$PAGE/backup").status shouldBe HttpStatusCode.Found
+            // The server also takes a daily one of its own when it starts.
+            val made = Files.list(folder.resolve("backups")).use { it.toList() }.single { "manual" in "$it" }
+            Files.size(made) shouldNotBe 0L
+            val page = browser.get(PAGE).bodyAsText()
+            page shouldContain "cycletime restore &quot;$made&quot; --stop"
+        }
+    }
+})
