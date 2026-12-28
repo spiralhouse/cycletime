@@ -27,6 +27,7 @@ class SecurityServer(val app: ApplicationTestBuilder) {
     lateinit var team: TeamServer
     lateinit var application: Application
     val time = MockTimeProvider(Instant.parse("2027-01-01T00:00:00Z"))
+    val github = FakeGitHub()
     val client = app.createClient { followRedirects = false }
 
     suspend fun user(login: String): User = team.accounts.signIn(GitHubUser(login.hashCode().toLong(), login))
@@ -60,7 +61,7 @@ fun securityServer(
         server.application = this
         attributes.put(TeamServerFactory) { db, _ ->
             val config = TeamModeConfig(BASE, "s".repeat(32), "id", "secret", teamCreators = setOf("*"))
-            TeamServer(config, db, server.time, FakeGitHub()).also { server.team = it }
+            TeamServer(config, db, server.time, server.github).also { server.team = it }
         }
         val home = Files.createTempDirectory("team-home").toString()
         val settings = RuntimeSettings.fromEnvironment(mapOf("CYCLETIME_MODE" to "team", "CYCLETIME_HOME" to home))
