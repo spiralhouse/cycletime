@@ -10,9 +10,14 @@ import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
 import io.spiralhouse.cycletime.infrastructure.database.WorkspacesTable
 import kotlinx.datetime.Instant
 import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.sql.Op
+import org.jetbrains.exposed.sql.Query
+import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.inSubQuery
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNotNull
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.less
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.neq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.notInSubQuery
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
@@ -48,7 +53,7 @@ class ExposedAgentStateRepository(
         }
     }
 
-    override suspend fun recordActivity(clientSession: String, at: Instant, program: String?): Unit = dbQuery {
+    override suspend fun recordActivity(clientSession: String, at: Instant, program: String?): Boolean = dbQuery {
         val updated = ClientSessionsTable.update({ ClientSessionsTable.id eq clientSession }) {
             it[lastSeenAt] = at
             if (program != null) it[clientName] = program
@@ -60,12 +65,19 @@ class ExposedAgentStateRepository(
                 it[clientName] = program
             }
         }
+        updated == 0
+    }
+
+    override suspend fun forgetSurplus(newcomer: String): Int = dbQuery {
+        deleteSurplusSessions(MAX_SESSIONS, newcomer, Op.TRUE, holders())
     }
 
     override suspend fun forgetSilent(before: Instant): Int = dbQuery {
-        val holders = IssuesTable.select(IssuesTable.claimedBy).where { IssuesTable.claimedBy.isNotNull() }
-        ClientSessionsTable.deleteWhere { (lastSeenAt less before) and (id notInSubQuery holders) }
+        ClientSessionsTable.deleteWhere { (lastSeenAt less before) and (id notInSubQuery holders()) }
     }
+
+    private fun holders(): Query =
+        IssuesTable.select(IssuesTable.claimedBy).where { IssuesTable.claimedBy.isNotNull() }
 
     /** One person's own server has nobody to name. */
     override suspend fun holders(clientSessions: Collection<String>): Map<String, SessionHolder> = emptyMap()
@@ -80,4 +92,21 @@ class ExposedAgentStateRepository(
                 .associate { it[ClientSessionsTable.id] to it[ClientSessionsTable.lastSeenAt] }
         }
     }
+}
+
+/** How many sessions a server for one person remembers. */
+private const val MAX_SESSIONS = 1_000
+
+/**
+ * Leaves [limit] of the sessions in [scope], deleting first those heard from longest ago.
+ * [newcomer] and the sessions that [holders] selects stay, even when they are more than [limit].
+ */
+internal fun deleteSurplusSessions(limit: Int, newcomer: String, scope: Op<Boolean>, holders: Query): Int {
+    val surplus = ClientSessionsTable.selectAll().where { scope }.count() - limit
+    if (surplus <= 0) return 0
+    val silent = ClientSessionsTable.select(ClientSessionsTable.id)
+        .where { scope and (ClientSessionsTable.id neq newcomer) and (ClientSessionsTable.id notInSubQuery holders) }
+        .orderBy(ClientSessionsTable.lastSeenAt to SortOrder.ASC, ClientSessionsTable.id to SortOrder.ASC)
+        .limit(surplus.toInt())
+    return ClientSessionsTable.deleteWhere { id inSubQuery silent }
 }

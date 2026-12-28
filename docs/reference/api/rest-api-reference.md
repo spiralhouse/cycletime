@@ -343,6 +343,8 @@ DELETE /api/v1/projects/{projectId}/issues/{issueId}
 - Everything below the issue is deleted with it
 - A deleted issue can be restored for 30 days by default, with the MCP tool `issue_restore_issue`
 
+- An issue somebody else holds is refused with `400`. To delete it all the same, add `?force=true&reason=...`
+
 **Response**: `204 No Content`
 
 **Error Response**:

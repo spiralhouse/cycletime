@@ -20,8 +20,18 @@ interface AgentStateRepository {
 
     suspend fun bindWorkspace(path: String, projectId: ProjectId, at: Instant)
 
-    /** Notes a sign of life, and which program the session works with if that is known. */
-    suspend fun recordActivity(clientSession: String, at: Instant, program: String? = null)
+    /**
+     * Notes a sign of life, and which program the session works with if that is known.
+     *
+     * @return whether the session was not known before
+     */
+    suspend fun recordActivity(clientSession: String, at: Instant, program: String? = null): Boolean
+
+    /**
+     * Callers name their sessions as they like, so what is remembered needs a limit: forgets the
+     * sessions silent longest beyond it, but none that holds a task and not [newcomer].
+     */
+    suspend fun forgetSurplus(newcomer: String): Int
 
     suspend fun lastActivity(clientSessions: Collection<String>): Map<String, Instant>
 

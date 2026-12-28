@@ -1,9 +1,14 @@
 package io.spiralhouse.cycletime.integration.settings
 
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.ktor.client.HttpClient
 import io.ktor.client.request.accept
 import io.ktor.client.request.bearerAuth
@@ -11,12 +16,14 @@ import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.application.Application
 import io.ktor.server.plugins.di.dependencies
+import io.spiralhouse.cycletime.accounts.Role
 import io.spiralhouse.cycletime.accounts.Team
 import io.spiralhouse.cycletime.accounts.tenancy.asTeam
 import io.spiralhouse.cycletime.application.commands.CreateIssueCommand
@@ -28,6 +35,7 @@ import io.spiralhouse.cycletime.domain.valueobjects.IssueType
 import io.spiralhouse.cycletime.infrastructure.database.ClientSessionsTable
 import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
 import io.spiralhouse.cycletime.infrastructure.database.SessionStatesTable
+import io.spiralhouse.cycletime.infrastructure.presence.CLIENT_SESSION_HEADER
 import io.spiralhouse.cycletime.integration.dashboard.dashboardServer
 import io.spiralhouse.cycletime.security.securityServer
 import io.spiralhouse.cycletime.settings.RetentionJob
@@ -53,6 +61,21 @@ private suspend fun HttpClient.agent(session: String? = null, token: String? = n
     accept(ContentType.Application.Json)
     contentType(ContentType.Application.Json)
     setBody("""{"jsonrpc":"2.0","id":1,"method":"${if (session == null) "initialize" else "ping"}","params":{}}""")
+}
+
+/** Uses a tool in the open [session], as the agent that calls itself [name]. */
+private suspend fun HttpClient.use(tool: String, session: String, token: String, name: String, arguments: String = "{}") {
+    val answer = post("/mcp") {
+        header(HttpHeaders.Host, "localhost:3000")
+        bearerAuth(token)
+        header(SESSION, session)
+        header(CLIENT_SESSION_HEADER, name)
+        accept(ContentType.Application.Json)
+        contentType(ContentType.Application.Json)
+        setBody("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"$tool","arguments":$arguments}}""")
+    }.bodyAsText()
+    answer shouldContain "result"
+    answer shouldNotContain "\"isError\":true"
 }
 
 private suspend fun HttpClient.open(token: String? = null): String = agent(token = token).headers[SESSION]!!
@@ -85,13 +108,18 @@ private class Sessions(private val application: Application) {
         RetentionJob(application.settingsService(), retention, application.sessions(), application.workspaces())
             .run { owners.toList() }
 
-    /** Notes that the agent session [name] was last heard from [days] ago. */
-    fun heard(name: String, days: Int) = transaction(database) {
-        ClientSessionsTable.insert {
-            it[id] = name
-            it[lastSeenAt] = Clock.System.now() - days.days
+    /** Notes that the agent sessions [names] were last heard from [days] ago. */
+    fun heard(vararg names: String, days: Int) = transaction(database) {
+        for (name in names) {
+            ClientSessionsTable.insert {
+                it[id] = name
+                it[lastSeenAt] = Clock.System.now() - days.days
+            }
         }
-        Unit
+    }
+
+    fun holder(title: String): String? = transaction(database) {
+        IssuesTable.selectAll().where { IssuesTable.title eq title }.single()[IssuesTable.claimedBy]
     }
 
     fun remembered(): List<String> = transaction(database) {
@@ -196,6 +224,66 @@ class SessionCleanUpTest : StringSpec({
             sessions.cleanUp(SharedOwner.Local)
 
             sessions.remembered() shouldContainExactlyInAnyOrder listOf("holder", "recent")
+        }
+    }
+
+    "a server of one's own remembers a thousand agents, and those that hold a task" {
+        dashboardServer(cleanUpAtStart = false) {
+            val sessions = Sessions(application)
+            suspend fun work(name: String) = asAgent(name) { application.workspaces().touch() }
+            application.task("Held")
+            sessions.hold("Held", "holder")
+            sessions.heard("holder", days = 30)
+            sessions.heard("silent", days = 20)
+            // Ahead of the clock, so that the newcomers are the ones heard from longest ago
+            sessions.heard(*Array(997) { "agent-$it" }, days = -1)
+
+            work("first")
+            sessions.remembered().size shouldBe 1_000
+            work("second")
+            sessions.remembered().let {
+                it.size shouldBe 1_000
+                it shouldContainAll listOf("holder", "first", "second")
+                it shouldNotContain "silent"
+            }
+
+            // Whoever is known already is not a reason to count
+            sessions.heard("extra", days = 30)
+            work("second")
+            sessions.remembered() shouldContain "extra"
+        }
+    }
+
+    "a flood of invented agents pushes out nobody else's, and no agent that holds a task" {
+        securityServer(cleanUpAtStart = false) {
+            val ann = user("ann")
+            val bob = user("bob")
+            val red = team.accounts.createTeam(ann.id, "Red")
+            val blue = team.accounts.createTeam(ann.id, "Blue")
+            team.accounts.acceptInvitation(bob.id, team.accounts.invite(ann.id, red.id, Role.MEMBER).second)
+            asTeam(red.id, "test") { application.task("Held") }
+            val sessions = Sessions(application)
+            suspend fun works(token: String, name: String) =
+                client.use("project_list_projects", client.open(token), token, name)
+            works(token(bob, red), "bobs")
+            works(token(ann, blue), "elsewhere")
+            val others = sessions.remembered()
+            others.size shouldBe 2
+
+            val token = token(ann, red)
+            val session = client.open(token)
+            client.use("issue_start_issue", session, token, "holder", """{"id":"WORK-1"}""")
+            val holder = sessions.holder("Held")!!
+            client.use("project_list_projects", session, token, "silent")
+            val silent = (sessions.remembered() - others.toSet() - "${red.id}/$holder").single()
+            repeat(250) { client.use("project_list_projects", session, token, "invented-$it") }
+
+            sessions.remembered().let {
+                it.size shouldBe 202
+                it shouldContainAll others + "${red.id}/$holder"
+                it shouldNotContain silent
+            }
+            sessions.holder("Held") shouldBe holder
         }
     }
 

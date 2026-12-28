@@ -32,7 +32,11 @@ class WorkspaceService(
     suspend fun touch() {
         val caller = currentCaller()
         val program = coroutineContext[McpSession]?.program
-        graphLock.withLock { unitOfWork.execute { agentState.recordActivity(caller, timeProvider.now(), program) } }
+        graphLock.withLock {
+            unitOfWork.execute {
+                if (agentState.recordActivity(caller, timeProvider.now(), program)) agentState.forgetSurplus(caller)
+            }
+        }
     }
 
     /** Forgets the sessions of the caller's own that were silent for [age] and hold no task. */

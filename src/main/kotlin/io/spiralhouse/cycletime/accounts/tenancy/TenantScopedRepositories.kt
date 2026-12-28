@@ -24,7 +24,9 @@ import io.spiralhouse.cycletime.infrastructure.database.ClientSessionsTable
 import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
 import io.spiralhouse.cycletime.infrastructure.database.ProjectsTable
 import io.spiralhouse.cycletime.infrastructure.database.SessionStatesTable
+import io.spiralhouse.cycletime.infrastructure.persistence.deleteSurplusSessions
 import kotlinx.datetime.Instant
+import org.jetbrains.exposed.sql.Query
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.concat
@@ -37,6 +39,9 @@ import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.stringLiteral
 import org.jetbrains.exposed.sql.update
+
+/** How many sessions of one person each team remembers. */
+private const val MAX_SESSIONS_PER_PERSON = 200
 
 /**
  * Sessions carry the team they were created in, because an agent connection's session has no
@@ -128,8 +133,15 @@ class TenantScopedAgentStateRepository(
         inner.bindWorkspace(key, projectId, at)
     }
 
-    override suspend fun recordActivity(clientSession: String, at: Instant, program: String?) {
-        tenancy.teams().forEach { inner.recordActivity("$it/$clientSession", at, program) }
+    override suspend fun recordActivity(clientSession: String, at: Instant, program: String?): Boolean =
+        tenancy.teams().map { inner.recordActivity("$it/$clientSession", at, program) }.any { it }
+
+    /** Security puts the user id in front of a session's name, so the limit can be each person's own. */
+    override suspend fun forgetSurplus(newcomer: String): Int = tenancy.teams().sumOf { team ->
+        tenancy.tx {
+            val own = ClientSessionsTable.id like "$team/${newcomer.substringBefore('|')}|%"
+            deleteSurplusSessions(MAX_SESSIONS_PER_PERSON, "$team/$newcomer", own, holdersIn(team))
+        }
     }
 
     override suspend fun lastActivity(clientSessions: Collection<String>): Map<String, Instant> {
@@ -144,14 +156,15 @@ class TenantScopedAgentStateRepository(
 
     override suspend fun forgetSilent(before: Instant): Int = tenancy.teams().sumOf { team ->
         tenancy.tx {
-            val holders = IssuesTable.innerJoin(ProjectsTable)
-                .select(concat(stringLiteral("$team/"), IssuesTable.claimedBy))
-                .where { (ProjectsTable.teamId eq team) and IssuesTable.claimedBy.isNotNull() }
             ClientSessionsTable.deleteWhere {
-                (id like "$team/%") and (lastSeenAt less before) and (id notInSubQuery holders)
+                (id like "$team/%") and (lastSeenAt less before) and (id notInSubQuery holdersIn(team))
             }
         }
     }
+
+    private fun holdersIn(team: String): Query = IssuesTable.innerJoin(ProjectsTable)
+        .select(concat(stringLiteral("$team/"), IssuesTable.claimedBy))
+        .where { (ProjectsTable.teamId eq team) and IssuesTable.claimedBy.isNotNull() }
 
     override suspend fun holders(clientSessions: Collection<String>): Map<String, SessionHolder> {
         val teams = tenancy.teams()
