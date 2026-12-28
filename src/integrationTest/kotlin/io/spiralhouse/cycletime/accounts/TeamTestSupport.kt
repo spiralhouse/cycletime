@@ -63,7 +63,8 @@ class TeamFixture(
     val stripe: FakeStripe? = null,
     documents: Map<String, ClientDocument> = emptyMap(),
     /** Replaces [github], for tests of the real GitHub client. */
-    identity: GitHubIdentity? = null
+    identity: GitHubIdentity? = null,
+    gate: WorkGate? = null
 ) : AutoCloseable {
     val time = MockTimeProvider(Instant.parse("2027-01-01T00:00:00Z"))
     val github = FakeGitHub()
@@ -87,7 +88,8 @@ class TeamFixture(
             config, database, time, identity ?: github,
             stripe = settings,
             stripeClient = stripe?.let { StripeClient("sk_test_fake", it.url) },
-            fetcher = ClientMetadataFetcher { documents[it] }
+            fetcher = ClientMetadataFetcher { documents[it] },
+            gate = gate ?: WorkGate(config.concurrentRequests)
         )
     }
 

@@ -74,8 +74,8 @@ data class BodyLimits(
 
 private val BodyKey = AttributeKey<ByteArray>("cycletime.request-body")
 
-/** How many bytes of request body are held for this call. */
-val ApplicationCall.requestBodySize: Int get() = attributes.getOrNull(BodyKey)?.size ?: 0
+/** The request body as it is held for this call, once [installRequestBodyLimit] has read it. */
+val ApplicationCall.heldRequestBody: ByteArray? get() = attributes.getOrNull(BodyKey)
 private const val CHUNK = 8 * 1024
 private val logger = LoggerFactory.getLogger("RequestBodyLimit")
 
