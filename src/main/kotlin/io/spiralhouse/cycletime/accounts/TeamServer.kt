@@ -26,6 +26,7 @@ import io.spiralhouse.cycletime.infrastructure.auth.RequestAuthenticator
 import io.spiralhouse.cycletime.infrastructure.auth.Security
 import io.spiralhouse.cycletime.application.context.Principal
 import org.jetbrains.exposed.sql.Database
+import org.slf4j.LoggerFactory
 
 /**
  * Everything a team server adds: the account, OAuth and billing services, how requests are
@@ -73,6 +74,13 @@ class TeamServer(
     }
 
     fun secure(security: Security) {
+        if (config.secureCookies && !config.trustProxy) {
+            // This server speaks plain HTTP, so an https address means something in front of it.
+            LoggerFactory.getLogger(TeamServer::class.java).warn(
+                "CYCLETIME_BASE_URL is https but CYCLETIME_TRUST_PROXY is not true: behind a proxy, all " +
+                    "callers share one rate limit. Set it if your proxy adds X-Forwarded-For."
+            )
+        }
         security.addAuthenticator(RequestAuthenticator(::authenticate))
         security.clientAddress = { it.clientAddress(config) }
         security.challenge = { call ->

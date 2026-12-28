@@ -30,7 +30,7 @@ GitHub sign-in, teams, invitations, access tokens and billing.
 | `SESSION_SECRET` | yes | At least 32 random characters, for example from `openssl rand -hex 32` |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | yes | From the OAuth app |
 | `CYCLETIME_TEAM_CREATORS` | no | Comma-separated GitHub logins that may create teams, or `*` for anyone. Empty: only the first team can be created |
-| `CYCLETIME_TRUST_PROXY` | no | `true` behind your own proxy, so rate limits see the caller's address (the last `X-Forwarded-For` entry) |
+| `CYCLETIME_TRUST_PROXY` | no | `true` behind your own proxy, so rate limits see the caller's address (the last `X-Forwarded-For` entry). Without it everyone behind the proxy shares one limit |
 | `CYCLETIME_ALLOWED_HOSTS` | no | Extra host names the server answers to |
 | `CYCLETIME_OAUTH_CLIENT_HOSTS` | no | Limit which hosts' client metadata documents are accepted |
 | `CYCLETIME_METRICS_TOKEN` | no | At least 32 characters. `GET /metrics` answers only to `Authorization: Bearer <this>`; without it, to nobody |
@@ -67,9 +67,15 @@ database is a file under `CYCLETIME_HOME`; back that folder up.
   ```
 
   Then run `/mcp` in Claude Code and authenticate. The browser asks which team the agent may use.
+  An agent stays signed in for 90 days, or until it has been idle for 30, then asks again.
 - For a machine without a browser, make an access token on the team's Access tokens page. It is
   shown once, belongs to one team, and stops working when revoked or when its owner leaves. Use it
   with `--header "Authorization: Bearer <token>"` on the `claude mcp add` command.
+
+## Request sizes
+
+The server reads at most 16 KB of a sign-in or OAuth request, 4 MB of an MCP message and 1 MB of
+anything else, and answers 413 beyond that. A proxy in front can set lower limits.
 
 ## Keeping teams apart
 

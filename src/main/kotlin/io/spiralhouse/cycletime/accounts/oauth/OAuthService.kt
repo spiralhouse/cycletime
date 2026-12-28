@@ -149,6 +149,15 @@ class OAuthService(
         return result ?: throw OAuthException("invalid_grant", "The authorization code is not valid")
     }
 
+    /** The sign-in a refresh token or code was issued for, used or not; null for anything made up. */
+    suspend fun grantOf(secret: String): String? = store.tx {
+        val hash = Secrets.hash(secret)
+        OAuthTokensTable.selectAll().where { OAuthTokensTable.tokenHash eq hash }
+            .singleOrNull()?.get(OAuthTokensTable.grantId)
+            ?: OAuthCodesTable.selectAll().where { OAuthCodesTable.codeHash eq hash }
+                .singleOrNull()?.get(OAuthCodesTable.grantId)
+    }
+
     /** Rotates a refresh token. Presenting one that was already rotated ends the whole sign-in. */
     suspend fun refresh(refreshToken: String, clientId: String): TokenPair {
         val result = store.tx {
@@ -168,6 +177,7 @@ class OAuthService(
                 return@tx null
             }
             val valid = row[OAuthTokensTable.expiresAt] > store.time.now() &&
+                row[OAuthGrantsTable.createdAt] + GRANT_LIFETIME > store.time.now() &&
                 row[OAuthGrantsTable.revokedAt] == null &&
                 AccountService.roleOf(row[OAuthGrantsTable.userId], row[OAuthGrantsTable.teamId]) != null
             if (valid) issue(grantId) else null
@@ -193,7 +203,11 @@ class OAuthService(
         OAuthTokensTable.deleteWhere { (OAuthTokensTable.grantId eq grantId) and (expiresAt less now) }
         val access = Secrets.generate(Secrets.ACCESS_TOKEN)
         val refresh = Secrets.generate(Secrets.REFRESH_TOKEN)
-        listOf(Triple(access, "access", now + ACCESS_TTL), Triple(refresh, REFRESH, now + REFRESH_TTL))
+        // Rotation keeps a sign-in going, but never past its lifetime.
+        val end = OAuthGrantsTable.selectAll().where { OAuthGrantsTable.id eq grantId }
+            .single()[OAuthGrantsTable.createdAt] + GRANT_LIFETIME
+        val accessExpiry = minOf(now + ACCESS_TTL, end)
+        listOf(Triple(access, "access", accessExpiry), Triple(refresh, REFRESH, minOf(now + REFRESH_TTL, end)))
             .forEach { (token, tokenKind, expiry) ->
                 OAuthTokensTable.insert {
                     it[tokenHash] = Secrets.hash(token)
@@ -202,7 +216,7 @@ class OAuthService(
                     it[expiresAt] = expiry
                 }
             }
-        return TokenPair(access, refresh, ACCESS_TTL.inWholeSeconds, SCOPE)
+        return TokenPair(access, refresh, (accessExpiry - now).inWholeSeconds, SCOPE)
     }
 
     private fun saveClient(client: OAuthClient, source: String, expiry: kotlinx.datetime.Instant?) {
@@ -240,6 +254,8 @@ class OAuthService(
         private val CODE_TTL = 2.minutes
         val ACCESS_TTL = 1.hours
         val REFRESH_TTL = 30.days
+        /** How long after signing in an agent must send its person through the browser again. */
+        val GRANT_LIFETIME = 90.days
         private val UNUSED_CLIENT_TTL = 30.days
         private val VERIFIER = Regex("[A-Za-z0-9._~-]{43,128}")
     }

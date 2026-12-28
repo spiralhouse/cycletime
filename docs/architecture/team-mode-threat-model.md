@@ -28,7 +28,7 @@ another team or a higher role; a removed member; a web page open in a member's b
 OAuth client; someone who reads the database or the logs.
 
 Out of scope: an operator of the server, TLS (ended by the operator's proxy), denial of service
-beyond per-address rate limits, and GitHub or Stripe being compromised.
+beyond the request body limits and per-address rate limits, and GitHub or Stripe being compromised.
 
 ## Threats, defences and tests
 
@@ -45,9 +45,12 @@ Test files are under `src/integrationTest/kotlin/io/spiralhouse/cycletime/`.
 | Open redirect | `return_to` only to paths on this server; OAuth redirects only to registered URIs (exact, any port on loopback) | `web/`, `oauth/RedirectUris.kt` | `WebPagesTest`, `OAuthFlowTest` |
 | Stolen authorization code | PKCE S256 only, single use, two minutes, bound to client, redirect URI and resource | `oauth/OAuthService.kt` | `OAuthFlowTest` |
 | Refresh token replay | Rotation; reuse revokes the whole grant and is audited | `oauth/OAuthService.kt` | `OAuthFlowTest` |
+| Stolen refresh token kept alive by rotating it | A sign-in ends 90 days after consent | `oauth/OAuthService.kt` | `HardeningTest` |
+| Huge or endless request bodies exhaust memory | Every body is read and counted before any handler: 16 KB for sign-in and OAuth, 4 MB for `/mcp`, 1 MB otherwise; a shared budget for what is held at once; 30 s to arrive | `infrastructure/http/RequestBodyLimit.kt` | `integration/http/RequestBodyLimitTest`, `HardeningTest` |
+| One caller behind a shared address blocks everyone's token refresh | A presented token or code is counted by its own sign-in, made-up ones by address | `oauth/OAuthRoutes.kt` | `HardeningTest` |
 | Token meant for another service | Tokens are bound to this server's `/mcp` resource | `oauth/`, `CredentialService.kt` | `OAuthFlowTest` |
 | Consent forged or given for another team | Consent is a CSRF-protected form; the team must be one of the user's | `oauth/OAuthRoutes.kt` | `OAuthFlowTest` |
-| Fetching client metadata used to reach internal hosts | https only, public addresses only, no redirects, 5 KB and time limit, only after sign-in | `oauth/ClientMetadata.kt` | `OAuthFlowTest` (stranger); address rules need review |
+| Fetching client metadata used to reach internal hosts (including DNS rebinding) | https only, public addresses only, resolved once and connected to that address, certificate for the name, no redirects, 5 KB and time limit, only after sign-in | `oauth/ClientMetadata.kt` | `HardeningTest`, `OAuthFlowTest` (stranger) |
 | Database read | Tokens, codes, sessions and invitations stored as SHA-256 of 256 random bits | `Secrets.kt` | `AccountServiceTest` |
 | Secrets in logs | Codes, states, tokens, `return_to` and invitation paths redacted | `api/middleware/RequestLogging.kt` | review |
 | Invitation reuse | Single use under concurrency, seven days, revocable, void when the inviter loses the role | `AccountService.kt` | `AccountServiceTest` |
@@ -66,8 +69,12 @@ Test files are under `src/integrationTest/kotlin/io/spiralhouse/cycletime/`.
 - Settings, connection and sync tables are scoped by their own code.
 - Background work runs with no principal and sees nothing unless it enters `asTeam`. The daily purge
   uses the unscoped repositories on purpose.
-- Rate limits reset on restart. Behind a proxy without `CYCLETIME_TRUST_PROXY=true`, all callers
-  share one limit.
+- Rate limits reset on restart. Behind a proxy without `CYCLETIME_TRUST_PROXY=true`, anonymous
+  callers share one limit, so one of them can block new sign-ins and registrations (not refreshes).
+  The server warns at start when its address is https and the setting is off.
+- There is no limit on the number of open connections; that is the proxy's job. Someone holding the
+  whole anonymous body budget with slow uploads makes other large anonymous bodies (webhooks over
+  16 KB) get 503 for up to 30 s at a time.
 - With no `CYCLETIME_TEAM_CREATORS`, whoever signs in first may create the first team.
 - Anyone with a GitHub account can create a user record; it reaches nothing without a team.
 - An invitation link is a bearer secret: whoever opens it first joins with its role.
