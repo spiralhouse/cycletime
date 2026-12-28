@@ -21,7 +21,6 @@ import io.micrometer.prometheusmetrics.PrometheusConfig
  * Metrics can be disabled via the METRICS_ENABLED environment variable.
  *
  * @see MCPMetrics Custom MCP-specific metrics
- * @see DatabaseMetrics Custom database-specific metrics
  */
 object MetricsConfiguration {
     /**
