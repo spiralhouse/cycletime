@@ -5,7 +5,10 @@
  * Modified by Spiral House, 2026. A copy of commonMain/io/ktor/http/cio/HttpBody.kt from Ktor 3.3.5
  * (io.ktor:ktor-http-cio), which the build removes from that library so that this is the only one.
  * The changes are in parseHttpBody: a chunked body that cannot be parsed, and a body whose end
- * cannot be known, fail with an IOException. Besides that, isInLowerCase below stands for a function
+ * cannot be known, fail with an IOException. And in expectHttpBody, which only the server calls: a
+ * request with both Content-Length and Transfer-Encoding is refused, for a proxy in front may go by
+ * the other one, and the two would disagree where the next request begins. Ktor then answers 400 and
+ * closes, and the application never sees it. Besides that, isInLowerCase below stands for a function
  * of Ktor that no other module can call.
  *
  * Why: for any other exception the CIO server pipeline writes a 400 of its own on the response that
@@ -63,6 +66,10 @@ public fun expectHttpBody(
     connectionOptions: ConnectionOptions?,
     @Suppress("UNUSED_PARAMETER") contentType: CharSequence?
 ): Boolean {
+    // Changed from Ktor: see the head of this file.
+    if (contentLength != -1L && transferEncoding != null) {
+        throw ParserException("Content-Length together with Transfer-Encoding")
+    }
     if (transferEncoding != null) {
         // verify header value
         isTransferEncodingChunked(transferEncoding)

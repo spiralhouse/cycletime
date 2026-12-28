@@ -74,6 +74,9 @@ docker compose -f docker-compose.team.yml up -d --build
 The proxy (HAProxy, `deploy/team/haproxy.cfg`) listens on ports 80 and 443. CycleTime publishes no
 port: only the proxy reaches it. Its database is in the `cycletime-data` volume; back that up.
 
+The server belongs behind a proxy that forwards each request with one clear length; the HAProxy file
+we ship does so.
+
 - The proxy gives a request 10 seconds to arrive. A body too large for its 16 KB buffer is passed
   on while it arrives, and CycleTime gives such a body 10 seconds too unless the caller is signed in.
 - Run the team server on a host or Docker daemon that no untrusted workload shares. CycleTime
