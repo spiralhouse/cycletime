@@ -4,6 +4,7 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import io.ktor.client.HttpClient
@@ -49,6 +50,7 @@ import java.nio.file.Files
 import java.util.UUID
 
 private const val SECRET_WORD = "zebra"
+private val OPERATOR = "o".repeat(32)
 
 /** One team's member with an agent token, and what that team stored. */
 private class Tenant(val user: User, val team: Team, val token: String, val workspace: String) {
@@ -78,7 +80,7 @@ private class Server(private val builder: ApplicationTestBuilder) {
             application = this
             attributes.put(TeamServerFactory) { db, time ->
                 database = db
-                val config = TeamModeConfig(BASE, "s".repeat(32), "id", "secret", teamCreators = setOf("*"))
+                val config = TeamModeConfig(BASE, "s".repeat(32), "id", "secret", teamCreators = setOf("*"), metricsToken = OPERATOR)
                 TeamServer(config, db, time, github).also { team = it }
             }
             val home = Files.createTempDirectory("team-home").toString()
@@ -338,6 +340,19 @@ class CrossTenantTest : StringSpec({
         }
     }
 
+    "metrics are for the operator's token only, never a member's" {
+        server { a, _ ->
+            suspend fun metrics(authorization: String?, path: String = "/metrics") = client.request(path) {
+                authorization?.let { header(HttpHeaders.Authorization, it) }
+            }.status
+            metrics("Bearer $OPERATOR") shouldBe HttpStatusCode.OK
+            metrics(null) shouldBe HttpStatusCode.NotFound
+            metrics("Bearer ${a.token}") shouldBe HttpStatusCode.NotFound
+            metrics("Bearer ${a.token}", "http://localhost//metrics") shouldNotBe HttpStatusCode.OK
+            metrics("Bearer $OPERATOR", "/api/v1/projects") shouldBe HttpStatusCode.Unauthorized
+        }
+    }
+
     "no resource shows another team's data" {
         server { a, b ->
             val listed = Json.parseToJsonElement(rpc(a, "resources/list", json()))
@@ -419,7 +434,7 @@ class CrossTenantTest : StringSpec({
             val start = cookies.request("/sign-in/github")
             val state = start.headers[HttpHeaders.Location]!!.substringAfter("state=")
             cookies.request("/sign-in/callback?code=${github.codeFor("drifter")}&state=$state")
-            listOf("/api/v1/projects", "/api/projects", "/mcp", "/metrics").forEach { path ->
+            listOf("/api/v1/projects", "/api/projects", "/mcp").forEach { path ->
                 cookies.request(path).status shouldBe HttpStatusCode.Unauthorized
                 drifter.request(path).status shouldBe HttpStatusCode.Unauthorized
             }

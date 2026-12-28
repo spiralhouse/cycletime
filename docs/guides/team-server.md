@@ -33,6 +33,7 @@ GitHub sign-in, teams, invitations, access tokens and billing.
 | `CYCLETIME_TRUST_PROXY` | no | `true` behind your own proxy, so rate limits see the caller's address (the last `X-Forwarded-For` entry) |
 | `CYCLETIME_ALLOWED_HOSTS` | no | Extra host names the server answers to |
 | `CYCLETIME_OAUTH_CLIENT_HOSTS` | no | Limit which hosts' client metadata documents are accepted |
+| `CYCLETIME_METRICS_TOKEN` | no | At least 32 characters. `GET /metrics` answers only to `Authorization: Bearer <this>`; without it, to nobody |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | no | Both or neither. Without them nobody can subscribe, and the billing page says so |
 | `CYCLETIME_ALLOW_LIVE_BILLING` | no | `true` allows a live Stripe key. Otherwise the server refuses to start with one |
 

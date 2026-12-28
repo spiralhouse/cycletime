@@ -3,6 +3,7 @@ package io.spiralhouse.cycletime.accounts
 import io.ktor.http.HttpHeaders
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.routing.Route
+import java.security.MessageDigest
 import io.spiralhouse.cycletime.accounts.oauth.ClientMetadataFetcher
 import io.spiralhouse.cycletime.accounts.oauth.HttpClientMetadataFetcher
 import io.spiralhouse.cycletime.accounts.oauth.OAuthService
@@ -80,6 +81,14 @@ class TeamServer(
             .forEach(security::allowPublic)
         listOf("/sign-in/", "/teams/", "/invite/", "/oauth/", "/.well-known/")
             .forEach(security::allowPublicPrefix)
+
+        // Metrics cover every team, so no member reads them: only whoever holds the operator's token.
+        security.allowPublic("/metrics")
+        security.mayReadMetrics = { call ->
+            val expected = config.metricsToken?.let { "Bearer $it".toByteArray() }
+            val sent = call.request.headers[HttpHeaders.Authorization].orEmpty().toByteArray()
+            expected != null && MessageDigest.isEqual(sent, expected)
+        }
     }
 
     fun routes(route: Route) = with(route) {

@@ -48,6 +48,9 @@ class Security(val mode: RunMode) {
     /** The `WWW-Authenticate` value sent with a 401. */
     var challenge: (ApplicationCall) -> String = { "Bearer realm=\"cycletime\"" }
 
+    /** Whether this caller may read /metrics, which describes the whole server. */
+    var mayReadMetrics: (ApplicationCall) -> Boolean = { true }
+
     /** Called for every authenticated request. */
     var onActivity: () -> Unit = {}
 

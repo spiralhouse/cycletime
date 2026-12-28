@@ -318,7 +318,7 @@ fun Application.module(context: ServerContext) {
         // SPI-596 Phase 2: Prometheus metrics endpoint
         get("/metrics") {
             val metricsEnabled = System.getenv("METRICS_ENABLED")?.toBoolean() ?: true
-            if (!metricsEnabled) {
+            if (!metricsEnabled || !context.security.mayReadMetrics(call)) {
                 call.respond(HttpStatusCode.NotFound)
                 return@get
             }
