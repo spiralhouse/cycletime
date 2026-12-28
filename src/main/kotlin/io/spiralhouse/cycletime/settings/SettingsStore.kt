@@ -50,7 +50,21 @@ class SettingsStore(private val database: Database, private val timeProvider: Ti
         Unit
     }
 
+    /**
+     * Runs [block] while nobody else can be inside it for any of the same [owners]: the row that
+     * stands for an owner stays locked until the end of the transaction, which [block] joins. It may
+     * run again after a collision, so whatever it decides by, it must read itself.
+     */
+    suspend fun <T> alone(owners: List<String>, block: suspend () -> T): T = tx {
+        owners.forEach { put(it, LOCK, "") }
+        block()
+    }
+
     private suspend fun <T> tx(block: suspend () -> T): T =
         if (TransactionManager.currentOrNull() != null) block()
         else retryingTransaction(database) { block() }
+
+    private companion object {
+        const val LOCK = "lock"
+    }
 }

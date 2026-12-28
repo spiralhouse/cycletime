@@ -56,6 +56,8 @@ Open **Settings** in the header.
 
 On a team server, only a team's owners see and change its settings.
 
+If a setting was changed elsewhere while your page was open, saving that setting changes nothing. The page tells you and shows the current value.
+
 ## Settings over HTTP
 
 | Request | Does |
@@ -70,6 +72,7 @@ On a team server, only a team's owners see and change its settings.
 ```
 
 - Posting back what `GET` returned changes nothing. An empty string removes a key.
+- `shown` in the answer to `GET` repeats what you read. Leave it in when you post a change back. If one of the settings you send has changed since, nothing is saved and you get 409 with the current values in `changed`. Without `shown`, what you send replaces what is there.
 - Wrong values answer 400 with an `errors` object that names each field.
 - A shorter retention that would remove items answers 409 with `wouldPurge`. Send `"confirm": true` to accept.
 - On a team server, add `"team": "<id>"` (or `?team=<id>` to read) if you manage several teams.

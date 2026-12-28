@@ -31,6 +31,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.datetime.Clock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -61,7 +62,7 @@ private suspend fun DashboardServer.secret(name: String): String? {
 }
 
 /** An issue that was deleted [age] days ago. */
-private suspend fun DashboardServer.deletedIssue(age: Int) {
+suspend fun DashboardServer.deletedIssue(age: Int) {
     val project = asAgent { projects.listProjects() }.projects.firstOrNull() ?: project()
     val issue = story(project, "Deleted $age days ago")
     asAgent { issues.deleteIssue(issue.id) }
@@ -181,12 +182,12 @@ class SettingsTest : StringSpec({
             warned.json().getValue("wouldPurge").jsonPrimitive.int shouldBe 2
             browser.get(API).json().text("retentionDays") shouldBe "30"
 
-            val page = submit(PAGE, "retentionDays" to "15")
+            val page = submit(PAGE, "retentionDays" to "15", "shown.retentionDays" to "30")
             page.status shouldBe HttpStatusCode.Conflict
             page.bodyAsText() shouldContain "1 deleted item is already older than that"
             page.bodyAsText() shouldContain "value=\"15\""
 
-            submit(PAGE, "retentionDays" to "15", "confirm" to "yes").status shouldBe HttpStatusCode.Found
+            submit(PAGE, "retentionDays" to "15", "shown.retentionDays" to "30", "confirm" to "yes").status shouldBe HttpStatusCode.Found
             browser.get(API).json().text("retentionDays") shouldBe "15"
         }
     }
@@ -212,16 +213,93 @@ class SettingsTest : StringSpec({
         }
     }
 
+    "a page left open does not replace what was saved in the meantime" {
+        dashboardServer {
+            // Three forms of a page that was opened before anything was saved
+            val stale = mapOf(
+                "retentionDays" to arrayOf("retentionDays" to "7", "shown.retentionDays" to "30", "confirm" to "yes"),
+                "theme" to arrayOf("theme" to "light", "shown.theme" to "system"),
+                "linear" to arrayOf("linearKey" to "lin_api_an_older_key_WXYZ", "shown.linear" to "")
+            )
+            val opened = browser.get(PAGE).bodyAsText()
+            for ((name, shown) in mapOf("retentionDays" to "30", "theme" to "system", "linear" to "")) {
+                opened shouldContain "<input type=\"hidden\" name=\"shown.$name\" value=\"$shown\">"
+            }
+            send(API, """{"theme":"dark","retentionDays":90,"linearKey":"$KEY"}""").status shouldBe HttpStatusCode.OK
+
+            for ((name, form) in stale) {
+                val page = submit(PAGE, *form)
+                page.status shouldBe HttpStatusCode.Conflict
+                val html = page.bodyAsText()
+                html shouldContain "This was changed in the meantime."
+                html shouldContain "id=\"${if (name == "retentionDays") "retention" else name}-error\""
+                html shouldContain "value=\"90\""
+                html shouldContain "name=\"shown.retentionDays\" value=\"90\""
+                html shouldContain "********WXYZ"
+            }
+            // Neither a page that says nothing about what it showed, nor one that would remove a key it never showed
+            submit(PAGE, "retentionDays" to "7", "confirm" to "yes").status shouldBe HttpStatusCode.Conflict
+            submit(PAGE, "remove" to "linear", "shown.linear" to "********ABCD").status shouldBe HttpStatusCode.Conflict
+            val settings = browser.get(API).json()
+            settings.text("theme") shouldBe "dark"
+            settings.text("retentionDays") shouldBe "90"
+            secret("linear") shouldBe KEY
+
+            // Pressing the button twice is no conflict, and neither is what the page shows now
+            submit(PAGE, "retentionDays" to "90", "shown.retentionDays" to "30").status shouldBe HttpStatusCode.Found
+            submit(PAGE, "retentionDays" to "45", "shown.retentionDays" to "90").status shouldBe HttpStatusCode.Found
+            browser.get(API).json().text("retentionDays") shouldBe "45"
+        }
+    }
+
+    "the second yes counts only for the value the page was showing" {
+        dashboardServer {
+            deletedIssue(age = 20)
+            val warned = submit(PAGE, "retentionDays" to "15", "shown.retentionDays" to "30")
+            warned.status shouldBe HttpStatusCode.Conflict
+            warned.bodyAsText() shouldContain "name=\"shown.retentionDays\" value=\"30\""
+            send(API, """{"retentionDays":90}""").status shouldBe HttpStatusCode.OK
+            submit(PAGE, "retentionDays" to "15", "shown.retentionDays" to "30", "confirm" to "yes")
+                .status shouldBe HttpStatusCode.Conflict
+            browser.get(API).json().text("retentionDays") shouldBe "90"
+        }
+    }
+
+    "settings read over HTTP and posted back later do not replace newer ones" {
+        dashboardServer {
+            val read = browser.get(API).json()
+            fun with(name: String, value: String) = JsonObject(read + (name to JsonPrimitive(value))).toString()
+            send(API, """{"retentionDays":90}""").status shouldBe HttpStatusCode.OK
+
+            for (path in listOf("$API/validate", API)) {
+                val answer = send(path, with("theme", "dark"))
+                answer.status shouldBe if (path == API) HttpStatusCode.Conflict else HttpStatusCode.OK
+                answer.json().text("valid") shouldBe "false"
+                answer.json().getValue("changed").jsonObject.let {
+                    it.keys shouldBe setOf("retentionDays")
+                    it.text("retentionDays") shouldBe "90"
+                }
+            }
+            browser.get(API).json().text("theme") shouldBe "system"
+
+            for (shown in listOf("7", "[30]", """{"colour":"red"}""", """{"theme":["dark"]}""")) {
+                send(API, """{"theme":"dark","shown":$shown}""").status shouldBe HttpStatusCode.BadRequest
+            }
+            // Without having read anything there is nothing to compare
+            send(API, """{"theme":"dark"}""").status shouldBe HttpStatusCode.OK
+        }
+    }
+
     "the page keeps what was typed next to the reason it was refused" {
         dashboardServer {
-            val page = submit(PAGE, "retentionDays" to "soon<b>")
+            val page = submit(PAGE, "retentionDays" to "soon<b>", "shown.retentionDays" to "30")
             page.status shouldBe HttpStatusCode.BadRequest
             val html = page.bodyAsText()
             html shouldContain "value=\"soon&lt;b&gt;\""
             html shouldContain "Enter a whole number of days from 1 to 365."
             html shouldContain "aria-invalid=\"true\""
 
-            val key = submit(PAGE, "linearKey" to "has space inside")
+            val key = submit(PAGE, "linearKey" to "has space inside", "shown.linear" to "")
             key.status shouldBe HttpStatusCode.BadRequest
             key.bodyAsText() shouldContain "A key has no spaces"
         }
@@ -229,7 +307,7 @@ class SettingsTest : StringSpec({
 
     "the chosen theme is in the first byte of every page, also after signing out" {
         dashboardServer {
-            submit(PAGE, "theme" to "dark").status shouldBe HttpStatusCode.Found
+            submit(PAGE, "theme" to "dark", "shown.theme" to "system").status shouldBe HttpStatusCode.Found
             val page = browser.get("/dashboard")
             page.bodyAsText() shouldContain "<html lang=\"en\" data-theme=\"dark\">"
             val cookie = page.headers.getAll(HttpHeaders.SetCookie)!!.first { it.startsWith("ct_theme=") }

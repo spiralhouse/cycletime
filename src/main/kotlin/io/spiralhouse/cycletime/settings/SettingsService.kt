@@ -20,17 +20,35 @@ sealed interface SharedOwner {
 
 data class SharedSettings(val retentionDays: Int, val keys: Map<Tracker, KeyState>)
 
-/** A change to settings. Null leaves a setting alone; an empty key removes the saved one. */
+/**
+ * A change to settings. Null leaves a setting alone; an empty key removes the saved one.
+ *
+ * @property shown what whoever sends this was looking at, by the name of the setting, or null when
+ *   it was not based on anything read before
+ * @property confirmed whether purging deleted items by this was agreed to
+ */
 data class SettingsChange(
     val theme: String? = null,
     val retentionDays: String? = null,
-    val keys: Map<Tracker, String?> = emptyMap()
+    val keys: Map<Tracker, String?> = emptyMap(),
+    val shown: Map<String, String>? = null,
+    val confirmed: Boolean = false
 ) {
     val isShared: Boolean get() = retentionDays != null || keys.values.any { it != null }
 }
 
-/** What saving a change would run into. [errors] names each wrong field; keys use the tracker's name. */
-data class Review(val errors: Map<String, String> = emptyMap(), val wouldPurge: Int = 0)
+/**
+ * What saving a change would run into. [errors] names each wrong field; keys use the tracker's name.
+ * [changedMeanwhile] has the current value of each setting that is no longer what the sender was shown.
+ */
+data class Review(
+    val errors: Map<String, String> = emptyMap(),
+    val wouldPurge: Int = 0,
+    val changedMeanwhile: Map<String, String> = emptyMap()
+) {
+    fun stops(change: SettingsChange): Boolean =
+        errors.isNotEmpty() || changedMeanwhile.isNotEmpty() || (wouldPurge > 0 && !change.confirmed)
+}
 
 /** The rules for what may be chosen, and where each choice is kept. */
 class SettingsService(
@@ -39,16 +57,28 @@ class SettingsService(
     private val retention: DataRetentionService,
     private val defaultRetentionDays: Int
 ) {
-    suspend fun theme(userId: String): Theme = Theme.parse(store.get("user:$userId", THEME)) ?: Theme.SYSTEM
+    suspend fun theme(userId: String): Theme = Theme.parse(store.get(personal(userId), THEME)) ?: Theme.SYSTEM
 
     suspend fun retentionDays(owner: SharedOwner): Int =
-        store.get(owner.key, RETENTION)?.toIntOrNull()?.takeIf { it in RETENTION_DAYS } ?: defaultRetentionDays
+        parsedDays(store.get(owner.key, RETENTION)) ?: defaultRetentionDays
+
+    /**
+     * Runs [purge] with the days [owner] chose. They cannot change until it is done, and what it
+     * purged is only gone if they held to the end. Without a clear number nothing runs.
+     */
+    suspend fun <T> whileRetentionHolds(owner: SharedOwner, purge: suspend (days: Int) -> T): T =
+        store.alone(listOf(owner.key)) {
+            val saved = store.get(owner.key, RETENTION)
+            purge(if (saved == null) defaultRetentionDays else checkNotNull(parsedDays(saved)) { "Unclear retention" })
+        }
 
     suspend fun shared(owner: SharedOwner) =
         SharedSettings(retentionDays(owner), Tracker.entries.associateWith { keys.state(it, owner) })
 
     /** Checks [change] without saving it. */
-    suspend fun review(owner: SharedOwner?, change: SettingsChange): Review {
+    suspend fun review(userId: String, owner: SharedOwner?, change: SettingsChange): Review {
+        val changed = changedMeanwhile(userId, owner, change)
+        if (changed.isNotEmpty()) return Review(changedMeanwhile = changed)
         val errors = linkedMapOf<String, String>()
         if (change.theme != null && Theme.parse(change.theme) == null) {
             errors[THEME] = "Choose system, light or dark."
@@ -64,15 +94,34 @@ class SettingsService(
                 TrackerKeys.problem(given)?.let { errors[tracker.id] = it }
             }
         }
-        val shortens = owner != null && days != null && RETENTION !in errors && days < retentionDays(owner)
-        return Review(errors, if (shortens) deletedBeyond(owner!!, days!!) else 0)
+        val valid = owner != null && days != null && RETENTION !in errors
+        return Review(errors, if (valid) purgedBy(owner!!, days!!) else 0)
     }
 
-    /** Saves a change that [review] found no errors in. */
-    suspend fun save(userId: String, owner: SharedOwner?, change: SettingsChange) {
-        val review = review(owner, change)
-        require(review.errors.isEmpty()) { review.errors.values.joinToString(" ") }
-        change.theme?.let { store.put("user:$userId", THEME, it) }
+    /** The settings in [change] that are neither what its sender was shown nor what is asked for. */
+    private suspend fun changedMeanwhile(userId: String, owner: SharedOwner?, change: SettingsChange) = buildMap {
+        val shown = change.shown ?: return@buildMap
+        val saved = this@SettingsService.keys
+        fun compare(name: String, current: String, wanted: (String) -> Boolean) {
+            if (shown[name] != current && !wanted(current)) put(name, current)
+        }
+        change.theme?.let { theme -> compare(THEME, theme(userId).value) { it == theme } }
+        if (owner == null) return@buildMap
+        change.retentionDays?.let { days -> compare(RETENTION, retentionDays(owner).toString()) { it == days.trim() } }
+        change.keys.forEach { (tracker, key) ->
+            val given = key?.trim() ?: return@forEach
+            compare(tracker.id, saved.state(tracker, owner).masked) { it == given || saved.holds(tracker, owner, given) }
+        }
+    }
+
+    /** Saves [change] unless something stops it, and tells what [review] found. All or nothing. */
+    suspend fun save(userId: String, owner: SharedOwner?, change: SettingsChange): Review =
+        store.alone(listOfNotNull(personal(userId), owner?.key?.takeIf { change.isShared })) {
+            review(userId, owner, change).also { if (!it.stops(change)) write(userId, owner, change) }
+        }
+
+    private suspend fun write(userId: String, owner: SharedOwner?, change: SettingsChange) {
+        change.theme?.let { store.put(personal(userId), THEME, it) }
         if (owner == null) return
         change.retentionDays?.let { store.put(owner.key, RETENTION, it.trim().toInt().toString()) }
         change.keys.forEach { (tracker, key) ->
@@ -84,22 +133,30 @@ class SettingsService(
         }
     }
 
-    /** Back to the defaults. Saved keys stay: removing one stops sync, so that is asked for by name. */
-    suspend fun reset(userId: String, owner: SharedOwner?) {
-        store.delete("user:$userId", THEME)
-        owner?.let { store.delete(it.key, RETENTION) }
-    }
+    /**
+     * Back to the defaults, unless that would purge deleted items and was not [confirmed]. Saved keys
+     * stay: removing one stops sync, so that is asked for by name.
+     */
+    suspend fun reset(userId: String, owner: SharedOwner?, confirmed: Boolean): Review =
+        store.alone(listOfNotNull(personal(userId), owner?.key)) {
+            val purged = if (owner == null) 0 else purgedBy(owner, defaultRetentionDays)
+            if (purged == 0 || confirmed) {
+                store.delete(personal(userId), THEME)
+                owner?.let { store.delete(it.key, RETENTION) }
+            }
+            Review(wouldPurge = purged)
+        }
 
-    /** Whether going back to the default retention would purge deleted items, and how many. */
-    suspend fun purgedByReset(owner: SharedOwner?): Int =
-        if (owner == null) 0
-        else review(owner, SettingsChange(retentionDays = defaultRetentionDays.toString())).wouldPurge
+    private fun personal(userId: String) = "user:$userId"
+
+    private fun parsedDays(saved: String?): Int? = saved?.toIntOrNull()?.takeIf { it in RETENTION_DAYS }
 
     private fun isCurrentMask(tracker: Tracker, owner: SharedOwner, given: String): Boolean =
-        (keys.state(tracker, owner) as? KeyState.Saved)?.masked == given
+        given.isNotEmpty() && keys.state(tracker, owner).masked == given
 
-    private suspend fun deletedBeyond(owner: SharedOwner, days: Int): Int =
-        actingFor(owner) { retention.expiredAfter(days) }
+    /** How many deleted items go when [owner] keeps them for only [days] from now on. */
+    private suspend fun purgedBy(owner: SharedOwner, days: Int): Int =
+        if (days >= retentionDays(owner)) 0 else actingFor(owner) { retention.expiredAfter(days) }
 
     companion object {
         val RETENTION_DAYS = 1..365

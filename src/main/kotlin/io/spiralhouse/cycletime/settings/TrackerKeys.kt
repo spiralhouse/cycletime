@@ -10,8 +10,11 @@ enum class Tracker(val label: String, val variable: String) {
 
 /** What may be shown of a tracker key. [masked] stands for a saved key and never contains it. */
 sealed interface KeyState {
+    /** Empty unless a key is saved. */
+    val masked: String get() = ""
+
     data object None : KeyState
-    data class Saved(val masked: String) : KeyState
+    data class Saved(override val masked: String) : KeyState
 
     /** Not saved here, but the server was started with one. */
     data class FromEnvironment(val variable: String) : KeyState
@@ -36,6 +39,10 @@ class TrackerKeys(private val secrets: SecretStore, private val env: (String) ->
     fun save(tracker: Tracker, owner: SharedOwner, key: String) = secrets.put(name(tracker, owner), key)
 
     fun remove(tracker: Tracker, owner: SharedOwner) = secrets.delete(name(tracker, owner))
+
+    /** Whether [key] is exactly what is saved. An empty one stands for no key. */
+    fun holds(tracker: Tracker, owner: SharedOwner, key: String): Boolean =
+        secrets.get(name(tracker, owner)).orEmpty() == key
 
     private fun name(tracker: Tracker, owner: SharedOwner): String = when (owner) {
         SharedOwner.Local -> tracker.id

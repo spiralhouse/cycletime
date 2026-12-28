@@ -49,6 +49,11 @@ import java.util.Locale
 
 private const val PATH = "/dashboard/settings"
 
+/** Begins the name of the form field that carries what the page was showing for a setting. */
+private const val BASIS = "shown."
+
+private const val NOT_SAVED = "Nothing was saved yet. See the marked setting below."
+
 /** What the page tells the user after a change, by the name in the address. */
 private val DONE = mapOf(
     "theme" to "Appearance saved.",
@@ -68,7 +73,19 @@ private class Shown(
     val cleanUpRuns: Boolean,
     val change: SettingsChange = SettingsChange(),
     val review: Review = Review()
-)
+) {
+    /** What is wrong with a setting that could not be saved. */
+    fun problem(name: String): String? = review.errors[name]
+        ?: "This was changed in the meantime. Nothing was saved, and you see the current value now."
+            .takeIf { name in review.changedMeanwhile }
+
+    /**
+     * What the form for a setting says it was showing. A form that comes back for another reason
+     * keeps saying what it said, so that a change since then is still noticed.
+     */
+    fun basis(name: String, current: String): String =
+        change.shown?.get(name)?.takeIf { review.changedMeanwhile.isEmpty() } ?: current
+}
 
 fun Route.settingsPages(scope: SettingsScope, cleanUpRuns: Boolean) {
     suspend fun ApplicationCall.show(
@@ -84,11 +101,11 @@ fun Route.settingsPages(scope: SettingsScope, cleanUpRuns: Boolean) {
         val done = DONE[request.queryParameters["done"]]
         val status = when {
             review.errors.isNotEmpty() -> HttpStatusCode.BadRequest
-            review.wouldPurge > 0 -> HttpStatusCode.Conflict
+            review.stops(change) -> HttpStatusCode.Conflict
             else -> HttpStatusCode.OK
         }
         respondPage(Page("Settings", signedInName, Section.SETTINGS) {
-            if (status != HttpStatusCode.OK) notice("Nothing was saved yet. See the marked setting below.", warn = true)
+            if (status != HttpStatusCode.OK) notice(NOT_SAVED, warn = true)
             else done?.let { notice(it) }
             appearance(shown)
             if (teamMode) teamChoice(shown)
@@ -116,11 +133,8 @@ fun Route.settingsPages(scope: SettingsScope, cleanUpRuns: Boolean) {
             }, HttpStatusCode.Forbidden)
         }
         val change = form.settingsChange()
-        val review = scope.settings.review(selection.owner, change)
-        if (review.errors.isNotEmpty() || (review.wouldPurge > 0 && form["confirm"] != "yes")) {
-            return@settingsPost call.show(selection, change, review)
-        }
-        scope.settings.save(scope.userId(call), selection.owner, change)
+        val review = scope.settings.save(scope.userId(call), selection.owner, change)
+        if (review.stops(change)) return@settingsPost call.show(selection, change, review)
         call.done(form.savedSection(change), (selection.owner as? SharedOwner.Team)?.id)
     }
 
@@ -156,7 +170,9 @@ private fun Parameters.settingsChange() = SettingsChange(
     retentionDays = this["retentionDays"],
     keys = Tracker.entries.associateWith { tracker ->
         if (this["remove"] == tracker.id) "" else this["${tracker.id}Key"]?.takeIf { it.isNotBlank() }
-    }
+    },
+    shown = names().filter { it.startsWith(BASIS) }.associate { it.removePrefix(BASIS) to this[it].orEmpty() },
+    confirmed = this["confirm"] == "yes"
 )
 
 private fun Parameters.savedSection(change: SettingsChange): String {
@@ -169,9 +185,11 @@ private fun Parameters.savedSection(change: SettingsChange): String {
     }
 }
 
-private fun FlowContent.settingForm(shown: Shown, content: FORM.() -> Unit) =
+/** The form for one setting, which also sends the value it was showing. */
+private fun FlowContent.settingForm(shown: Shown, name: String, current: String, content: FORM.() -> Unit) =
     form(action = PATH, method = FormMethod.post) {
         (shown.selection.owner as? SharedOwner.Team)?.let { hiddenInput(name = "team") { value = it.id } }
+        hiddenInput(name = BASIS + name) { value = shown.basis(name, current) }
         content()
     }
 
@@ -181,7 +199,7 @@ private fun FlowContent.fieldError(name: String, message: String?) {
 
 private fun FlowContent.appearance(shown: Shown) = section {
     h2 { +"Appearance" }
-    settingForm(shown) {
+    settingForm(shown, SettingsService.THEME, shown.theme.value) {
         fieldSet {
             legend { +"Theme" }
             div("choices") {
@@ -197,7 +215,7 @@ private fun FlowContent.appearance(shown: Shown) = section {
                     }
             }
         }
-        fieldError("theme", shown.review.errors[SettingsService.THEME])
+        fieldError("theme", shown.problem(SettingsService.THEME))
         div("actions") { button(type = ButtonType.submit) { +"Save appearance" } }
     }
 }
@@ -225,7 +243,8 @@ private fun FlowContent.teamChoice(shown: Shown) = section {
 }
 
 private fun FlowContent.retention(shown: Shown, shared: SharedSettings) = section {
-    val error = shown.review.errors[SettingsService.RETENTION]
+    val error = shown.problem(SettingsService.RETENTION)
+    val current = shared.retentionDays.toString()
     val purged = shown.review.wouldPurge
     h2 { +"Deleted items" }
     p {
@@ -238,7 +257,7 @@ private fun FlowContent.retention(shown: Shown, shared: SharedSettings) = sectio
             +"removed for now."
         }
     }
-    settingForm(shown) {
+    settingForm(shown, SettingsService.RETENTION, current) {
         label { htmlFor = "retentionDays"; +"Days to keep deleted items" }
         input(type = InputType.text, name = "retentionDays") {
             id = "retentionDays"
@@ -246,7 +265,7 @@ private fun FlowContent.retention(shown: Shown, shared: SharedSettings) = sectio
             attributes["size"] = "4"
             attributes["aria-describedby"] = if (error == null) "retention-hint" else "retention-error retention-hint"
             if (error != null) attributes["aria-invalid"] = "true"
-            value = shown.change.retentionDays ?: shared.retentionDays.toString()
+            value = shown.change.retentionDays?.takeIf { shown.review.changedMeanwhile.isEmpty() } ?: current
         }
         fieldError("retention", error)
         p("hint") {
@@ -284,8 +303,8 @@ private fun FlowContent.keys(shown: Shown, shared: SharedSettings) = section {
 
 private fun FlowContent.keyForm(shown: Shown, tracker: Tracker, state: KeyState) {
     val field = "${tracker.id}Key"
-    val error = shown.review.errors[tracker.id]
-    settingForm(shown) {
+    val error = shown.problem(tracker.id)
+    settingForm(shown, tracker.id, state.masked) {
         label { htmlFor = field; +"${tracker.label} key" }
         p("hint") {
             id = "$field-hint"

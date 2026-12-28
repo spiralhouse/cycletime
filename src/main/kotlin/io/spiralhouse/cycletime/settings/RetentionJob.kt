@@ -20,9 +20,9 @@ class RetentionJob(private val settings: SettingsService, private val retention:
     }
 
     private suspend fun clean(owner: SharedOwner) = withContext(RequestContext(cleaner(owner))) {
-        // Read every time, so that a changed setting counts from the next run on.
-        val days = settings.retentionDays(owner)
-        if (retention.expiredAfter(days) > 0) retention.purgeExpiredDeletions(days.days)
+        settings.whileRetentionHolds(owner) { days ->
+            if (retention.expiredAfter(days) > 0) retention.purgeExpiredDeletions(days.days)
+        }
     }
 
     /** Nobody asked for a clean-up, so it acts as the server, for this one owner. */
