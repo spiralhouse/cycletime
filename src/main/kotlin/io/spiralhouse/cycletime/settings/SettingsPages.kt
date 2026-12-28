@@ -112,7 +112,7 @@ fun Route.settingsPages(scope: SettingsScope, cleanUpRuns: Boolean) {
         val selection = scope.select(call, form["team"])
         if (selection == null) {
             return@settingsPost call.respondPage(Page("Not your team", call.signedInName, Section.SETTINGS) {
-                p { +"Only an owner or administrator of a team can change its settings. Nothing was saved." }
+                p { +"Only an owner of a team can change its settings. Nothing was saved." }
             }, HttpStatusCode.Forbidden)
         }
         val change = form.settingsChange()

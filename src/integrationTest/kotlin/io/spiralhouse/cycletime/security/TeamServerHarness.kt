@@ -36,12 +36,15 @@ class SecurityServer(val app: ApplicationTestBuilder) {
         team.credentials.createToken(user.id, target.id, "agent", 1).second
 }
 
-fun securityServer(test: suspend SecurityServer.() -> Unit) = testApplication {
+fun teamDatabase() =
+    "jdbc:h2:mem:sec-${UUID.randomUUID()};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
+
+/** Starting twice on the same [database] is a restart. */
+fun securityServer(database: String = teamDatabase(), test: suspend SecurityServer.() -> Unit) = testApplication {
     val server = SecurityServer(this)
     environment {
         config = MapApplicationConfig(
-            "database.url" to
-                "jdbc:h2:mem:sec-${UUID.randomUUID()};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+            "database.url" to database,
             "database.driver" to "org.h2.Driver"
         )
     }

@@ -101,6 +101,9 @@ class AccountService(
             .map { TeamMembership(it.toTeam(), it.role()) }
     }
 
+    /** Every team on this server. For background work only: it checks nobody's membership. */
+    suspend fun allTeamIds(): List<String> = store.tx { TeamsTable.selectAll().map { it[TeamsTable.id] } }
+
     /** The actor's membership of [teamId], or not found. */
     suspend fun membership(actorId: String, teamId: String): TeamMembership = store.tx {
         val role = requireRole(actorId, teamId)

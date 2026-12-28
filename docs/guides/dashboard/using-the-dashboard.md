@@ -54,7 +54,7 @@ Open **Settings** in the header.
 
 **Your data** (not on a team server). Shows the folder, the database size and the backups, and takes a backup when you ask. To go back to one, run `cycletime restore <file> --stop` in a terminal. It stops the server and backs up the current data first.
 
-On a team server, only a team's owners and administrators see and change its settings.
+On a team server, only a team's owners see and change its settings.
 
 ## Settings over HTTP
 

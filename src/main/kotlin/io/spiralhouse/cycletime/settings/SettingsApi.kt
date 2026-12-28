@@ -62,7 +62,7 @@ private class SettingsRequest(val selection: Selection, val change: SettingsChan
 
 private val KEY_FIELDS = Tracker.entries.associateBy { "${it.id}Key" }
 private val FIELDS = KEY_FIELDS.keys + setOf(SettingsService.THEME, SettingsService.RETENTION, "team", "confirm", "info")
-private val NOT_YOUR_TEAM = mapOf(SettingsService.TEAM to "You do not own or administer this team.")
+private val NOT_YOUR_TEAM = mapOf(SettingsService.TEAM to "You do not own this team.")
 
 /** The request's body, or null after answering that it makes no sense. */
 private suspend fun ApplicationCall.settingsRequest(scope: SettingsScope): SettingsRequest? {

@@ -57,7 +57,7 @@ class SettingsService(
         if (change.retentionDays != null && days !in RETENTION_DAYS) {
             errors[RETENTION] = "Enter a whole number of days from ${RETENTION_DAYS.first} to ${RETENTION_DAYS.last}."
         }
-        if (change.isShared && owner == null) errors[TEAM] = "Choose a team that you own or administer."
+        if (change.isShared && owner == null) errors[TEAM] = "Choose a team that you own."
         change.keys.forEach { (tracker, key) ->
             val given = key?.trim().orEmpty()
             if (given.isNotEmpty() && !(owner != null && isCurrentMask(tracker, owner, given))) {
