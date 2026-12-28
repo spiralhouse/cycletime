@@ -58,7 +58,9 @@ const val BASE = "http://localhost"
 class TeamFixture(
     teamCreators: Set<String> = setOf("*"),
     val stripe: FakeStripe? = null,
-    documents: Map<String, ClientDocument> = emptyMap()
+    documents: Map<String, ClientDocument> = emptyMap(),
+    /** Replaces [github], for tests of the real GitHub client. */
+    identity: GitHubIdentity? = null
 ) : AutoCloseable {
     val time = MockTimeProvider(Instant.parse("2027-01-01T00:00:00Z"))
     val github = FakeGitHub()
@@ -79,7 +81,7 @@ class TeamFixture(
         MigrationRunner(database).migrate()
         val settings = stripe?.let { StripeSettings("sk_test_fake", FakeStripe.WEBHOOK_SECRET) }
         server = TeamServer(
-            config, database, time, github,
+            config, database, time, identity ?: github,
             stripe = settings,
             stripeClient = stripe?.let { StripeClient("sk_test_fake", it.url) },
             fetcher = ClientMetadataFetcher { documents[it] }

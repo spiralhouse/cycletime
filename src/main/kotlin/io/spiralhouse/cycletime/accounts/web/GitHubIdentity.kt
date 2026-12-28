@@ -18,6 +18,8 @@ import io.spiralhouse.cycletime.infrastructure.config.OAuthConfig
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.IOException
+import java.nio.channels.UnresolvedAddressException
 
 /** Who GitHub says is signing in. Production uses [GitHubOAuthIdentity]; there is no other in main code. */
 interface GitHubIdentity {
@@ -38,7 +40,19 @@ class GitHubOAuthIdentity(
         parameters.append("state", state)
     }.buildString()
 
-    override suspend fun identify(code: String): GitHubUser {
+    /** Whatever goes wrong on the way to GitHub or back is a refused sign-in, never a crash. */
+    override suspend fun identify(code: String): GitHubUser = try {
+        exchange(code)
+    } catch (e: IOException) {
+        throw unreachable(e)
+    } catch (e: UnresolvedAddressException) {
+        throw unreachable(e)
+    }
+
+    private fun unreachable(cause: Exception) =
+        AuthenticationException("GitHub could not be reached (${cause.javaClass.simpleName})")
+
+    private suspend fun exchange(code: String): GitHubUser {
         val tokenResponse = client.submitForm(
             url = config.accessTokenUrl,
             formParameters = parameters {
@@ -58,6 +72,8 @@ class GitHubOAuthIdentity(
             accept(ContentType.Application.Json)
         }
         if (!profile.status.isSuccess()) throw AuthenticationException("GitHub did not return a user profile")
-        return json.decodeFromString(GitHubUser.serializer(), profile.bodyAsText())
+        val body = profile.bodyAsText()
+        return runCatching { json.decodeFromString(GitHubUser.serializer(), body) }
+            .getOrElse { throw AuthenticationException("GitHub returned a profile that cannot be read") }
     }
 }
