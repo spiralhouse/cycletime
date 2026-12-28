@@ -82,7 +82,8 @@ Test files are under `src/integrationTest/kotlin/io/spiralhouse/cycletime/`.
   per address, slow signed-in uploads could). Many addresses together can still fill those 1,000, or
   the 8,000 connections the proxy takes. That stays open and is for the hoster's network protection.
 - A proxy that only passes bytes on, or none, leaves the server writing to whoever does not read:
-  200 such connections, with no sign-in, exhaust the heap.
+  200 such connections, with no sign-in, exhaust the heap. The shipped proxy cuts a caller that
+  stops reading off after a minute or two.
 - An answer takes many times its size in memory while it is made. The server works on 8 requests of
   signed-in callers at once, one person on half of them; further ones wait or get 503
   (`accounts/WorkGate.kt`). Callers with several accounts can keep all places busy, and then others
