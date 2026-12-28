@@ -179,7 +179,7 @@ class LegacyEndpointRemovalTest : FunSpec({
 
             val errorResponse: ErrorResponse = response.body()
             errorResponse.error shouldContain "endpoint not found"
-            errorResponse.details shouldContain "/api/v1/issues"
+            errorResponse.details shouldContain "Use /api/v1/projects/{projectId}/issues/{issueId} instead"
         }
     }
 
@@ -266,7 +266,7 @@ class LegacyEndpointRemovalTest : FunSpec({
 
             val errorResponse: ErrorResponse = response.body()
             errorResponse.error shouldContain "endpoint not found"
-            errorResponse.details shouldContain "/api/v1/issues"
+            errorResponse.details shouldContain "Use /api/v1/projects/{projectId}/issues/{issueId}/status instead"
         }
     }
 
