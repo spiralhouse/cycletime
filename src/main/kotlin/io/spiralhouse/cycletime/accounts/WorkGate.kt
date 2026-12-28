@@ -21,13 +21,16 @@ import kotlin.time.Duration.Companion.seconds
  * Whoever finds no place waits, and is refused only before anything was done.
  *
  * One person gets at most half of the places and of the queue, and people who wait take turns.
+ * Someone with nothing running or waiting may still join a queue that others have filled.
  */
 class WorkGate(
     private val places: Int,
     private val maxWaiting: Int = 400,
     /** Request bodies held by those who wait. */
     private val maxWaitingBytes: Long = 8L * 1024 * 1024,
-    private val maxWait: Duration = 20.seconds
+    private val maxWait: Duration = 20.seconds,
+    /** How far beyond [maxWaiting] the queue may grow for people who have nothing in the server. */
+    private val maxNewcomers: Int = 100
 ) {
     private val perPerson = (places / 2).coerceAtLeast(1)
 
@@ -61,8 +64,7 @@ class WorkGate(
                 take(person)
                 return Place(person)
             }
-            val own = queues[person]?.size ?: 0
-            if (waiting >= maxWaiting || own >= maxWaiting / 2 || waitingBytes + bytes > maxWaitingBytes) return null
+            if (full(person, bytes)) return null
             Waiter(bytes).also {
                 queues.getOrPut(person) { ArrayDeque() }.addLast(it)
                 waiting++
@@ -76,6 +78,13 @@ class WorkGate(
         } finally {
             if (!entered) withdraw(person, waiter)
         }
+    }
+
+    /** Whether the queue takes no further request of [person]'s with a body of [bytes]. */
+    private fun full(person: String, bytes: Int): Boolean {
+        val own = queues[person]?.size ?: 0
+        val room = if (own == 0 && person !in held) maxWaiting + maxNewcomers else maxWaiting
+        return waiting >= room || own >= maxWaiting / 2 || waitingBytes + bytes > maxWaitingBytes
     }
 
     /** Takes [waiter] out of the queue, or gives its place back if its turn had come meanwhile. */
