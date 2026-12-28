@@ -69,8 +69,7 @@ object DatabaseTestHelper {
             )
 
             // Install test-friendly authentication that allows all requests
-            // This enables tests to call ApiConfiguration.configure() which uses
-            // authenticate("session-auth") and authRoutes() (which uses "github")
+            // This enables tests to call ApiConfiguration.configure()
             install(Sessions) {
                 cookie<UserSession>("user_session") {
                     cookie.path = "/"
@@ -80,10 +79,6 @@ object DatabaseTestHelper {
                 session<UserSession>("session-auth") {
                     validate { session -> session } // Accept all valid sessions
                     challenge { /* No challenge in tests - allows unauthenticated access */ }
-                }
-                // Mock GitHub OAuth provider for authRoutes() - tests don't use real OAuth
-                basic("github") {
-                    validate { null } // Never validates - auth routes won't work but won't crash
                 }
             }
 

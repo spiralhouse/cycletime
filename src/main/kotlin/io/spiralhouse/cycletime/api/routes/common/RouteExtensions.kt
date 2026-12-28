@@ -8,7 +8,6 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.spiralhouse.cycletime.api.dto.ErrorResponse
 import io.spiralhouse.cycletime.api.middleware.ValidationMiddleware
-import io.spiralhouse.cycletime.api.middleware.UnsupportedMediaTypeException
 import io.spiralhouse.cycletime.application.exceptions.*
 import io.spiralhouse.cycletime.domain.services.TimeProvider
 import io.spiralhouse.cycletime.domain.valueobjects.IssueId
@@ -338,6 +337,9 @@ fun isEmptyBodyError(e: Exception): Boolean {
            message.contains("Request body") ||
            message.contains("is empty")
 }
+
+/** The request body is not JSON. */
+class UnsupportedMediaTypeException(message: String) : Exception(message)
 
 /**
  * Validate Content-Type header for non-GET/DELETE requests.

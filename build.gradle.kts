@@ -817,6 +817,10 @@ kover {
     // Configure Kover to collect coverage from both unit and integration tests
     // Updated for SPI-595: Include integrationTest for accurate API coverage reporting
     currentProject {
+        // The rule is about production code. Kover leaves out only the "test" source set by itself
+        sources {
+            excludedSourceSets.addAll("integrationTest", "systemTest")
+        }
         instrumentation {
             // Keep systemTest disabled for performance
             disabledForTestTasks.add("systemTest")

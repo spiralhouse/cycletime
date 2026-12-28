@@ -139,10 +139,6 @@ fun Application.configureForTesting(
             validate { session -> session }
             challenge { /* No challenge in tests */ }
         }
-        // Mock GitHub OAuth provider for authRoutes()
-        basic("github") {
-            validate { null }
-        }
     }
 
     // Schema is already initialized by TestDatabaseProvider
