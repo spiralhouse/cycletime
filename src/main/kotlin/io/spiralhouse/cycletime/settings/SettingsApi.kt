@@ -9,8 +9,7 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
+import io.spiralhouse.cycletime.infrastructure.http.parseJsonBody
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -66,18 +65,13 @@ private val FIELDS = KEY_FIELDS.keys + setOf(SettingsService.THEME, SettingsServ
 private val NOT_YOUR_TEAM = mapOf(SettingsService.TEAM to "You do not own or administer this team.")
 
 /** The request's body, or null after answering that it makes no sense. */
-@Suppress("SwallowedException") // the answer says all there is to say
 private suspend fun ApplicationCall.settingsRequest(scope: SettingsScope): SettingsRequest? {
     scope.refusal()?.let {
         respondErrors(HttpStatusCode.Forbidden, mapOf("sign-in" to it))
         return null
     }
     val text = receiveText().ifBlank { "{}" }
-    val body = try {
-        Json.parseToJsonElement(text) as? JsonObject
-    } catch (e: SerializationException) {
-        null
-    }
+    val body = parseJsonBody(text) as? JsonObject
     val problems = when {
         body == null -> mapOf("body" to "Send a JSON object.")
         else -> (body.keys - FIELDS).associateWith { "There is no such setting." } +

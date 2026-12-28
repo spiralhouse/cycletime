@@ -48,6 +48,21 @@ object ExceptionLogger {
     }
 
     /**
+     * What went wrong and where, without any message: for failures while answering a request, whose
+     * messages may quote what was sent, a key or a password included.
+     */
+    fun outline(exception: Throwable): String = generateSequence(exception) { it.cause }
+        .take(MAX_CAUSES)
+        .joinToString(" < ") { it.javaClass.name } +
+        exception.stackTrace.filter { it.className.startsWith(OWN_CODE) }
+            .take(MAX_FRAMES)
+            .joinToString("") { "\n    at $it" }
+
+    private const val OWN_CODE = "io.spiralhouse.cycletime"
+    private const val MAX_CAUSES = 10
+    private const val MAX_FRAMES = 15
+
+    /**
      * Build detailed exception information including full stack trace and cause chain
      */
     private fun buildExceptionDetails(exception: Throwable): String {

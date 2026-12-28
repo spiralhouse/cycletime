@@ -149,6 +149,7 @@ fun Application.installRequestBodyLimit(security: Security, limits: BodyLimits =
             }
             val body = ByteArrayOutputStream()
             var refusal: Refusal? = null
+            var cutOff = false
             val finished = withTimeoutOrNull(if (public) limits.anonymousReadTimeout else limits.readTimeout) {
                 val source = call.request.receiveChannel()
                 val chunk = ByteArray(CHUNK)
@@ -158,9 +159,13 @@ fun Application.installRequestBodyLimit(security: Security, limits: BodyLimits =
                     refusal = refusalFor(body.size() + count, count)
                     if (refusal == null) body.write(chunk, 0, count)
                 }
+                // Ktor does not report a chunked body that breaks off exactly between two chunks.
+                cutOff = source.closedCause != null || (declared != null && body.size() < declared)
             }
             val failed = refusal ?: Refusal(HttpStatusCode.RequestTimeout, "Request body took too long")
                 .takeIf { finished == null }
+                // Half a request must not be carried out as if it were a whole one.
+                ?: Refusal(HttpStatusCode.BadRequest, "Request body ended too early").takeIf { cutOff }
             if (failed != null) {
                 call.refuseBody(failed)
                 return@intercept finish()

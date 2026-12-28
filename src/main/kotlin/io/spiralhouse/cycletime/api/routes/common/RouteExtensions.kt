@@ -8,7 +8,6 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.spiralhouse.cycletime.api.dto.ErrorResponse
 import io.spiralhouse.cycletime.api.middleware.ValidationMiddleware
-import io.spiralhouse.cycletime.api.middleware.ErrorHandlingMiddleware
 import io.spiralhouse.cycletime.api.middleware.UnsupportedMediaTypeException
 import io.spiralhouse.cycletime.application.exceptions.*
 import io.spiralhouse.cycletime.domain.services.TimeProvider
@@ -16,6 +15,7 @@ import io.spiralhouse.cycletime.domain.valueobjects.IssueId
 import io.spiralhouse.cycletime.domain.valueobjects.IssueStatus
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
 import io.spiralhouse.cycletime.domain.valueobjects.WorkflowId
+import io.spiralhouse.cycletime.infrastructure.logging.ExceptionLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
@@ -182,10 +182,10 @@ suspend fun ApplicationCall.executeServiceCall(block: suspend () -> Unit) {
         }
         respondBadRequest(errorMessage, details)
     } catch (e: SerializationException) {
-        logger.error("Serialization error", e)
-        respondBadRequest("Invalid request format", e.message)
+        logger.error("Serialization error: {}", ExceptionLogger.outline(e))
+        respondBadRequest("Invalid request format")
     } catch (e: Exception) {
-        logger.error("Unexpected error in service call", e)
+        logger.error("Unexpected error in service call: {}", ExceptionLogger.outline(e))
         val timeProvider: TimeProvider by application.dependencies
         respond(HttpStatusCode.InternalServerError, ErrorResponse(
             error = "Internal server error",
@@ -301,8 +301,7 @@ suspend inline fun <reified T : Any> ApplicationCall.validateAndProcess(
     } catch (e: IllegalArgumentException) {
         handleValidationException(e)
     } catch (e: Exception) {
-        logger.error("Unexpected error in request processing", e)
-        throw e // Let the global error handler deal with it
+        throw e // The global error handler logs and answers it
     }
 }
 
@@ -319,8 +318,7 @@ suspend inline fun <reified T : Any> ApplicationCall.receiveAndValidateRequest()
     } catch (e: Exception) {
         when {
             e is SerializationException -> {
-                logger.warn("Failed to deserialize request: ${e.message}")
-                throw BadRequestException("Invalid JSON format: ${e.message}")
+                throw BadRequestException("Invalid JSON format")
             }
             isEmptyBodyError(e) -> {
                 throw BadRequestException("Request body is required")
@@ -362,17 +360,17 @@ suspend fun ApplicationCall.handleBadRequestException(e: BadRequestException) {
     val message = when {
         e.message?.contains("Request body is required") == true -> "Request body is required"
         e.message?.contains("Invalid JSON") == true -> "Invalid JSON format"
-        else -> e.message ?: "Bad request"
+        else -> e.message.takeIf { e.cause == null } ?: "Failed to convert request body"
     }
-    respondBadRequest(message, e.cause?.message)
+    respondBadRequest(message)
 }
 
 /**
  * Handle SerializationException with proper logging and response.
  */
 suspend fun ApplicationCall.handleSerializationException(e: SerializationException) {
-    logger.warn("Failed to deserialize request: ${e.message}")
-    respondBadRequest("Invalid JSON format", e.message)
+    logger.warn("Failed to deserialize request: {}", e.javaClass.simpleName)
+    respondBadRequest("Invalid JSON format")
 }
 
 /**

@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.mcp.sdk
 
+import io.spiralhouse.cycletime.infrastructure.http.parseJsonBody
 import io.spiralhouse.cycletime.domain.valueobjects.OneLine
 import io.spiralhouse.cycletime.domain.exceptions.RefusedException
 import io.ktor.http.*
@@ -446,12 +447,10 @@ class StreamableHttpHandler(
 
             // 5. Request Processing: Parse JSON-RPC message
             val requestBody = call.receiveText()
-            logger.debug("Received request body: ${requestBody.take(200)}")
+            logger.debug("Received request body: ${requestBody.length} characters")
 
-            val jsonRpcRequest = try {
-                json.parseToJsonElement(requestBody)
-            } catch (e: Exception) {
-                logger.warn("Failed to parse JSON request: ${e.message}")
+            val jsonRpcRequest = parseJsonBody(requestBody, json) ?: run {
+                logger.warn("Failed to parse JSON request")
                 return call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid JSON"))
             }
 
