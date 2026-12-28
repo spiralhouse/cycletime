@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.mcp.tools
 
+import io.spiralhouse.cycletime.application.dto.IssueDto
 import io.spiralhouse.cycletime.application.commands.CreateIssueCommand
 import io.spiralhouse.cycletime.application.commands.IssueField
 import io.spiralhouse.cycletime.application.commands.NewIssue
@@ -72,8 +73,21 @@ class DefaultIssueToolProvider(
     )
 
     private fun changeTools(): List<Tool> = listOf(
-        tool("get_issue", "Show task", "Show one issue in full.", listOf(idParam), workspaces, READ) { args ->
-            describe(id(args))
+        tool(
+            "get_issue",
+            "Show task",
+            "Show one issue in full.",
+            listOf(idParam, flag("includeDeleted")),
+            workspaces,
+            READ
+        ) { args ->
+            val id = id(args)
+            val deleted = if (args.flag("includeDeleted")) {
+                issueService.getIssueIncludingDeleted(id)?.takeIf { it.deletedAt != null }
+            } else {
+                null
+            }
+            deleted?.let { describeDeleted(it) } ?: describe(id)
         },
         tool(
             "list_issues",
@@ -168,11 +182,12 @@ class DefaultIssueToolProvider(
                 .filter { projectId == null || it.projectId == projectId }
             val prefixes = issueService.prefixes()
             compact(
-                "issues" to deleted.take(MAX_LIMIT).map { dto ->
+                // An array even when empty: "none" must not look like a missing answer
+                "issues" to JsonArray(deleted.take(MAX_LIMIT).map { dto ->
                     val prefix = dto.projectId?.let { prefixes[it] }
                     val key = if (prefix != null && dto.number != null) "$prefix-${dto.number}" else dto.id.value
                     compact("key" to key, "title" to dto.title, "deletedAt" to dto.deletedAt?.toString())
-                },
+                }),
                 "live" to board.graph.byId.size.takeIf { deleted.isEmpty() }
             )
         }
@@ -245,7 +260,7 @@ class DefaultIssueToolProvider(
 
     private suspend fun create(args: Args): JsonObject {
         val parentId = args.text("parent")?.let { issueService.resolveId(it) }
-        val parent = parentId?.let { issueService.getIssue(it) ?: throw ValidationException("Parent is deleted") }
+        val parent = parentId?.let { issueService.getIssue(it) ?: throw ValidationException("No issue '${args.text("parent")}' to be the parent: not found, or deleted") }
         val projectRef = args.text("project")
         val projectId: ProjectId = if (projectRef == null && parent?.projectId != null) {
             parent.projectId
@@ -327,6 +342,18 @@ class DefaultIssueToolProvider(
             estimate = item.int("estimate")?.let { Estimate.of(it) },
             assigneeId = item.text("assignee"),
             labels = item.list("labels")
+        )
+    }
+
+    private suspend fun describeDeleted(issue: IssueDto): JsonObject {
+        val prefix = issue.projectId?.let { issueService.prefixes()[it] }
+        return compact(
+            "key" to (if (prefix != null && issue.number != null) "$prefix-${issue.number}" else null),
+            "id" to issue.id.value,
+            "title" to issue.title,
+            "status" to issue.status.name.lowercase(),
+            "description" to issue.description,
+            "deletedAt" to issue.deletedAt?.toString()
         )
     }
 

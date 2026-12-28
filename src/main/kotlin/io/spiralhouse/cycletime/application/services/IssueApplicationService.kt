@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.application.services
 
+import io.spiralhouse.cycletime.domain.exceptions.RefusedException
 import io.spiralhouse.cycletime.application.commands.*
 import io.spiralhouse.cycletime.application.context.currentCaller
 import io.spiralhouse.cycletime.application.dto.*
@@ -152,6 +153,10 @@ class IssueApplicationService(
         IssueType.EPIC -> IssueType.STORY
         IssueType.STORY -> IssueType.SUBTASK
         IssueType.SUBTASK -> throw ValidationException("A subtask cannot have children")
+    }
+
+    suspend fun getIssueIncludingDeleted(issueId: IssueId): IssueDto? = unitOfWork.execute {
+        issueRepository.findIncludingDeleted(issueId)?.let { IssueDto.fromIssue(it) }
     }
 
     /**
@@ -352,14 +357,14 @@ class IssueApplicationService(
 
             val project = issue.projectId?.let { projectRepository.findIncludingDeleted(it) }
             if (project?.deletedAt != null) {
-                throw IllegalStateException(
+                throw RefusedException(
                     "Cannot restore this issue: its project '${project.name}' (${project.key}) is deleted. " +
                         "Restore the project first with project_restore_project"
                 )
             }
 
             if (issue.parentId != null && isParentDeleted(issue.parentId)) {
-                throw IllegalStateException(
+                throw RefusedException(
                     "Cannot restore issue ${issue.id.value} - parent ${issue.parentId.value} is still deleted. " +
                         "Restore parent issue first before restoring this child issue."
                 )
