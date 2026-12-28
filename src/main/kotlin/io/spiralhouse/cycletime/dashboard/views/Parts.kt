@@ -11,6 +11,7 @@ import io.spiralhouse.cycletime.domain.valueobjects.IssueStatus
 import io.spiralhouse.cycletime.domain.valueobjects.IssueType
 import io.spiralhouse.cycletime.domain.valueobjects.Priority
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
+import io.spiralhouse.cycletime.web.NOTICE_TEXT
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -167,6 +168,7 @@ fun FlowContent.takeOverForm(issue: IssueId, from: IssueStatus, to: IssueStatus,
         }
         textInput(name = "reason") {
             id = "reason"
+            attributes["aria-describedby"] = NOTICE_TEXT
             required = true
             maxLength = "$MAX_REASON"
         }

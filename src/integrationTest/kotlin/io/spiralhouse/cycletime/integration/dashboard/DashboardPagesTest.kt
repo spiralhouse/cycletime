@@ -211,6 +211,8 @@ class DashboardPagesTest : StringSpec({
                 val answer = refused.bodyAsText()
                 answer shouldContain "another session is working on it"
                 answer shouldContain "Why are you taking it over?"
+                answer shouldContain "aria-describedby=\"notice-text\""
+                answer shouldContain "<p id=\"notice-text\">Cannot"
                 answer shouldContain "Take it over"
             }
             val path = "/api/v1/projects/${issue.projectId!!.value}/issues/${issue.id.value}/status"

@@ -127,6 +127,8 @@ dl.facts dt { color: var(--muted); } dl.facts dd { margin: 0; overflow-wrap: any
   color: var(--accent); }
 .moves { display: flex; flex-wrap: wrap; gap: .5rem; }
 .card .moves button { font-size: .875rem; padding: .3rem .6rem; }
+.takeover { display: flex; flex-wrap: wrap; gap: .5rem; }
+.takeover label { flex-basis: 100%; margin: 0; } .takeover input { flex: 0 1 30rem; min-width: 0; }
 
 @media (max-width: 40rem) {
   .board { grid-template-columns: repeat(5, min(80vw, 18rem)); }

@@ -28,15 +28,23 @@
   document.addEventListener("htmx:sendError", () =>
     problem("CycleTime is not answering. What you see may be out of date."));
 
-  // The pressed button goes away with the part it was in; carry on from the same task.
-  let movedKey = null;
+  // The pressed button goes away with the part it was in; carry on from the same task, or from
+  // the question a refusal asks. Both may be far from where the button was.
+  let moved = null;
   document.addEventListener("htmx:beforeRequest", (event) => {
-    if (event.detail.requestConfig.verb === "post") movedKey = event.target.closest(".card")?.dataset.key;
+    if (event.detail.requestConfig.verb === "post") moved = event.target.elements?.issue?.value;
   });
   document.addEventListener("htmx:afterSettle", () => {
-    if (!movedKey || document.activeElement !== document.body) return;
-    document.getElementById(`move-${movedKey}`)?.focus();
-    movedKey = null;
+    if (!moved) return;
+    const question = document.querySelector("#notice .takeover [name=reason]");
+    if (question) {
+      question.focus();
+    } else if (document.activeElement === document.body) {
+      const from = document.querySelector(`.card [name=issue][value="${moved}"]`);
+      (from ? from.closest("details").querySelector("summary") : document.querySelector("#live .moves button"))?.focus();
+    }
+    document.querySelector("#notice [role=alert]")?.scrollIntoView({ block: "nearest" });
+    moved = null;
   });
 
   // Dragging a card is the same as pressing its "Move to" button for that column.
