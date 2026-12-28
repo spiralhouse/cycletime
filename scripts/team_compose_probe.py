@@ -3,9 +3,12 @@
 probe HOST SECONDS TOKEN   once a second, GET /health and a signed-in tool call over https
 hold HOST PORT COUNT SECONDS [plain]
                            keeps COUNT half-sent connections open, replacing those the server drops
-office HOST SECONDS TOKEN  50 people behind one address, each with 19 open connections, at work;
+office HOST SECONDS TOKEN  50 people behind one address, each with 7 open connections, at work;
                            person n signs in with TOKEN followed by n
 limit HOST LIMIT TOKEN     what a caller gets with more than LIMIT connections open, and far more
+uploads HOST COUNT SECONDS TOKEN
+                           opens as many signed-in requests whose body trickles in as it can, up to
+                           COUNT at once, and renews those that end
 slow HOST COUNT            anonymous request bodies larger than the proxy's buffer, sent slowly
                            to the billing webhook, which reads up to 1 MB from anyone
 spoof HOST                 whether a caller can pass for another address with X-Forwarded-For
@@ -115,9 +118,10 @@ def connect(host, port=443):
 
 
 async def office(host, seconds, token):
-    # A heavy user each: five agent sessions at three connections, and four for the browser.
-    people, sessions, each = 50, 5, 3
-    browser = 4
+    # A busy moment: each person's five agent sessions have a call under way at once, one connection
+    # each, and the browser holds two.
+    people, sessions, each = 50, 5, 1
+    browser = 2
     end = time.monotonic() + seconds
     counts = {"requests": 0, "open": 0, "most": 0}
     failures = collections.Counter()
@@ -186,6 +190,37 @@ async def office(host, seconds, token):
     sys.exit(0 if not failures and counts["most"] == people * (sessions * each + browser) else 1)
 
 
+async def uploads(host, count, seconds, token):
+    end = time.monotonic() + seconds
+    head = (f"POST /mcp HTTP/1.1\r\nHost: {NAME}\r\nAuthorization: Bearer {token}\r\n"
+            f"Content-Type: application/json\r\nContent-Length: 100000\r\n\r\n").encode()
+    answers = collections.Counter()
+
+    async def one():
+        while time.monotonic() < end:
+            writer = None
+            try:
+                reader, writer = await asyncio.wait_for(connect(host), 10)
+                writer.write(head + b" " * 20000)  # more than the proxy keeps, so it goes to the server
+                answer = asyncio.ensure_future(read_answer(reader))
+                while not answer.done() and time.monotonic() < end:
+                    await asyncio.wait({answer}, timeout=2)
+                    writer.write(b" " * 100)
+                if answer.done():
+                    answers[answer.result()[0]] += 1
+                else:
+                    answer.cancel()
+            except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError) as error:
+                answers[type(error).__name__] += 1
+            finally:
+                if writer is not None:
+                    writer.close()
+            await asyncio.sleep(1)
+
+    await asyncio.gather(*(one() for _ in range(count)))
+    print(f"  the {count} slow uploads were told {dict(answers.most_common(4))}")
+
+
 async def limit(host, allowed, token):
     held = []
 
@@ -223,6 +258,7 @@ async def slow(host, count):
         try:
             reader, writer = await connect(host)
             writer.write(f"POST /billing/webhook HTTP/1.1\r\nHost: {NAME}\r\nContent-Type: application/json\r\n"
+                         f"Stripe-Signature: t=1,v1={'0' * 64}\r\n"  # without one it is refused unread
                          f"Content-Length: 1000000\r\n\r\n".encode() + b" " * 40000)
 
             async def drip():
@@ -261,6 +297,8 @@ async def spoof(host):
 
 if sys.argv[1] == "office":
     asyncio.run(office(sys.argv[2], float(sys.argv[3]), sys.argv[4]))
+elif sys.argv[1] == "uploads":
+    asyncio.run(uploads(sys.argv[2], int(sys.argv[3]), float(sys.argv[4]), sys.argv[5]))
 elif sys.argv[1] == "limit":
     asyncio.run(limit(sys.argv[2], int(sys.argv[3]), sys.argv[4]))
 elif sys.argv[1] == "slow":

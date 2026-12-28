@@ -24,8 +24,9 @@ services:
         bind:
           create_host_path: false
     environment:
-      # Connections one address may hold open at once. A whole office can share an address.
-      CYCLETIME_CONNECTIONS_PER_ADDRESS: ${CYCLETIME_CONNECTIONS_PER_ADDRESS:-1000}
+      # Connections one address may hold open at once. A whole office can share an address. Keep it
+      # well under the 1,000 requests the proxy passes to the server at once (deploy/team/haproxy.cfg).
+      CYCLETIME_CONNECTIONS_PER_ADDRESS: ${CYCLETIME_CONNECTIONS_PER_ADDRESS:-400}
     ulimits:
       nofile: 20000
     networks: [public, internal]
