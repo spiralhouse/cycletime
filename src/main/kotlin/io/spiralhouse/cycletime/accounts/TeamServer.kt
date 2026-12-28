@@ -12,6 +12,7 @@ import io.ktor.server.request.path
 import io.ktor.server.response.ApplicationSendPipeline
 import io.ktor.server.routing.Route
 import java.security.MessageDigest
+import java.nio.file.Path
 import io.spiralhouse.cycletime.accounts.oauth.ClientMetadataFetcher
 import io.spiralhouse.cycletime.accounts.oauth.HttpClientMetadataFetcher
 import io.spiralhouse.cycletime.accounts.oauth.OAuthService
@@ -56,7 +57,9 @@ class TeamServer(
     stripeClient: StripeClient? = stripe?.let { StripeClient(it.secretKey) },
     fetcher: ClientMetadataFetcher = HttpClientMetadataFetcher(allowedHosts = config.clientMetadataHosts),
     /** How many requests are worked on at once; see [limitWork]. */
-    val gate: WorkGate = WorkGate(config.concurrentRequests)
+    val gate: WorkGate = WorkGate(config.concurrentRequests),
+    /** Where team exports are written while they are downloaded. */
+    exportFolder: Path? = null
 ) {
     private val store = AccountsDb(database, time)
 
@@ -65,7 +68,7 @@ class TeamServer(
     val credentials = CredentialService(store)
     val oauth = OAuthService(store, config.mcpResource, fetcher)
 
-    val export = TeamExport(store)
+    val export = TeamExport(store, exportFolder)
     private val webhook = stripe?.let { StripeWebhook(store, billing, it) }
     private val auth = WebAuth(config, credentials)
 

@@ -3,6 +3,7 @@ package io.spiralhouse.cycletime.billing
 import io.spiralhouse.cycletime.accounts.AccountService
 import io.spiralhouse.cycletime.accounts.AccountsDb
 import io.spiralhouse.cycletime.accounts.TeamsTable
+import io.spiralhouse.cycletime.infrastructure.config.createPrivateDirectory
 import io.spiralhouse.cycletime.infrastructure.database.IssueDependenciesTable
 import io.spiralhouse.cycletime.infrastructure.database.IssueLabelsTable
 import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
@@ -34,10 +35,25 @@ import kotlin.time.Duration.Companion.minutes
  */
 class TeamExport(
     private val store: AccountsDb,
+    /** Where exports are written; only this server's. Null: a new folder in the temp folder. */
+    private val folder: Path? = null,
     /** A download still unfinished after this long is given up, so that the team can start another. */
     val timeLimit: Duration = 10.minutes
 ) {
     private val running = ConcurrentHashMap.newKeySet<String>()
+
+    private val files by lazy {
+        folder?.also(::createPrivateDirectory) ?: Files.createTempDirectory("cycletime-exports-")
+    }
+
+    init {
+        // A server killed during a download leaves a team's data behind.
+        folder?.takeIf(Files::isDirectory)?.let { Files.newDirectoryStream(it, "$PREFIX*") }
+            ?.use { left -> left.forEach(Files::deleteIfExists) }
+    }
+
+    /** An empty file for one export, readable by the server's user only. The caller deletes it. */
+    fun newFile(): Path = Files.createTempFile(files, PREFIX, ".json")
 
     /** Runs [block] as [teamId]'s only export, or returns false when one is under way already. */
     suspend fun alone(teamId: String, block: suspend () -> Unit): Boolean {
@@ -100,6 +116,7 @@ class TeamExport(
     )
 
     private companion object {
+        const val PREFIX = "cycletime-export-"
         const val ROWS_AT_ONCE = 100
     }
 }
