@@ -7,6 +7,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
@@ -33,10 +34,9 @@ import org.slf4j.LoggerFactory
  * ## Test Strategy
  *
  * Tests use direct HTTP POST requests to validate production tool behavior:
- * - **Session Tools**: session_create_session, session_get_active_session
+ * - **Session Tools**: session_get_next_task
  * - **Project Tools**: project_create_project, project_list_projects
  * - **Issue Tools**: issue_create_issue, issue_list_issues
- * - **Workflow Tools**: workflow_list_workflows
  *
  * This ensures tests validate actual Streamable HTTP integration patterns that clients will use.
  */
@@ -45,7 +45,6 @@ class McpToolIntegrationTest : StringSpec({
 
     /**
      * Helper function to create a test project and return its UUID.
-     * Required because session_create_session needs a valid project UUID.
      */
     suspend fun createTestProject(client: io.ktor.client.HttpClient, name: String = "Test Project ${System.currentTimeMillis()}"): String {
         val response = client.post("/mcp") {
@@ -105,16 +104,14 @@ class McpToolIntegrationTest : StringSpec({
             val tools = result!!["tools"]?.jsonArray
             tools.shouldNotBeNull()
             tools.shouldNotBeEmpty()
-            // Updated for SPI-879: added 9 soft-deletion tools + 1 additional (27 total)
-            tools shouldHaveSize 27
+            tools shouldHaveSize 22
 
             // Verify production tools present
             val toolNames = tools!!.map { it.jsonObject["name"]?.jsonPrimitive?.content!! }
-            toolNames shouldContain "session_create_session"
-            toolNames shouldContain "session_get_active_session"
+            toolNames shouldContain "session_get_next_task"
+            toolNames shouldContain "project_get_status"
             toolNames shouldContain "project_list_projects"
             toolNames shouldContain "issue_list_issues"
-            toolNames shouldContain "workflow_list_workflows"
         }
     }
 
@@ -132,7 +129,7 @@ class McpToolIntegrationTest : StringSpec({
             val tools = result["tools"]?.jsonArray!!
 
             // Find session tool
-            val sessionTool = tools.find { it.jsonObject["name"]?.jsonPrimitive?.content == "session_create_session" }
+            val sessionTool = tools.find { it.jsonObject["name"]?.jsonPrimitive?.content == "session_get_next_task" }
             sessionTool.shouldNotBeNull()
 
             // Verify metadata is properly exposed
@@ -149,7 +146,7 @@ class McpToolIntegrationTest : StringSpec({
             // Create test project first
             val projectId = createTestProject(client, "Test Project for Tool Call")
 
-            // Call session_create_session tool
+            // Call project_get_project tool
             val response = client.post("/mcp") {
                 header("Content-Type", "application/json")
                 setBody("""
@@ -158,9 +155,9 @@ class McpToolIntegrationTest : StringSpec({
                         "id": 3,
                         "method": "tools/call",
                         "params": {
-                            "name": "session_create_session",
+                            "name": "project_get_project",
                             "arguments": {
-                                "projectId": "$projectId"
+                                "project": "$projectId"
                             }
                         }
                     }
@@ -205,9 +202,9 @@ class McpToolIntegrationTest : StringSpec({
                         "id": 4,
                         "method": "tools/call",
                         "params": {
-                            "name": "session_create_session",
+                            "name": "project_get_project",
                             "arguments": {
-                                "projectId": "$projectId"
+                                "project": "$projectId"
                             }
                         }
                     }
@@ -251,9 +248,9 @@ class McpToolIntegrationTest : StringSpec({
                         "id": 5,
                         "method": "tools/call",
                         "params": {
-                            "name": "session_create_session",
+                            "name": "session_get_next_task",
                             "arguments": {
-                                "projectId": "$projectId"
+                                "project": "$projectId"
                             }
                         }
                     }
@@ -275,8 +272,8 @@ class McpToolIntegrationTest : StringSpec({
                         "id": 6,
                         "method": "tools/call",
                         "params": {
-                            "name": "session_get_active_session",
-                            "arguments": {}
+                            "name": "session_get_next_task",
+                            "arguments": {"project": "$projectId"}
                         }
                     }
                 """.trimIndent())
@@ -303,9 +300,9 @@ class McpToolIntegrationTest : StringSpec({
                         "id": 7,
                         "method": "tools/call",
                         "params": {
-                            "name": "session_create_session",
+                            "name": "project_get_project",
                             "arguments": {
-                                "projectId": "$projectId"
+                                "project": "$projectId"
                             }
                         }
                     }
@@ -340,9 +337,9 @@ class McpToolIntegrationTest : StringSpec({
                         "id": 8,
                         "method": "tools/call",
                         "params": {
-                            "name": "session_create_session",
+                            "name": "project_get_project",
                             "arguments": {
-                                "projectId": "$projectId"
+                                "project": "$projectId"
                             }
                         }
                     }
@@ -414,7 +411,7 @@ class McpToolIntegrationTest : StringSpec({
                         "id": 10,
                         "method": "tools/call",
                         "params": {
-                            "name": "session_create_session",
+                            "name": "project_create_project",
                             "arguments": {}
                         }
                     }
@@ -425,13 +422,10 @@ class McpToolIntegrationTest : StringSpec({
 
             val jsonResponse = Json.parseToJsonElement(response.bodyAsText()).jsonObject
 
-            // Parameter validation errors return JSON-RPC error response
-            val error = jsonResponse["error"]?.jsonObject
-            error.shouldNotBeNull()
-
-            // Verify error message is present
-            val message = error!!["message"]?.jsonPrimitive?.content
-            message.shouldNotBeNull()
+            // A refused call is a tool result marked isError, with the reason
+            val result = jsonResponse["result"]!!.jsonObject
+            result["isError"]?.jsonPrimitive?.content shouldBe "true"
+            result["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content shouldContain "name is required"
         }
     }
 
@@ -444,7 +438,7 @@ class McpToolIntegrationTest : StringSpec({
             }
             val sessionId = initResponse.headers["Mcp-Session-Id"]!!
 
-            // Attempt to get session without creating one first
+            // Ask for work before anything exists
             val response = client.post("/mcp") {
                 header("Content-Type", "application/json")
                 header("Mcp-Session-Id", sessionId)
@@ -454,7 +448,7 @@ class McpToolIntegrationTest : StringSpec({
                         "id": 11,
                         "method": "tools/call",
                         "params": {
-                            "name": "session_get_active_session",
+                            "name": "session_get_next_task",
                             "arguments": {}
                         }
                     }
@@ -467,20 +461,10 @@ class McpToolIntegrationTest : StringSpec({
             val result = jsonResponse["result"]?.jsonObject
             result.shouldNotBeNull()
 
-            // Server should handle missing session gracefully
-            val isError = result!!["isError"]?.jsonPrimitive?.content?.toBooleanStrictOrNull()
-            if (isError != null) {
-                isError shouldBe false
-            }
-
-            result["content"]?.jsonArray.shouldNotBeEmpty()
-
-            // Validate session structure in content
-            // The server returns a valid session (either auto-created or from MCP session ID)
-            val content = result["content"]?.jsonArray!![0].jsonObject
-            val responseJson = Json.parseToJsonElement(content["text"]?.jsonPrimitive?.content!!)
-            responseJson.jsonObject.keys shouldContain "sessionKey"
-            responseJson.jsonObject.keys shouldContain "projectId"
+            // No project exists yet: the refusal says so, in words, within the same session
+            result!!["isError"]?.jsonPrimitive?.content shouldBe "true"
+            result["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content shouldContain "project"
+            response.headers["Mcp-Session-Id"] shouldBe sessionId
         }
     }
 
@@ -510,9 +494,9 @@ class McpToolIntegrationTest : StringSpec({
                         "id": 13,
                         "method": "tools/call",
                         "params": {
-                            "name": "session_create_session",
+                            "name": "session_get_next_task",
                             "arguments": {
-                                "projectId": "$projectId"
+                                "project": "$projectId"
                             }
                         }
                     }
@@ -539,9 +523,9 @@ class McpToolIntegrationTest : StringSpec({
                         "id": 14,
                         "method": "tools/call",
                         "params": {
-                            "name": "session_create_session",
+                            "name": "project_get_project",
                             "arguments": {
-                                "projectId": "$projectId"
+                                "project": "$projectId"
                             }
                         }
                     }
@@ -574,21 +558,22 @@ class McpToolIntegrationTest : StringSpec({
             val notFoundJson = Json.parseToJsonElement(notFoundResponse.bodyAsText()).jsonObject
             notFoundJson["error"].shouldNotBeNull()
 
-            // Parameter validation error - also returns JSON-RPC error
+            // Parameter validation error - a tool result marked isError
             val validationResponse = client.post("/mcp") {
                 header("Content-Type", "application/json")
-                setBody("""{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"session_create_session","arguments":{}}}""")
+                setBody("""{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"project_create_project","arguments":{}}}""")
             }
             validationResponse.status shouldBe HttpStatusCode.OK
 
             val validationJson = Json.parseToJsonElement(validationResponse.bodyAsText()).jsonObject
-            val validationError = validationJson["error"]?.jsonObject
+            val validationError = validationJson["result"]?.jsonObject
             validationError.shouldNotBeNull()
 
-            // Both error types should have consistent structure
+            // Each names what was wrong
             val notFoundError = notFoundJson["error"]?.jsonObject!!
             notFoundError["message"].shouldNotBeNull()
-            validationError!!["message"].shouldNotBeNull()
+            validationError!!["isError"]?.jsonPrimitive?.content shouldBe "true"
+            validationError["content"].shouldNotBeNull()
         }
     }
 
@@ -615,9 +600,9 @@ class McpToolIntegrationTest : StringSpec({
                         "id": 17,
                         "method": "tools/call",
                         "params": {
-                            "name": "session_create_session",
+                            "name": "session_get_next_task",
                             "arguments": {
-                                "projectId": "$projectId"
+                                "project": "$projectId"
                             }
                         }
                     }
@@ -630,37 +615,16 @@ class McpToolIntegrationTest : StringSpec({
             createResult.shouldNotBeNull()
             createResult!!["content"]?.jsonArray.shouldNotBeEmpty()
 
-            // Verify explicit session creation works correctly
-            val createContent = createResult["content"]?.jsonArray!![0].jsonObject
-            createContent["text"]?.jsonPrimitive?.content!! shouldContain projectId
+            createResult["isError"] shouldBe null
 
-            // Get session
-            val getResponse = client.post("/mcp") {
+            val active = client.post("/mcp") {
                 header("Content-Type", "application/json")
                 header("Mcp-Session-Id", sessionId)
-                setBody("""
-                    {
-                        "jsonrpc": "2.0",
-                        "id": 18,
-                        "method": "tools/call",
-                        "params": {
-                            "name": "session_get_active_session",
-                            "arguments": {}
-                        }
-                    }
-                """.trimIndent())
+                setBody("""{"jsonrpc":"2.0","id":18,"method":"resources/read","params":{"uri":"cycletime://sessions/active"}}""")
             }
-            getResponse.status shouldBe HttpStatusCode.OK
-
-            val getJson = Json.parseToJsonElement(getResponse.bodyAsText()).jsonObject
-            val getResult = getJson["result"]?.jsonObject
-            getResult.shouldNotBeNull()
-            getResult!!["content"]?.jsonArray.shouldNotBeEmpty()
-
-            val getContent = getResult["content"]?.jsonArray!![0].jsonObject
-            val sessionJson = Json.parseToJsonElement(getContent["text"]?.jsonPrimitive?.content!!)
-            sessionJson.jsonObject.keys shouldContain "sessionKey"
-            sessionJson.jsonObject.keys shouldContain "projectId"
+            active.status shouldBe HttpStatusCode.OK
+            Json.parseToJsonElement(active.bodyAsText()).jsonObject["result"]!!.jsonObject["contents"]!!
+                .jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content shouldContain sessionId
         }
     }
 
@@ -678,9 +642,9 @@ class McpToolIntegrationTest : StringSpec({
                         "id": 19,
                         "method": "tools/call",
                         "params": {
-                            "name": "session_create_session",
+                            "name": "session_get_next_task",
                             "arguments": {
-                                "projectId": "$project1"
+                                "project": "$project1"
                             }
                         }
                     }
@@ -696,9 +660,9 @@ class McpToolIntegrationTest : StringSpec({
                         "id": 20,
                         "method": "tools/call",
                         "params": {
-                            "name": "session_create_session",
+                            "name": "session_get_next_task",
                             "arguments": {
-                                "projectId": "$project2"
+                                "project": "$project2"
                             }
                         }
                     }
@@ -715,6 +679,7 @@ class McpToolIntegrationTest : StringSpec({
             session2Result.shouldNotBeNull()
 
             // Both sessions should exist independently
+            session1Response.headers["Mcp-Session-Id"] shouldNotBe session2Response.headers["Mcp-Session-Id"]
             session1Result!!["content"]?.jsonArray.shouldNotBeEmpty()
             session2Result!!["content"]?.jsonArray.shouldNotBeEmpty()
         }

@@ -84,9 +84,9 @@ class IssueToolIntegrationTest : DescribeSpec({
                     put("name", "issue_create_issue")
                     put("arguments", buildJsonObject {
                         put("title", title)
-                        put("projectId", projectId)
+                        put("project", projectId)
                         put("type", type)
-                        parentId?.let { put("parentId", it) }
+                        parentId?.let { put("parent", it) }
                     })
                 })
             }.toString())
@@ -418,10 +418,9 @@ class IssueToolIntegrationTest : DescribeSpec({
                 restoreChildResponse.status shouldBe HttpStatusCode.OK // JSON-RPC returns 200 with error
 
                 val restoreJson = Json.parseToJsonElement(restoreChildResponse.bodyAsText()).jsonObject
-                val error = restoreJson["error"]?.jsonObject
-                error.shouldNotBeNull()
-
-                val errorMessage = error["message"]?.jsonPrimitive?.content.shouldNotBeNull()
+                val refused = restoreJson["result"]!!.jsonObject
+                refused["isError"]?.jsonPrimitive?.content shouldBe "true"
+                val errorMessage = refused["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
                 errorMessage shouldContain "parent"
                 errorMessage shouldContain "deleted"
             }
@@ -554,10 +553,9 @@ class IssueToolIntegrationTest : DescribeSpec({
                 restoreResponse.status shouldBe HttpStatusCode.OK
 
                 val restoreJson = Json.parseToJsonElement(restoreResponse.bodyAsText()).jsonObject
-                val error = restoreJson["error"]?.jsonObject
-                error.shouldNotBeNull()
-
-                val errorMessage = error["message"]?.jsonPrimitive?.content.shouldNotBeNull()
+                val refused = restoreJson["result"]!!.jsonObject
+                refused["isError"]?.jsonPrimitive?.content shouldBe "true"
+                val errorMessage = refused["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
                 errorMessage shouldContain "not found"
             }
         }
@@ -622,7 +620,7 @@ class IssueToolIntegrationTest : DescribeSpec({
                 val deletedResult = deletedJson["result"]?.jsonObject.shouldNotBeNull()
                 val deletedContent = deletedResult["content"]?.jsonArray.shouldNotBeNull()
                 val deletedText = deletedContent[0].jsonObject["text"]?.jsonPrimitive?.content.shouldNotBeNull()
-                val deletedIssues = Json.parseToJsonElement(deletedText).jsonArray
+                val deletedIssues = Json.parseToJsonElement(deletedText).jsonObject["issues"]!!.jsonArray
 
                 // Should return exactly 2 deleted issues
                 deletedIssues shouldHaveSize 2
@@ -661,7 +659,7 @@ class IssueToolIntegrationTest : DescribeSpec({
                 val deletedResult = deletedJson["result"]?.jsonObject.shouldNotBeNull()
                 val deletedContent = deletedResult["content"]?.jsonArray.shouldNotBeNull()
                 val deletedText = deletedContent[0].jsonObject["text"]?.jsonPrimitive?.content.shouldNotBeNull()
-                val deletedIssues = Json.parseToJsonElement(deletedText).jsonArray
+                val deletedIssues = Json.parseToJsonElement(deletedText).jsonObject["issues"]!!.jsonArray
 
                 deletedIssues.shouldBeEmpty()
             }
@@ -695,7 +693,7 @@ class IssueToolIntegrationTest : DescribeSpec({
 
                 // Should only return 1 active issue
                 issues shouldHaveSize 1
-                issues[0].jsonObject["id"]?.jsonPrimitive?.content shouldBe active
+                issues[0].jsonObject["title"]?.jsonPrimitive?.content shouldBe "Active Issue"
             }
         }
 
@@ -728,17 +726,17 @@ class IssueToolIntegrationTest : DescribeSpec({
 
                 // Verify deleted issue has deletedAt timestamp
                 val deletedIssue = issues.find {
-                    it.jsonObject["id"]?.jsonPrimitive?.content == deleted
+                    it.jsonObject["title"]?.jsonPrimitive?.content == "Deleted Issue"
                 }
                 deletedIssue.shouldNotBeNull()
-                deletedIssue.jsonObject["deletedAt"]?.jsonPrimitive?.contentOrNull.shouldNotBeNull()
+                deletedIssue.jsonObject["deleted"]?.jsonPrimitive?.contentOrNull.shouldNotBeNull()
 
                 // Verify active issue has null deletedAt
                 val activeIssue = issues.find {
-                    it.jsonObject["id"]?.jsonPrimitive?.content == active
+                    it.jsonObject["title"]?.jsonPrimitive?.content == "Active Issue"
                 }
                 activeIssue.shouldNotBeNull()
-                activeIssue.jsonObject["deletedAt"]?.jsonPrimitive?.contentOrNull.shouldBeNull()
+                activeIssue.jsonObject["deleted"]?.jsonPrimitive?.contentOrNull.shouldBeNull()
             }
         }
     }

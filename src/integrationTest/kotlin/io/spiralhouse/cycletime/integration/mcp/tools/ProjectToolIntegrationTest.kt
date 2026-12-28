@@ -79,7 +79,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                 put("params", buildJsonObject {
                     put("name", "project_get_project")
                     put("arguments", buildJsonObject {
-                        put("id", projectId)
+                        put("project", projectId)
                     })
                 })
             }.toString())
@@ -155,7 +155,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("params", buildJsonObject {
                             put("name", "project_delete_project")
                             put("arguments", buildJsonObject {
-                                put("id", projectId)
+                                put("project", projectId)
                             })
                         })
                     }.toString())
@@ -184,7 +184,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("params", buildJsonObject {
                             put("name", "project_get_project")
                             put("arguments", buildJsonObject {
-                                put("id", projectId)
+                                put("project", projectId)
                                 put("includeDeleted", true)
                             })
                         })
@@ -199,7 +199,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                 val deletedProject = Json.parseToJsonElement(includeDeletedText).jsonObject
 
                 // Verify deletedAt timestamp is set
-                deletedProject["deletedAt"]?.jsonPrimitive?.contentOrNull.shouldNotBeNull()
+                deletedProject["deleted"]?.jsonPrimitive?.contentOrNull.shouldNotBeNull()
             }
         }
 
@@ -217,7 +217,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("params", buildJsonObject {
                             put("name", "project_delete_project")
                             put("arguments", buildJsonObject {
-                                put("id", projectId)
+                                put("project", projectId)
                             })
                         })
                     }.toString())
@@ -234,7 +234,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("params", buildJsonObject {
                             put("name", "project_delete_project")
                             put("arguments", buildJsonObject {
-                                put("id", projectId)
+                                put("project", projectId)
                             })
                         })
                     }.toString())
@@ -251,7 +251,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
             }
         }
 
-        it("should indicate soft-deletion in tool description") {
+        it("should say in the tool description that deletion can be undone") {
             testSDKApplication {
                 // List all tools
                 val toolsResponse = client.post("/mcp") {
@@ -274,7 +274,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                 val description = deleteTool.jsonObject["description"]?.jsonPrimitive?.content.shouldNotBeNull()
 
                 // Description should indicate soft-deletion (can be recovered)
-                description shouldContain "soft"
+                description shouldContain "restorable"
             }
         }
     }
@@ -293,7 +293,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("params", buildJsonObject {
                             put("name", "project_delete_project")
                             put("arguments", buildJsonObject {
-                                put("id", projectId)
+                                put("project", projectId)
                             })
                         })
                     }.toString())
@@ -310,7 +310,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("params", buildJsonObject {
                             put("name", "project_restore_project")
                             put("arguments", buildJsonObject {
-                                put("id", projectId)
+                                put("project", projectId)
                             })
                         })
                     }.toString())
@@ -325,12 +325,12 @@ class ProjectToolIntegrationTest : DescribeSpec({
                 val restoredProject = Json.parseToJsonElement(restoreText).jsonObject
 
                 // Verify deletedAt is null (cleared)
-                restoredProject["deletedAt"]?.jsonPrimitive?.contentOrNull.shouldBeNull()
+                restoredProject["deleted"]?.jsonPrimitive?.contentOrNull.shouldBeNull()
 
                 // Verify project is now returned by standard get
                 val project = getProject(client, projectId)
                 project.shouldNotBeNull()
-                project["deletedAt"]?.jsonPrimitive?.contentOrNull.shouldBeNull()
+                project["deleted"]?.jsonPrimitive?.contentOrNull.shouldBeNull()
             }
         }
 
@@ -349,7 +349,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("params", buildJsonObject {
                             put("name", "project_restore_project")
                             put("arguments", buildJsonObject {
-                                put("id", projectId)
+                                put("project", projectId)
                             })
                         })
                     }.toString())
@@ -379,7 +379,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("params", buildJsonObject {
                             put("name", "project_restore_project")
                             put("arguments", buildJsonObject {
-                                put("id", nonExistentId)
+                                put("project", nonExistentId)
                             })
                         })
                     }.toString())
@@ -391,11 +391,10 @@ class ProjectToolIntegrationTest : DescribeSpec({
                 val restoreJson = Json.parseToJsonElement(restoreResponse.bodyAsText()).jsonObject
 
                 // Should have error object
-                val error = restoreJson["error"]?.jsonObject
-                error.shouldNotBeNull()
-
-                val errorMessage = error["message"]?.jsonPrimitive?.content.shouldNotBeNull()
-                errorMessage shouldContain "not found"
+                val refused = restoreJson["result"]!!.jsonObject
+                refused["isError"]?.jsonPrimitive?.content shouldBe "true"
+                val errorMessage = refused["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+                errorMessage shouldContain "No project"
             }
         }
     }
@@ -418,7 +417,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("params", buildJsonObject {
                             put("name", "project_delete_project")
                             put("arguments", buildJsonObject {
-                                put("id", project2)
+                                put("project", project2)
                             })
                         })
                     }.toString())
@@ -433,7 +432,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("params", buildJsonObject {
                             put("name", "project_delete_project")
                             put("arguments", buildJsonObject {
-                                put("id", project3)
+                                put("project", project3)
                             })
                         })
                     }.toString())
@@ -447,8 +446,8 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("id", 72)
                         put("method", "tools/call")
                         put("params", buildJsonObject {
-                            put("name", "project_list_deleted_projects")
-                            put("arguments", buildJsonObject {})
+                            put("name", "project_list_projects")
+                            put("arguments", buildJsonObject { put("deleted", true) })
                         })
                     }.toString())
                 }
@@ -459,14 +458,14 @@ class ProjectToolIntegrationTest : DescribeSpec({
                 val deletedResult = deletedJson["result"]?.jsonObject.shouldNotBeNull()
                 val deletedContent = deletedResult["content"]?.jsonArray.shouldNotBeNull()
                 val deletedText = deletedContent[0].jsonObject["text"]?.jsonPrimitive?.content.shouldNotBeNull()
-                val deletedProjects = Json.parseToJsonElement(deletedText).jsonArray
+                val deletedProjects = Json.parseToJsonElement(deletedText).jsonObject["projects"]!!.jsonArray
 
                 // Should return exactly 2 deleted projects
                 deletedProjects shouldHaveSize 2
 
                 // Verify all returned projects have deletedAt timestamp
                 deletedProjects.forEach { project ->
-                    val deletedAt = project.jsonObject["deletedAt"]?.jsonPrimitive?.contentOrNull
+                    val deletedAt = project.jsonObject["deleted"]?.jsonPrimitive?.contentOrNull
                     deletedAt.shouldNotBeNull()
                 }
             }
@@ -486,8 +485,8 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("id", 80)
                         put("method", "tools/call")
                         put("params", buildJsonObject {
-                            put("name", "project_list_deleted_projects")
-                            put("arguments", buildJsonObject {})
+                            put("name", "project_list_projects")
+                            put("arguments", buildJsonObject { put("deleted", true) })
                         })
                     }.toString())
                 }
@@ -498,7 +497,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                 val deletedResult = deletedJson["result"]?.jsonObject.shouldNotBeNull()
                 val deletedContent = deletedResult["content"]?.jsonArray.shouldNotBeNull()
                 val deletedText = deletedContent[0].jsonObject["text"]?.jsonPrimitive?.content.shouldNotBeNull()
-                val deletedProjects = Json.parseToJsonElement(deletedText).jsonArray
+                val deletedProjects = Json.parseToJsonElement(deletedText).jsonObject["projects"]!!.jsonArray
 
                 deletedProjects.shouldBeEmpty()
             }
@@ -522,7 +521,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("method", "tools/call")
                         put("params", buildJsonObject {
                             put("name", "project_delete_project")
-                            put("arguments", buildJsonObject { put("id", project1) })
+                            put("arguments", buildJsonObject { put("project", project1) })
                         })
                     }.toString())
                 }
@@ -537,7 +536,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("method", "tools/call")
                         put("params", buildJsonObject {
                             put("name", "project_delete_project")
-                            put("arguments", buildJsonObject { put("id", project2) })
+                            put("arguments", buildJsonObject { put("project", project2) })
                         })
                     }.toString())
                 }
@@ -552,7 +551,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("method", "tools/call")
                         put("params", buildJsonObject {
                             put("name", "project_delete_project")
-                            put("arguments", buildJsonObject { put("id", project3) })
+                            put("arguments", buildJsonObject { put("project", project3) })
                         })
                     }.toString())
                 }
@@ -565,8 +564,8 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("id", 93)
                         put("method", "tools/call")
                         put("params", buildJsonObject {
-                            put("name", "project_list_deleted_projects")
-                            put("arguments", buildJsonObject {})
+                            put("name", "project_list_projects")
+                            put("arguments", buildJsonObject { put("deleted", true) })
                         })
                     }.toString())
                 }
@@ -575,13 +574,13 @@ class ProjectToolIntegrationTest : DescribeSpec({
                 val deletedResult = deletedJson["result"]?.jsonObject.shouldNotBeNull()
                 val deletedContent = deletedResult["content"]?.jsonArray.shouldNotBeNull()
                 val deletedText = deletedContent[0].jsonObject["text"]?.jsonPrimitive?.content.shouldNotBeNull()
-                val deletedProjects = Json.parseToJsonElement(deletedText).jsonArray
+                val deletedProjects = Json.parseToJsonElement(deletedText).jsonObject["projects"]!!.jsonArray
 
                 // Most recently deleted should be first (project3)
                 deletedProjects shouldHaveSize 3
-                deletedProjects[0].jsonObject["id"]?.jsonPrimitive?.content shouldBe project3
-                deletedProjects[1].jsonObject["id"]?.jsonPrimitive?.content shouldBe project2
-                deletedProjects[2].jsonObject["id"]?.jsonPrimitive?.content shouldBe project1
+                deletedProjects[0].jsonObject["name"]?.jsonPrimitive?.content shouldBe "Delete Third"
+                deletedProjects[1].jsonObject["name"]?.jsonPrimitive?.content shouldBe "Delete Second"
+                deletedProjects[2].jsonObject["name"]?.jsonPrimitive?.content shouldBe "Delete First"
             }
         }
     }
@@ -602,7 +601,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("params", buildJsonObject {
                             put("name", "project_delete_project")
                             put("arguments", buildJsonObject {
-                                put("id", deleted)
+                                put("project", deleted)
                             })
                         })
                     }.toString())
@@ -614,7 +613,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
 
                 // Should only return 1 active project
                 projects shouldHaveSize 1
-                projects[0].jsonObject["id"]?.jsonPrimitive?.content shouldBe active
+                projects[0].jsonObject["name"]?.jsonPrimitive?.content shouldBe "Active Project"
             }
         }
 
@@ -633,7 +632,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("params", buildJsonObject {
                             put("name", "project_delete_project")
                             put("arguments", buildJsonObject {
-                                put("id", deleted)
+                                put("project", deleted)
                             })
                         })
                     }.toString())
@@ -645,7 +644,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
 
                 // Should only return 1 active project
                 projects shouldHaveSize 1
-                projects[0].jsonObject["id"]?.jsonPrimitive?.content shouldBe active
+                projects[0].jsonObject["name"]?.jsonPrimitive?.content shouldBe "Active Project"
             }
         }
 
@@ -664,7 +663,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("params", buildJsonObject {
                             put("name", "project_delete_project")
                             put("arguments", buildJsonObject {
-                                put("id", deleted)
+                                put("project", deleted)
                             })
                         })
                     }.toString())
@@ -679,17 +678,17 @@ class ProjectToolIntegrationTest : DescribeSpec({
 
                 // Verify deleted project has deletedAt timestamp
                 val deletedProject = projects.find {
-                    it.jsonObject["id"]?.jsonPrimitive?.content == deleted
+                    it.jsonObject["name"]?.jsonPrimitive?.content == "Deleted Project"
                 }
                 deletedProject.shouldNotBeNull()
-                deletedProject.jsonObject["deletedAt"]?.jsonPrimitive?.contentOrNull.shouldNotBeNull()
+                deletedProject.jsonObject["deleted"]?.jsonPrimitive?.contentOrNull.shouldNotBeNull()
 
                 // Verify active project has null deletedAt
                 val activeProject = projects.find {
-                    it.jsonObject["id"]?.jsonPrimitive?.content == active
+                    it.jsonObject["name"]?.jsonPrimitive?.content == "Active Project"
                 }
                 activeProject.shouldNotBeNull()
-                activeProject.jsonObject["deletedAt"]?.jsonPrimitive?.contentOrNull.shouldBeNull()
+                activeProject.jsonObject["deleted"]?.jsonPrimitive?.contentOrNull.shouldBeNull()
             }
         }
 
@@ -707,7 +706,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                         put("params", buildJsonObject {
                             put("name", "project_delete_project")
                             put("arguments", buildJsonObject {
-                                put("id", deleted)
+                                put("project", deleted)
                             })
                         })
                     }.toString())
@@ -721,8 +720,7 @@ class ProjectToolIntegrationTest : DescribeSpec({
                 val project = projects[0].jsonObject
 
                 // Verify deletedAt field exists and is not null
-                project["deletedAt"].shouldNotBeNull()
-                project["deletedAt"]?.jsonPrimitive?.contentOrNull.shouldNotBeNull()
+                project["deleted"]?.jsonPrimitive?.contentOrNull.shouldNotBeNull()
             }
         }
     }

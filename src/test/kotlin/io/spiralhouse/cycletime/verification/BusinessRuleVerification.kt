@@ -112,7 +112,7 @@ data class TestResults(
  */
 fun setupTestEnvironment(): TestContext {
     val database = Database.connect(
-        url = "jdbc:h2:mem:business_rule_verification;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
+        url = "jdbc:h2:mem:business_rule_verification;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
         driver = "org.h2.Driver"
     )
 

@@ -457,4 +457,98 @@ class DefaultResourceProvidersUnitTest : StringSpec({
             sessionProvider.readResource("cycletime://sessions/${testSessionKey.value}")
         }
     }
+
+    // ================================================================================
+    // Cross-Provider Tests - Common Interface Behavior
+    // ================================================================================
+
+    "all resource providers should have correct name properties" {
+        projectProvider.name shouldBe "projects"
+        issueProvider.name shouldBe "issues"
+        sessionProvider.name shouldBe "sessions"
+    }
+
+    "all resource providers should report as running" {
+        projectProvider.isRunning shouldBe true
+        issueProvider.isRunning shouldBe true
+        sessionProvider.isRunning shouldBe true
+    }
+
+    "all resource providers should support search operations" {
+        // When
+        val projectSearchResults = projectProvider.searchResources("test query")
+        val issueSearchResults = issueProvider.searchResources("test query")
+        val sessionSearchResults = sessionProvider.searchResources("test query")
+
+        // Then - search should delegate to listResources for all providers
+        projectSearchResults shouldBe projectProvider.listResources()
+        issueSearchResults shouldBe issueProvider.listResources()
+        sessionSearchResults shouldBe sessionProvider.listResources()
+    }
+
+    "all resource providers should reject update operations as read-only" {
+        val testContent = ResourceContent.Text("test content")
+
+        shouldThrow<UnsupportedOperationException> {
+            projectProvider.updateResource("cycletime://projects", testContent)
+        }.message shouldContainString "read-only"
+
+        shouldThrow<UnsupportedOperationException> {
+            issueProvider.updateResource("cycletime://issues", testContent)
+        }.message shouldContainString "read-only"
+
+        shouldThrow<UnsupportedOperationException> {
+            sessionProvider.updateResource("cycletime://sessions", testContent)
+        }.message shouldContainString "read-only"
+
+    }
+
+    "all resource providers should support start and stop lifecycle operations" {
+        // All providers should support start/stop without errors
+        // When & Then - no exceptions should be thrown
+        projectProvider.start()
+        projectProvider.stop()
+        
+        issueProvider.start()
+        issueProvider.stop()
+        
+        sessionProvider.start()
+        sessionProvider.stop()
+        
+    }
+
+    // ================================================================================
+    // Error Handling & Edge Cases Tests
+    // ================================================================================
+
+    "providers should handle JSON serialization errors gracefully" {
+        // Given - mock service will return data that causes JSON serialization issues
+        val serviceException = RuntimeException("Serialization error")
+        coEvery { mockProjectService.listProjects() } throws serviceException
+
+        // When & Then
+        shouldThrow<RuntimeException> {
+            projectProvider.readResource("cycletime://projects")
+        }
+    }
+
+    "providers should handle null service responses appropriately" {
+        // Given - services return null for valid queries
+        coEvery { mockProjectService.getProject(testProjectId) } returns null
+        coEvery { mockIssueService.getIssue(testIssueId) } returns null
+        coEvery { mockSessionService.getSession(testSessionKey) } returns null
+
+        // When & Then - should throw IllegalArgumentException with appropriate messages
+        shouldThrow<IllegalArgumentException> {
+            projectProvider.readResource("cycletime://projects/${testProjectId.value}")
+        }
+
+        shouldThrow<IllegalArgumentException> {
+            issueProvider.readResource("cycletime://issues/${testIssueId.value}")
+        }
+
+        shouldThrow<IllegalArgumentException> {
+            sessionProvider.readResource("cycletime://sessions/${testSessionKey.value}")
+        }
+    }
 })

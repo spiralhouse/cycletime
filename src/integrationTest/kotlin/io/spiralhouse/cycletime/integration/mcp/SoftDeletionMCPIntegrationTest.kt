@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.integration.mcp
 
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
@@ -76,7 +77,7 @@ class SoftDeletionMCPIntegrationTest : StringSpec({
                 put("params", buildJsonObject {
                     put("name", "project_get_project")
                     put("arguments", buildJsonObject {
-                        put("id", projectId)
+                        put("project", projectId)
                         put("includeDeleted", includeDeleted)
                     })
                 })
@@ -112,7 +113,7 @@ class SoftDeletionMCPIntegrationTest : StringSpec({
                 put("params", buildJsonObject {
                     put("name", "project_delete_project")
                     put("arguments", buildJsonObject {
-                        put("id", projectId)
+                        put("project", projectId)
                     })
                 })
             }.toString())
@@ -129,7 +130,7 @@ class SoftDeletionMCPIntegrationTest : StringSpec({
                 put("params", buildJsonObject {
                     put("name", "project_restore_project")
                     put("arguments", buildJsonObject {
-                        put("id", projectId)
+                        put("project", projectId)
                     })
                 })
             }.toString())
@@ -171,8 +172,8 @@ class SoftDeletionMCPIntegrationTest : StringSpec({
                 put("id", 6)
                 put("method", "tools/call")
                 put("params", buildJsonObject {
-                    put("name", "project_list_deleted_projects")
-                    put("arguments", buildJsonObject {})
+                    put("name", "project_list_projects")
+                    put("arguments", buildJsonObject { put("deleted", true) })
                 })
             }.toString())
         }
@@ -184,8 +185,7 @@ class SoftDeletionMCPIntegrationTest : StringSpec({
         val content = result["content"]?.jsonArray.shouldNotBeNull()
         val textContent = content[0].jsonObject["text"]?.jsonPrimitive?.content.shouldNotBeNull()
 
-        // Tool returns JsonArray directly (not wrapped in object)
-        return Json.parseToJsonElement(textContent).jsonArray
+                return Json.parseToJsonElement(textContent).jsonObject["projects"]!!.jsonArray
     }
 
     suspend fun createIssue(
@@ -206,8 +206,8 @@ class SoftDeletionMCPIntegrationTest : StringSpec({
                     put("arguments", buildJsonObject {
                         put("title", title)
                         put("type", type)
-                        put("projectId", projectId)
-                        parentId?.let { put("parentId", it) }
+                        put("project", projectId)
+                        parentId?.let { put("parent", it) }
                     })
                 })
             }.toString())
@@ -280,8 +280,7 @@ class SoftDeletionMCPIntegrationTest : StringSpec({
         val content = result["content"]?.jsonArray.shouldNotBeNull()
         val textContent = content[0].jsonObject["text"]?.jsonPrimitive?.content.shouldNotBeNull()
 
-        // Tool returns JsonArray directly (not wrapped in object)
-        return Json.parseToJsonElement(textContent).jsonArray
+                return Json.parseToJsonElement(textContent).jsonObject["issues"]!!.jsonArray
     }
 
     // ================================================================================
@@ -314,8 +313,8 @@ class SoftDeletionMCPIntegrationTest : StringSpec({
             content shouldHaveSize 1
 
             val textContent = content[0].jsonObject["text"]?.jsonPrimitive?.content.shouldNotBeNull()
-            textContent shouldContain "id"
-            textContent shouldContain projectId
+            textContent shouldContain "\"key\""
+            textContent shouldContain "Test Project for Restore"
         }
     }
 
@@ -340,8 +339,8 @@ class SoftDeletionMCPIntegrationTest : StringSpec({
             content shouldHaveSize 1
 
             val textContent = content[0].jsonObject["text"]?.jsonPrimitive?.content.shouldNotBeNull()
-            textContent shouldContain "id"
-            textContent shouldContain issueId
+            textContent shouldContain "\"key\""
+            textContent shouldContain "Issue to Restore"
         }
     }
 
@@ -362,17 +361,16 @@ class SoftDeletionMCPIntegrationTest : StringSpec({
             restoreResponse.status shouldBe HttpStatusCode.OK // JSON-RPC returns 200 even for errors
 
             val jsonResponse = Json.parseToJsonElement(restoreResponse.bodyAsText()).jsonObject
-            val error = jsonResponse["error"]?.jsonObject.shouldNotBeNull()
-            val errorMessage = error["message"]?.jsonPrimitive?.content.shouldNotBeNull()
-
-            errorMessage shouldContain "Tool handler error"
+            val refused = jsonResponse["result"]!!.jsonObject
+            refused["isError"]?.jsonPrimitive?.content shouldBe "true"
+            val errorMessage = refused["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
             errorMessage shouldContain "parent"
             errorMessage shouldContain "deleted"
 
             // 5. Verify subtask NOT restored (still in deleted list)
             val deletedIssues = listDeletedIssues(client)
             val subtaskStillDeleted = deletedIssues.any {
-                it.jsonObject["id"]?.jsonPrimitive?.content == subtaskId
+                it.jsonObject["title"]?.jsonPrimitive?.content == "Child Subtask"
             }
             subtaskStillDeleted shouldBe true
         }
@@ -400,15 +398,14 @@ class SoftDeletionMCPIntegrationTest : StringSpec({
             // 3. Verify only 2 deleted projects returned
             deletedProjects shouldHaveSize 2
 
-            val deletedIds = deletedProjects.map { it.jsonObject["id"]?.jsonPrimitive?.content }
-            deletedIds.contains(project2) shouldBe true
-            deletedIds.contains(project4) shouldBe true
+            deletedProjects.map { it.jsonObject["name"]?.jsonPrimitive?.content } shouldContainExactlyInAnyOrder
+                listOf("Deleted Project 1", "Deleted Project 2")
 
             // 4. Verify sorted by deletion date (most recent first)
             // Note: Both deleted at nearly same time, so order validation is brittle
             // Just verify they're both present
             deletedProjects.forEach { project ->
-                val deletedAt = project.jsonObject["deletedAt"]
+                val deletedAt = project.jsonObject["deleted"]
                 deletedAt.shouldNotBeNull()
             }
         }
@@ -433,9 +430,8 @@ class SoftDeletionMCPIntegrationTest : StringSpec({
             // 3. Verify only deleted issues returned
             deletedIssues shouldHaveSize 2
 
-            val deletedIds = deletedIssues.map { it.jsonObject["id"]?.jsonPrimitive?.content }
-            deletedIds.contains(issue2) shouldBe true
-            deletedIds.contains(issue4) shouldBe true
+            deletedIssues.map { it.jsonObject["title"]?.jsonPrimitive?.content } shouldContainExactlyInAnyOrder
+                listOf("Deleted Issue 1", "Deleted Issue 2")
 
             // 4. Verify deletedAt timestamps present
             deletedIssues.forEach { issue ->
@@ -467,10 +463,8 @@ class SoftDeletionMCPIntegrationTest : StringSpec({
             // 3. Verify 3 active returned
             activeProjects shouldHaveSize 3
 
-            val activeIds = activeProjects.map { it.jsonObject["id"]?.jsonPrimitive?.content }
-            activeIds.contains(project1) shouldBe true
-            activeIds.contains(project3) shouldBe true
-            activeIds.contains(project5) shouldBe true
+            activeProjects.map { it.jsonObject["name"]?.jsonPrimitive?.content } shouldContainExactlyInAnyOrder
+                listOf("Active 1", "Active 2", "Active 3")
         }
     }
 
@@ -492,25 +486,21 @@ class SoftDeletionMCPIntegrationTest : StringSpec({
             // 3. Verify all 5 returned (with deleted_at timestamps on deleted items)
             allProjects shouldHaveSize 5
 
-            val allIds = allProjects.map { it.jsonObject["id"]?.jsonPrimitive?.content }
-            allIds.contains(project1) shouldBe true
-            allIds.contains(project2) shouldBe true
-            allIds.contains(project3) shouldBe true
-            allIds.contains(project4) shouldBe true
-            allIds.contains(project5) shouldBe true
+            allProjects.map { it.jsonObject["name"]?.jsonPrimitive?.content } shouldContainExactlyInAnyOrder
+                listOf("All Active 1", "All Deleted 1", "All Active 2", "All Deleted 2", "All Active 3")
 
             // 4. Verify deleted_at timestamps present on deleted items
             val deletedProject2 = allProjects.find {
-                it.jsonObject["id"]?.jsonPrimitive?.content == project2
+                it.jsonObject["name"]?.jsonPrimitive?.content == "All Deleted 1"
             }
             deletedProject2.shouldNotBeNull()
-            deletedProject2.jsonObject["deletedAt"].shouldNotBeNull()
+            deletedProject2.jsonObject["deleted"].shouldNotBeNull()
 
             val deletedProject4 = allProjects.find {
-                it.jsonObject["id"]?.jsonPrimitive?.content == project4
+                it.jsonObject["name"]?.jsonPrimitive?.content == "All Deleted 2"
             }
             deletedProject4.shouldNotBeNull()
-            deletedProject4.jsonObject["deletedAt"].shouldNotBeNull()
+            deletedProject4.jsonObject["deleted"].shouldNotBeNull()
         }
     }
 
@@ -528,17 +518,19 @@ class SoftDeletionMCPIntegrationTest : StringSpec({
             restoreNonExistent.status shouldBe HttpStatusCode.OK // JSON-RPC returns 200 even for errors
 
             val jsonResponse1 = Json.parseToJsonElement(restoreNonExistent.bodyAsText()).jsonObject
-            val error1 = jsonResponse1["error"]?.jsonObject.shouldNotBeNull()
-            val errorMessage1 = error1["message"]?.jsonPrimitive?.content.shouldNotBeNull()
-            errorMessage1 shouldContain "Tool handler error"
+            val refused1 = jsonResponse1["result"]!!.jsonObject
+            refused1["isError"]?.jsonPrimitive?.content shouldBe "true"
+            val errorMessage1 = refused1["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+            errorMessage1 shouldContain "No project"
 
             // 2. Delete non-existent project (should fail or be idempotent)
             val deleteNonExistent = deleteProject(client, fakeProjectId)
             deleteNonExistent.status shouldBe HttpStatusCode.OK
 
             val jsonResponse2 = Json.parseToJsonElement(deleteNonExistent.bodyAsText()).jsonObject
-            val error2 = jsonResponse2["error"]?.jsonObject.shouldNotBeNull()
-            val errorMessage2 = error2["message"]?.jsonPrimitive?.content.shouldNotBeNull()
+            val refused2 = jsonResponse2["result"]!!.jsonObject
+            refused2["isError"]?.jsonPrimitive?.content shouldBe "true"
+            val errorMessage2 = refused2["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
             // Depending on implementation, this might succeed (idempotent) or error
             // Document behavior here
 
