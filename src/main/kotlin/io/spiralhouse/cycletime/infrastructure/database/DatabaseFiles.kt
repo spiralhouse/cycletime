@@ -2,6 +2,7 @@ package io.spiralhouse.cycletime.infrastructure.database
 
 import io.spiralhouse.cycletime.domain.services.TimeProvider
 import io.spiralhouse.cycletime.infrastructure.config.createPrivateDirectory
+import java.io.InputStream
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -11,6 +12,8 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.zip.ZipInputStream
 import javax.sql.DataSource
+
+private const val BYTES_PER_MB = 1_048_576
 
 /** Why a backup was taken. Automatic kinds keep the newest [keep] and delete older ones. */
 enum class BackupKind(val label: String, val keep: Int?) {
@@ -75,13 +78,39 @@ class DatabaseBackups(
             Files.move(partial, file, StandardCopyOption.ATOMIC_MOVE)
         }
 
-        /** Writes the database held in the backup [zip] to [target]. */
-        fun extract(zip: Path, target: Path) {
+        /**
+         * Writes the database held in the backup [zip] to [target], and gives up, leaving no
+         * file, once it is more than [limit] bytes: a small zip can hold a huge file.
+         */
+        fun extract(zip: Path, target: Path, limit: Long) {
             ZipInputStream(Files.newInputStream(zip)).use { entries ->
                 var entry = entries.nextEntry
                 while (entry != null && !entry.name.endsWith(".mv.db")) entry = entries.nextEntry
                 requireNotNull(entry) { "$zip is not a CycleTime backup: it holds no database" }
-                Files.copy(entries, target, StandardCopyOption.REPLACE_EXISTING)
+                copyAtMost(entries, target, limit)
+            }
+        }
+
+        private fun copyAtMost(source: InputStream, target: Path, limit: Long) {
+            var complete = false
+            try {
+                Files.newOutputStream(target).use { out ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var written = 0L
+                    while (true) {
+                        val read = source.read(buffer)
+                        if (read < 0) break
+                        written += read
+                        check(written <= limit) {
+                            "the database in it unpacks to more than ${limit / BYTES_PER_MB} MB, " +
+                                "half of the free disk space. Free some space and try again"
+                        }
+                        out.write(buffer, 0, read)
+                    }
+                }
+                complete = true
+            } finally {
+                if (!complete) Files.deleteIfExists(target)
             }
         }
 

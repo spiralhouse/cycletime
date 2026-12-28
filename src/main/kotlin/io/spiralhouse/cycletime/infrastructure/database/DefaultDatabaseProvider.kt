@@ -154,7 +154,8 @@ class DefaultDatabaseProvider(
         dataSource.close()
         val extracted = backup.resolveSibling("${backup.fileName}.restoring")
         try {
-            DatabaseBackups.extract(backup, extracted)
+            // Our own backup of the file being replaced, so no limit.
+            DatabaseBackups.extract(backup, extracted, Long.MAX_VALUE)
             DatabaseBackups.replace(file, extracted)
             logger.error("The database upgrade failed; the database is as it was before. Backup: $backup")
         } finally {

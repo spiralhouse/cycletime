@@ -101,7 +101,11 @@ private fun deleteTree(directory: Path) {
     }
 }
 
-fun restore(home: DataHome, args: List<String>): Int {
+fun restore(
+    home: DataHome,
+    args: List<String>,
+    freeSpace: (Path) -> Long = { Files.getFileStore(it).usableSpace }
+): Int {
     val name = args.firstOrNull { !it.startsWith("--") }
     if (name == null) {
         System.err.println("Usage: cycletime restore <backup.zip | cycletime.mv.db> [--stop]")
@@ -124,7 +128,8 @@ fun restore(home: DataHome, args: List<String>): Int {
     }
     val lock = ServerLock.tryAcquire(home) ?: error("The server started again. Stop it and retry.")
     return try {
-        lock.use { swapIn(home, source) }
+        // Half of what is free, so that room is left to keep the present data and copy this in.
+        lock.use { swapIn(home, source, unpackLimit = freeSpace(home.root) / 2) }
         0
     } catch (e: Exception) {
         val newest = newestBackup(home.backups)
@@ -141,13 +146,13 @@ fun restore(home: DataHome, args: List<String>): Int {
     }
 }
 
-private fun swapIn(home: DataHome, source: Path) {
+private fun swapIn(home: DataHome, source: Path, unpackLimit: Long) {
     val staging = Files.createTempDirectory(home.root, "restore")
     try {
         val staged = staging.resolve("cycletime.mv.db")
         val fromZip = isZip(source)
         if (fromZip) {
-            DatabaseBackups.extract(source, staged)
+            DatabaseBackups.extract(source, staged, unpackLimit)
         } else {
             check(!inUse(source)) { "$source is in use. Stop the program that has it open first." }
             Files.copy(source, staged, StandardCopyOption.COPY_ATTRIBUTES)
