@@ -1,5 +1,8 @@
 package io.spiralhouse.cycletime.integration.runtime
 
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.Json
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
@@ -365,8 +368,16 @@ class RuntimeProcessTest : StringSpec({
         bridge.send("this is not json")
         bridge.reply("null").toString() shouldContain "-32700"
         bridge.send("""[{"jsonrpc":"2.0","id":"a","method":"ping"},{"jsonrpc":"2.0","method":"notifications/x"}]""")
+        // Both are worked on side by side, so either answer may come first.
         bridge.request("ping").toString() shouldContain "\"result\""
+        bridge.reply("\"a\"").toString() shouldContain "\"result\""
         bridge.close()
+
+        // All it wrote: the batch is answered in one array, and nothing answers its notification.
+        val written = bridge.lines.map(Json::parseToJsonElement)
+        written shouldHaveSize 4 // initialize, the parse error, the batch, ping
+        written.filterIsInstance<JsonArray>().single().map { it.jsonObject.getValue("id").toString() } shouldBe
+            listOf("\"a\"")
     }
 
     "the dashboard link signs a browser in once, and other sites cannot use it" {

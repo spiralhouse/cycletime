@@ -1,6 +1,7 @@
 package io.spiralhouse.cycletime.integration.runtime
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -10,6 +11,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import java.io.IOException
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -18,6 +20,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -123,26 +126,65 @@ class Bridge(val process: Process, private val errors: Path) {
     private val waiting = ConcurrentHashMap<String, CompletableFuture<JsonObject>>()
     private var nextId = 0
 
-    init {
-        thread(isDaemon = true) {
-            process.inputStream.bufferedReader().forEachLine { line ->
-                // Anything but JSON-RPC on stdout breaks the protocol, so it must fail the test.
-                val reply = Json.parseToJsonElement(line).jsonObject
-                waiting.computeIfAbsent(reply.getValue("id").toString()) { CompletableFuture() }.complete(reply)
+    /** Every line the bridge has written, for a test to look at as a whole. */
+    val lines = CopyOnWriteArrayList<String>()
+
+    /** Why no further reply will come, once none will. */
+    @Volatile
+    private var ended: Throwable? = null
+
+    /** A line that was not JSON-RPC: it fails whoever waits for a reply, and [close]. */
+    @Volatile
+    private var unreadable: AssertionError? = null
+
+    private val reader = thread(isDaemon = true) {
+        ended = try {
+            process.inputStream.bufferedReader().forEachLine(::take)
+            IllegalStateException("bridge ended")
+        } catch (e: IOException) {
+            e
+        }
+        waiting.values.forEach { it.completeExceptionally(ended!!) }
+    }
+
+    /** Anything but JSON-RPC on stdout, one message or a batch of them, breaks the protocol. */
+    private fun take(line: String) {
+        lines += line
+        try {
+            val message = Json.parseToJsonElement(line)
+            (if (message is JsonArray) message else listOf(message)).forEach { element ->
+                val reply = element.jsonObject
+                slot(reply.getValue("id").toString()).complete(reply)
             }
-            waiting.values.forEach { it.completeExceptionally(IllegalStateException("bridge ended")) }
+        } catch (e: IllegalArgumentException) {
+            fail(line, e)
+        } catch (e: NoSuchElementException) {
+            fail(line, e)
         }
     }
+
+    private fun fail(line: String, cause: Exception) {
+        val error = AssertionError("The bridge wrote a line that is not JSON-RPC: $line", cause)
+        unreadable = error
+        waiting.values.forEach { it.completeExceptionally(error) }
+    }
+
+    private fun slot(id: String) = waiting.computeIfAbsent(id) { CompletableFuture() }
 
     fun send(line: String) {
         process.outputStream.write((line + "\n").toByteArray())
         process.outputStream.flush()
     }
 
-    fun reply(id: String): JsonObject = try {
-        waiting.computeIfAbsent(id) { CompletableFuture() }.get(WAIT_SECONDS, TimeUnit.SECONDS)
-    } catch (e: Exception) {
-        throw AssertionError("No reply to $id. stderr:\n${Files.readString(errors)}", e)
+    fun reply(id: String): JsonObject {
+        val reply = slot(id)
+        (unreadable ?: ended)?.let { reply.completeExceptionally(it) }
+        return try {
+            reply.get(WAIT_SECONDS, TimeUnit.SECONDS)
+        } catch (e: Exception) {
+            val why = e.cause?.message.orEmpty()
+            throw AssertionError("No reply to $id. $why\nstderr:\n${Files.readString(errors)}", e)
+        }
     }
 
     fun request(method: String, params: JsonObject = JsonObject(emptyMap())): JsonObject {
@@ -187,5 +229,8 @@ class Bridge(val process: Process, private val errors: Path) {
     fun close() {
         process.outputStream.close()
         check(process.waitFor(WAIT_SECONDS, TimeUnit.SECONDS)) { "the bridge did not exit" }
+        reader.join(TimeUnit.SECONDS.toMillis(WAIT_SECONDS))
+        check(!reader.isAlive) { "the bridge's output did not end" }
+        unreadable?.let { throw it }
     }
 }
