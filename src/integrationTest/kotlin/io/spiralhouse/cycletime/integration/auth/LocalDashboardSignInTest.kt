@@ -76,6 +76,8 @@ class LocalDashboardSignInTest : StringSpec({
             first.headers[HttpHeaders.Location] shouldBe "/dashboard"
             first.headers[HttpHeaders.SetCookie]!! shouldContain "HttpOnly"
             first.headers[HttpHeaders.SetCookie]!! shouldContain "SameSite=Strict"
+            first.headers[HttpHeaders.SetCookie]!! shouldContain "Path=/"
+            first.headers[HttpHeaders.SetCookie]!! shouldContain "Max-Age=${7.days.inWholeSeconds}"
             client.who(first.cookie()) shouldBe "local true"
 
             val again = client.get("/auth/signin?code=$code")
