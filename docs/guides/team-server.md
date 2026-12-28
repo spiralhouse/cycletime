@@ -45,9 +45,10 @@ until a team exists, whoever signs in first may create it.
 
 ## Starting it
 
-A team server always runs behind a reverse proxy. The proxy ends TLS and limits connections, which
-CycleTime itself does not: a server that strangers can reach directly is stopped by a few thousand
-idle connections. The setup that ships with CycleTime includes one.
+A team server always runs behind a reverse proxy that ends TLS, limits connections and handles HTTP
+itself, reading the server's answers as they come (one that only passes bytes on is not enough). The
+setup that ships with CycleTime includes one. Without such a proxy, 200 connections that keep asking
+and never read the answers stop the server, with no sign-in needed.
 
 1. Put the certificate, followed by its private key, in `deploy/team/tls/proxy/site.pem`:
 
@@ -89,6 +90,7 @@ we ship does so.
   `CYCLETIME_CONCURRENT_REQUESTS` changes the number. Further requests wait their turn. One that
   would wait more than 20 seconds, or finds the queue full, is answered `503` before anything is
   done, so it is safe to send again. A higher number needs more memory.
+- A request whose caller gives up while it waits for its turn is still carried out.
 - "Download everything as JSON" runs once at a time per team; a second request meanwhile is
   answered `429`. A download still unfinished after 10 minutes is cut off.
 
@@ -97,13 +99,19 @@ memory.
 
 ### Connections from one address
 
-A whole office often shares one address. One Claude Code session holds about 3 connections, and a
-browser showing the dashboard 1, at most 6. So 50 people with five sessions each are under 1,000,
-which is the default. Set `CYCLETIME_CONNECTIONS_PER_ADDRESS` in `.env` to change it.
+A whole office often shares one address. A Claude Code session holds no connection while it is idle,
+one while it works, and up to 8 for some seconds after calls made side by side; a browser showing the
+dashboard 1, at most 6. The default of 400 connections from one address is enough for 50 people with
+five sessions each, every session with a call under way at the same moment, and their browsers. A
+larger office raises `CYCLETIME_CONNECTIONS_PER_ADDRESS` in `.env`. Keep it well under 1,000: that
+is how many requests the proxy passes to CycleTime at once, and an address allowed that many can keep
+everyone else waiting.
 
 - Over the limit, a request is answered `429 Too Many Requests` with a sentence saying so.
 - 100 connections further over, a new connection is closed at once.
 - The proxy takes 8,000 connections in all. Beyond that a new connection waits until one is free.
+- This keeps one address from crowding out the others. Many addresses together still can; that is
+  for your host's network protection.
 - Docker set-ups that hide the caller's address (rootless, or IPv6 without `ip6tables`) make
   everyone one address.
 
@@ -170,8 +178,9 @@ If you ran a team server with `java -jar` or `docker run`, bring its data along.
 ### With a proxy of your own
 
 Run CycleTime with `HOST=127.0.0.1`, so that nothing reaches it around the proxy, and
-`CYCLETIME_TRUST_PROXY=true`. The proxy must end TLS, set `X-Forwarded-For`, give a request a short
-time to arrive and limit connections per address and in total.
+`CYCLETIME_TRUST_PROXY=true`. The proxy must handle HTTP itself and read the answers as they come,
+end TLS, set `X-Forwarded-For`, give a request a short time to arrive and limit connections per
+address and in total.
 
 ```bash
 CYCLETIME_MODE=team CYCLETIME_BASE_URL=https://tasks.example.com HOST=127.0.0.1 \
@@ -207,8 +216,8 @@ repository, and have your service manager restart the server when it exits.
 
 ## Request sizes
 
-The server reads at most 16 KB of a sign-in or OAuth request, 4 MB of an MCP message and 1 MB of
-anything else, and answers 413 beyond that. A proxy in front can set lower limits.
+The server reads at most 16 KB of a sign-in or OAuth request, and takes at most 1 MB of an MCP
+message or anything else, and answers 413 beyond that. A proxy in front can set lower limits.
 
 ## Keeping teams apart
 

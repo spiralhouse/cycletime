@@ -46,7 +46,7 @@ Test files are under `src/integrationTest/kotlin/io/spiralhouse/cycletime/`.
 | Stolen authorization code | PKCE S256 only, single use, two minutes, bound to client, redirect URI and resource | `oauth/OAuthService.kt` | `OAuthFlowTest` |
 | Refresh token replay | Rotation; reuse revokes the whole grant and is audited | `oauth/OAuthService.kt` | `OAuthFlowTest` |
 | Stolen refresh token kept alive by rotating it | A sign-in ends 90 days after consent | `oauth/OAuthService.kt` | `HardeningTest` |
-| Huge or endless request bodies exhaust memory | Every body is read and counted before any handler: 16 KB for sign-in and OAuth, 4 MB for `/mcp`, 1 MB otherwise; a shared budget for what is held at once, with one of its own for webhooks; 30 s to arrive, 10 s without a sign-in, 5 s for a webhook, which is refused unread without a signature header | `infrastructure/http/RequestBodyLimit.kt` | `integration/http/RequestBodyLimitTest`, `billing/WebhookAllowanceTest`, `HardeningTest` |
+| Huge or endless request bodies exhaust memory | Every body is read and counted before any handler: 16 KB for sign-in and OAuth, 1 MB otherwise (of `/mcp` up to 4 MB is read before more than 1 MB is refused); a shared budget for what is held at once, with one of its own for webhooks; 30 s to arrive, 10 s without a sign-in, 5 s for a webhook, which is refused unread without a signature header | `infrastructure/http/RequestBodyLimit.kt` | `integration/http/RequestBodyLimitTest`, `billing/WebhookAllowanceTest`, `HardeningTest` |
 | One caller behind a shared address blocks everyone's token refresh | A presented token or code is counted by its own sign-in, made-up ones by address | `oauth/OAuthRoutes.kt` | `HardeningTest` |
 | Token meant for another service | Tokens are bound to this server's `/mcp` resource | `oauth/`, `CredentialService.kt` | `OAuthFlowTest` |
 | Consent forged or given for another team | Consent is a CSRF-protected form; the team must be one of the user's | `oauth/OAuthRoutes.kt` | `OAuthFlowTest` |
@@ -77,8 +77,16 @@ Test files are under `src/integrationTest/kotlin/io/spiralhouse/cycletime/`.
   compose file therefore puts HAProxy in front and publishes no port of the server. Without a proxy,
   at 512 MB, 5,000 to 15,000 half-sent connections exhaust the heap or the open-file limit.
   `scripts/test-team-compose.sh` checks the shipped set-up.
-- One address may hold 1,000 connections (an office shares one) and is cut off at 1,100. The proxy
-  takes 8,000 in all, so eight addresses can fill it; new connections then wait up to 10 s.
+- One address may hold 400 connections (an office shares one) and is cut off at 500. The proxy
+  passes at most 1,000 requests to the server at once, so one address cannot use them all (with 1,000
+  per address, slow signed-in uploads could). Many addresses together can still fill those 1,000, or
+  the 8,000 connections the proxy takes. That stays open and is for the hoster's network protection.
+- A proxy that only passes bytes on, or none, leaves the server writing to whoever does not read:
+  200 such connections, with no sign-in, exhaust the heap.
+- An answer takes many times its size in memory while it is made. The server works on 8 requests of
+  signed-in callers at once, one person on half of them; further ones wait or get 503
+  (`accounts/WorkGate.kt`). Callers with several accounts can keep all places busy, and then others
+  wait; just after a start, while Java warms up, that was up to 13 s in our measurement.
 - MCP sessions are limited per signed-in person: 120 new a minute and 100 held, 10,000 held on the
   server. Past a limit the one idle longest is ended, from whoever holds most, and nobody is
   refused. The count is kept in memory and starts again with the server.
