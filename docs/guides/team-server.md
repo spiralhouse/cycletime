@@ -47,9 +47,19 @@ A team server always runs behind a reverse proxy. The proxy ends TLS and limits 
 CycleTime itself does not: a server that strangers can reach directly is stopped by a few thousand
 idle connections. The setup that ships with CycleTime includes one.
 
-1. Put the certificate and its private key, in that order, in `deploy/team/tls/site.pem`
-   (`cat fullchain.pem privkey.pem > deploy/team/tls/site.pem`). Keep the folder readable by you
-   alone (`chmod 700 deploy/team/tls`) and the file readable by the proxy (`chmod 644`).
+1. Put the certificate, followed by its private key, in `deploy/team/tls/proxy/site.pem`:
+
+   ```bash
+   mkdir -p deploy/team/tls/proxy
+   cat fullchain.pem privkey.pem > deploy/team/tls/proxy/site.pem
+   chmod 700 deploy/team/tls && chmod 755 deploy/team/tls/proxy && chmod 644 deploy/team/tls/proxy/site.pem
+   ```
+
+   The outer folder keeps other accounts on the machine away from the key; the proxy, which runs
+   as its own user, has to read the two inside it. Without the `proxy` folder Compose stops with
+   `bind source path does not exist`; without `site.pem` in it the proxy does not start and its log
+   names the file (`docker compose -f docker-compose.team.yml logs proxy`). `CYCLETIME_TLS_DIR` names
+   another folder.
 2. Put the settings from the table above in a file named `.env` next to
    `docker-compose.team.yml`, readable by you alone, and do not commit it. The compose file sets
    `CYCLETIME_MODE` and `CYCLETIME_TRUST_PROXY` itself.
@@ -63,14 +73,88 @@ docker compose -f docker-compose.team.yml up -d --build
 The proxy (HAProxy, `deploy/team/haproxy.cfg`) listens on ports 80 and 443. CycleTime publishes no
 port: only the proxy reaches it. Its database is in the `cycletime-data` volume; back that up.
 
-- The proxy passes a request on only once it has arrived, gives it 10 seconds to do so, takes 100
-  connections at a time from one address and 8000 in all. Raise the first if many people share one
-  address. Docker set-ups that hide the caller's address (rootless, or IPv6 without `ip6tables`)
-  make everyone one address.
+- The proxy gives a request 10 seconds to arrive. A body too large for its 16 KB buffer is passed
+  on while it arrives, and CycleTime gives such a body 10 seconds too unless the caller is signed in.
+- Run the team server on a host or Docker daemon that no untrusted workload shares. CycleTime
+  listens only on the network it shares with the proxy, but whoever can join a container to that
+  network reaches it without the proxy and its limits.
+- The proxy tells CycleTime each caller's address, replacing any `X-Forwarded-For` the caller sent.
 - CycleTime gets 512 MB, most of it for the heap. If it runs out it exits and is started again.
 
-`scripts/test-team-compose.sh` checks this set-up: 15,000 half-sent connections, then a server that
-runs out of memory.
+`scripts/test-team-compose.sh` checks this set-up against floods of connections and running out of
+memory.
+
+### Connections from one address
+
+A whole office often shares one address. One Claude Code session holds about 3 connections, and a
+browser showing the dashboard 1, at most 6. So 50 people with five sessions each are under 1,000,
+which is the default. Set `CYCLETIME_CONNECTIONS_PER_ADDRESS` in `.env` to change it.
+
+- Over the limit, a request is answered `429 Too Many Requests` with a sentence saying so.
+- 100 connections further over, a new connection is closed at once.
+- The proxy takes 8,000 connections in all. Beyond that a new connection waits until one is free.
+- Docker set-ups that hide the caller's address (rootless, or IPv6 without `ip6tables`) make
+  everyone one address.
+
+Signing in has its own limits per address: 30 sign-in requests and 10 new agent registrations a
+minute. When a whole office connects at the same moment, some are asked to try again.
+
+### Renewing the certificate
+
+Write the new certificate and key to the same `site.pem`, then have the proxy load it without
+dropping connections:
+
+```bash
+docker compose -f docker-compose.team.yml kill -s HUP proxy
+```
+
+Put both steps in your certificate tool's renewal hook. The proxy holds port 80 and redirects it to
+https, so use a DNS challenge, or stop the proxy while a tool that needs the port runs.
+
+### Updating the proxy
+
+`docker-compose.team.yml` names one HAProxy version by digest, so it changes only when you change it.
+For a newer one, pull it, put its tag and digest there, run `scripts/test-team-compose.sh`, then
+start again with `up -d`:
+
+```bash
+docker pull haproxy:<version>-alpine
+docker image inspect --format '{{index .RepoDigests 0}}' haproxy:<version>-alpine
+```
+
+### Backing up
+
+The database is in the `cycletime-data` volume. A backup needs the server stopped for a moment:
+
+```bash
+docker compose -f docker-compose.team.yml stop cycletime
+docker compose -f docker-compose.team.yml run --rm --no-deps -T --entrypoint sh cycletime \
+  -c 'java -jar /app/cycletime-server.jar backup /tmp/b.zip >&2 && cat /tmp/b.zip' > backup.zip
+docker compose -f docker-compose.team.yml start cycletime
+```
+
+### Moving an existing team server here
+
+If you ran a team server with `java -jar` or `docker run`, bring its data along. Keep
+`CYCLETIME_BASE_URL` and `SESSION_SECRET` as they were.
+
+1. Stop the old server and write a backup. With the jar, run this with the same `CYCLETIME_HOME`:
+   `java -jar cycletime-server.jar backup move.zip`. With `docker run` and a volume:
+
+   ```bash
+   docker stop cycletime
+   docker run --rm -v cycletime-data:/app/data --entrypoint sh cycletime \
+     -c 'java -jar /app/cycletime-server.jar backup /tmp/move.zip >&2 && cat /tmp/move.zip' > move.zip
+   ```
+
+2. Restore it into the new set-up, before or after its first start, with the server stopped:
+
+   ```bash
+   docker compose -f docker-compose.team.yml stop cycletime
+   docker compose -f docker-compose.team.yml run --rm --no-deps -T --entrypoint sh cycletime \
+     -c 'cat > /tmp/move.zip && java -jar /app/cycletime-server.jar restore /tmp/move.zip' < move.zip
+   docker compose -f docker-compose.team.yml up -d
+   ```
 
 ### With a proxy of your own
 

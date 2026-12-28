@@ -9,11 +9,21 @@ cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 project=cycletime-team-proof-$$
 export CYCLETIME_BASE_URL=https://tasks.example.com
-export CYCLETIME_TLS_PEM=$work/site.pem
+export CYCLETIME_TLS_DIR=$work/tls
 export CYCLETIME_HTTP_PORT=0 CYCLETIME_HTTPS_PORT=0
 export SESSION_SECRET GITHUB_CLIENT_ID=not-used GITHUB_CLIENT_SECRET=not-used
 SESSION_SECRET=$(openssl rand -hex 32)
 token=ctp_$(openssl rand -hex 24)
+# The token of the n-th of 50 people is the first one followed by the number.
+people=""
+for n in $(seq 1 50); do
+  people+="INSERT INTO users(id, github_id, login, display_name, created_at)
+      VALUES ('p$n', 1000 + $n, 'person$n', 'Person $n', CURRENT_TIMESTAMP);
+    INSERT INTO memberships(team_id, user_id, role, created_at) VALUES ('t1', 'p$n', 'member', CURRENT_TIMESTAMP);
+    INSERT INTO api_tokens(id, team_id, user_id, name, token_hash, created_at)
+      VALUES ('pk$n', 't1', 'p$n', 'proof', '$(printf %s "$token$n" | sha256sum | cut -d' ' -f1)', CURRENT_TIMESTAMP);
+  "
+done
 compose() { docker compose -p "$project" -f docker-compose.team.yml "$@"; }
 cleanup() {
   compose down -v --remove-orphans >/dev/null 2>&1 || true
@@ -23,8 +33,10 @@ trap cleanup EXIT
 
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=tasks.example.com \
   -keyout "$work/key.pem" -out "$work/cert.pem" 2>/dev/null
-cat "$work/cert.pem" "$work/key.pem" >"$work/site.pem"
-chmod 644 "$work/site.pem"
+mkdir "$work/tls"
+cat "$work/cert.pem" "$work/key.pem" >"$work/tls/site.pem"
+chmod 755 "$work/tls"
+chmod 644 "$work/tls/site.pem"
 cp scripts/team_compose_probe.py "$work/probe.py"
 chmod 755 "$work"
 
@@ -32,10 +44,13 @@ chmod 755 "$work"
 address() {
   docker inspect -f "{{(index .NetworkSettings.Networks \"${project}_$2\").IPAddress}}" "$(compose ps -q "$1")"
 }
-# A client of its own, so with its own address, on the proxy's public side.
+# Each client is a container of its own, so has its own address, on the proxy's public side.
+client() {
+  docker run --rm --network "${project}_public" --ulimit nofile=20000 -v "$work/probe.py:/probe.py:ro" \
+    python:3-alpine python /probe.py "$@"
+}
 probe() {
-  docker run --rm --network "${project}_public" -v "$work/probe.py:/probe.py:ro" python:3-alpine \
-    python /probe.py probe "$(address proxy public)" "$1" "$token"
+  client probe "$(address proxy public)" "$1" "$token"
 }
 wait_for_server() {
   for _ in $(seq 1 60); do
@@ -47,9 +62,18 @@ wait_for_server() {
   return 1
 }
 
+echo "== without a certificate folder"
+if missing=$(CYCLETIME_TLS_DIR=$work/nothing compose up -d --build --quiet-pull 2>&1); then
+  echo "it started"
+  exit 1
+fi
+grep -o "bind source path does not exist[^\n]*" <<<"$missing" | head -1
+compose down >/dev/null 2>&1
+[ ! -e "$work/nothing" ]
+
 compose up -d --build --quiet-pull
 for _ in $(seq 1 60); do
-  compose exec -T cycletime wget -q --spider http://127.0.0.1:47821/health 2>/dev/null && break
+  compose exec -T cycletime wget -q --spider http://cycletime-listen:47821/health 2>/dev/null && break
   sleep 2
 done
 
@@ -63,10 +87,11 @@ compose run --rm --no-deps -T --entrypoint java cycletime -cp /app/cycletime-ser
   INSERT INTO teams(id, name, created_at) VALUES ('t1', 'Proof', CURRENT_TIMESTAMP);
   INSERT INTO memberships(team_id, user_id, role, created_at) VALUES ('t1', 'u1', 'owner', CURRENT_TIMESTAMP);
   INSERT INTO api_tokens(id, team_id, user_id, name, token_hash, created_at)
-    VALUES ('k1', 't1', 'u1', 'proof', '$hash', CURRENT_TIMESTAMP);" >/dev/null
+    VALUES ('k1', 't1', 'u1', 'proof', '$hash', CURRENT_TIMESTAMP);
+  $people" >/dev/null
 compose start cycletime >/dev/null
 for _ in $(seq 1 60); do
-  compose exec -T cycletime wget -q --spider http://127.0.0.1:47821/health 2>/dev/null && break
+  compose exec -T cycletime wget -q --spider http://cycletime-listen:47821/health 2>/dev/null && break
   sleep 2
 done
 
@@ -78,6 +103,16 @@ answer = asyncio.run(ask('$(address proxy public)', 443, tool('$token', 'project
 assert '\"isError\":true' not in answer and 'PROOF' in answer, answer
 "
 wait_for_server
+echo "== the server does not answer on the network it reaches GitHub through"
+docker run --rm --network "${project}_outbound" python:3-alpine python -c "
+import socket
+try:
+    socket.create_connection(('$(address cycletime outbound)', 47821), 5)
+except ConnectionRefusedError:
+    print('  refused')
+else:
+    raise SystemExit('  it answered')
+"
 echo "published ports of the server: $(docker inspect -f '{{json .HostConfig.PortBindings}}' "$(compose ps -q cycletime)")"
 
 for count in 5000 15000; do
@@ -88,6 +123,52 @@ for count in 5000 15000; do
   probe 25
   wait "$attacker"
 done
+echo "== an office of 50 behind one address, while 15000 half-sent connections arrive from another"
+python3 -I "$work/probe.py" hold "$(address proxy public)" 443 15000 70 &
+attacker=$!
+sleep 5
+client office "$(address proxy public)" 60 "$token"
+wait "$attacker"
+
+echo "== more connections from one address than allowed (1000)"
+client limit "$(address proxy public)" 1000 "$token"
+sleep 12
+
+echo "== anonymous bodies larger than the proxy's buffer, sent slowly"
+client slow "$(address proxy public)" 200 &
+slow=$!
+sleep 2
+probe 6
+wait "$slow"
+
+echo "== X-Forwarded-For cannot be faked"
+client spoof "$(address proxy public)"
+
+echo "== a renewed certificate is served after a reload"
+served() {
+  openssl s_client -connect "$(address proxy public):443" </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256
+}
+before=$(served)
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=tasks.example.com \
+  -keyout "$work/key.pem" -out "$work/cert.pem" 2>/dev/null
+cat "$work/cert.pem" "$work/key.pem" >"$work/tls/site.pem"
+compose kill -s HUP proxy >/dev/null 2>&1
+sleep 3
+[ "$(served)" != "$before" ]
+echo "  yes"
+
+echo "== the data moves to a new set-up by backup and restore"
+compose stop cycletime >/dev/null 2>&1
+compose run --rm --no-deps -T --entrypoint sh cycletime \
+  -c 'java -jar /app/cycletime-server.jar backup /tmp/move.zip >&2 && cat /tmp/move.zip' >"$work/move.zip"
+compose down -v >/dev/null 2>&1
+compose run --rm --no-deps -T --entrypoint sh cycletime \
+  -c 'cat >/tmp/move.zip && java -jar /app/cycletime-server.jar restore /tmp/move.zip' <"$work/move.zip"
+compose up -d >/dev/null 2>&1
+wait_for_server
+echo "  restored into an empty volume:"
+probe 0
+
 echo "server restarts so far: $(docker inspect -f '{{.RestartCount}}' "$(compose ps -q cycletime)")"
 
 echo "== the server runs out of memory"
@@ -100,14 +181,16 @@ YML
 compose -f "$work/small-heap.yml" up -d cycletime >/dev/null
 wait_for_server
 server=$(compose ps -q cycletime)
-# Around the proxy, from the host, which only a test can do.
-timeout 120 python3 -I "$work/probe.py" hold "$(address cycletime outbound)" 47821 15000 60 plain &
+# Around the proxy, from inside its own network, which only a test can do.
+timeout 120 docker run --rm --name "${project}-inside" --network "${project}_internal" --ulimit nofile=20000 \
+  -v "$work/probe.py:/probe.py:ro" python:3-alpine \
+  python /probe.py hold "$(address cycletime internal)" 47821 15000 60 plain &
 attacker=$!
 for _ in $(seq 1 60); do
   [ "$(docker inspect -f '{{.RestartCount}}' "$server")" -gt 0 ] && break
   sleep 1
 done
-kill "$attacker" 2>/dev/null || true
+docker rm -f "${project}-inside" >/dev/null 2>&1 || true
 wait "$attacker" 2>/dev/null || true
 restarts=$(docker inspect -f '{{.RestartCount}}' "$server")
 echo "  restarts: $restarts; out of memory in the log: $(docker logs "$server" 2>&1 | grep -c 'java.lang.OutOfMemoryError' || true)"

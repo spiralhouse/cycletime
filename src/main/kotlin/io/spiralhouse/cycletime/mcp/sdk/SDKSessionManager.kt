@@ -45,6 +45,10 @@ class SDKSessionManager(
             }
     }
 
+    suspend fun endSession(sessionId: String) {
+        sessionService.deleteSession(SessionKey(sessionId))
+    }
+
     /**
      * Validate that session exists in database.
      *
