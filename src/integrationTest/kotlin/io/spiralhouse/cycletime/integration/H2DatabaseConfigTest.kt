@@ -5,6 +5,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.spiralhouse.cycletime.infrastructure.database.DatabaseConfig
+import io.spiralhouse.cycletime.infrastructure.database.DefaultDatabaseProvider
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.transactions.transaction
 
@@ -25,7 +26,8 @@ class H2DatabaseConfigTest : StringSpec({
             driver = "org.h2.Driver"
         )
         
-        val database = config.connect()
+        val provider = DefaultDatabaseProvider(config)
+        val database = provider.getDatabase()
         
         // Verify H2 connection
         database shouldNotBe null
@@ -40,7 +42,7 @@ class H2DatabaseConfigTest : StringSpec({
             result shouldNotBe null
         }
         
-        config.close()
+        provider.close()
     }
     
     "should handle JSON as TEXT columns in H2" {
@@ -50,7 +52,8 @@ class H2DatabaseConfigTest : StringSpec({
             driver = "org.h2.Driver"
         )
         
-        val database = config.connect()
+        val provider = DefaultDatabaseProvider(config)
+        val database = provider.getDatabase()
         
         // Create test table for JSON storage  
         val testJsonTable = object : Table("test_json") {
@@ -77,7 +80,7 @@ class H2DatabaseConfigTest : StringSpec({
             jsonData shouldContain "value"
         }
         
-        config.close()
+        provider.close()
     }
     
     "should enable foreign key constraints in H2" {
@@ -87,7 +90,8 @@ class H2DatabaseConfigTest : StringSpec({
             driver = "org.h2.Driver"
         )
         
-        val database = config.connect()
+        val provider = DefaultDatabaseProvider(config)
+        val database = provider.getDatabase()
         
         // Create test tables with foreign key relationship
         val parentTable = object : Table("parent_table") {
@@ -123,6 +127,6 @@ class H2DatabaseConfigTest : StringSpec({
             count shouldBe 1
         }
         
-        config.close()
+        provider.close()
     }
 })

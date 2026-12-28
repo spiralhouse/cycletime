@@ -8,6 +8,7 @@ import io.kotest.matchers.shouldBe
 import io.spiralhouse.cycletime.domain.entities.Project
 import io.spiralhouse.cycletime.domain.services.MockTimeProvider
 import io.spiralhouse.cycletime.infrastructure.database.DatabaseConfig
+import io.spiralhouse.cycletime.infrastructure.database.DefaultDatabaseProvider
 import io.spiralhouse.cycletime.test.utils.DatabaseTestHelper
 import io.spiralhouse.cycletime.infrastructure.database.ProjectsTable
 import io.spiralhouse.cycletime.infrastructure.persistence.ExposedProjectRepository
@@ -37,7 +38,7 @@ class ConnectionPoolLoadTest : StringSpec({
     lateinit var database: Database
     lateinit var repository: ExposedProjectRepository
     lateinit var mockTimeProvider: MockTimeProvider
-    lateinit var databaseConfig: DatabaseConfig
+    lateinit var provider: DefaultDatabaseProvider
     
     beforeSpec {
         // Initialize test database using helper to prevent race conditions
@@ -47,7 +48,7 @@ class ConnectionPoolLoadTest : StringSpec({
         )
 
         // Create database with production-like connection pool settings
-        databaseConfig = DatabaseConfig(
+        val databaseConfig = DatabaseConfig(
             jdbcUrl = testDbUrl,
             driver = "org.h2.Driver",
             maxPoolSize = 10,  // Production default
@@ -55,7 +56,8 @@ class ConnectionPoolLoadTest : StringSpec({
             enableLogging = false
         )
 
-        database = databaseConfig.connect()
+        provider = DefaultDatabaseProvider(databaseConfig)
+        database = provider.getDatabase()
 
         transaction(database) {
             createProductSchema()
@@ -66,7 +68,7 @@ class ConnectionPoolLoadTest : StringSpec({
     }
     
     afterSpec {
-        databaseConfig.close()
+        provider.close()
         // Clean up test database
         DatabaseTestHelper.cleanupTestDatabase()
     }

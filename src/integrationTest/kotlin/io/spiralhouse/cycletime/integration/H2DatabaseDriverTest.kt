@@ -7,6 +7,7 @@ import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.spiralhouse.cycletime.infrastructure.database.DatabaseConfig
+import io.spiralhouse.cycletime.infrastructure.database.DefaultDatabaseProvider
 import io.spiralhouse.cycletime.infrastructure.database.ProjectsTable
 import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
 import io.spiralhouse.cycletime.infrastructure.database.SessionStatesTable
@@ -35,7 +36,8 @@ class H2DatabaseDriverTest : StringSpec({
         )
         
         // Should not throw exception
-        val database = config.connect()
+        val provider = DefaultDatabaseProvider(config)
+        val database = provider.getDatabase()
         database shouldNotBe null
         
         // Verify PostgreSQL compatibility mode is active
@@ -51,7 +53,7 @@ class H2DatabaseDriverTest : StringSpec({
         }
         
         // Clean up
-        config.close()
+        provider.close()
         TransactionManager.closeAndUnregister(database)
     }
     
@@ -61,8 +63,9 @@ class H2DatabaseDriverTest : StringSpec({
             driver = "org.h2.Driver"
         )
         
-        // The connect() method should create all tables without throwing exceptions
-        val database = config.connect()
+        // The provider should create all tables without throwing exceptions
+        val provider = DefaultDatabaseProvider(config)
+        val database = provider.getDatabase()
         database shouldNotBe null
         
         // Verify tables were created by querying schema information
@@ -84,7 +87,7 @@ class H2DatabaseDriverTest : StringSpec({
         }
         
         // Clean up
-        config.close()
+        provider.close()
         TransactionManager.closeAndUnregister(database)
     }
     
@@ -94,7 +97,8 @@ class H2DatabaseDriverTest : StringSpec({
             driver = "org.h2.Driver"
         )
         
-        val database = config.connect()
+        val provider = DefaultDatabaseProvider(config)
+        val database = provider.getDatabase()
         
         transaction(database) {
             // CREATE - Insert a test project
@@ -147,7 +151,7 @@ class H2DatabaseDriverTest : StringSpec({
         }
         
         // Clean up
-        config.close()
+        provider.close()
         TransactionManager.closeAndUnregister(database)
     }
     
@@ -157,7 +161,8 @@ class H2DatabaseDriverTest : StringSpec({
             driver = "org.h2.Driver"
         )
         
-        val database = config.connect()
+        val provider = DefaultDatabaseProvider(config)
+        val database = provider.getDatabase()
         
         transaction(database) {
             // Test lowercase table and column names (DATABASE_TO_LOWER=TRUE)
@@ -192,7 +197,7 @@ class H2DatabaseDriverTest : StringSpec({
         }
         
         // Clean up
-        config.close()
+        provider.close()
         TransactionManager.closeAndUnregister(database)
     }
     
@@ -203,7 +208,8 @@ class H2DatabaseDriverTest : StringSpec({
             maxPoolSize = 3
         )
         
-        val database = config.connect()
+        val provider = DefaultDatabaseProvider(config)
+        val database = provider.getDatabase()
         
         // Simulate concurrent operations
         val results = (1..5).map { sessionId ->
@@ -229,7 +235,7 @@ class H2DatabaseDriverTest : StringSpec({
         }
         
         // Clean up
-        config.close()
+        provider.close()
         TransactionManager.closeAndUnregister(database)
     }
     
@@ -240,7 +246,8 @@ class H2DatabaseDriverTest : StringSpec({
             maxPoolSize = 2 // Very small pool to test exhaustion
         )
         
-        val database = config.connect()
+        val provider = DefaultDatabaseProvider(config)
+        val database = provider.getDatabase()
         
         // Create long-running transactions to exhaust pool
         val longRunningTransactions = mutableListOf<Thread>()
@@ -274,7 +281,7 @@ class H2DatabaseDriverTest : StringSpec({
         }
         
         // Clean up
-        config.close()
+        provider.close()
         TransactionManager.closeAndUnregister(database)
     }
     
@@ -284,7 +291,8 @@ class H2DatabaseDriverTest : StringSpec({
             driver = "org.h2.Driver"
         )
         
-        val database = config.connect()
+        val provider = DefaultDatabaseProvider(config)
+        val database = provider.getDatabase()
         
         // Create initial project
         val projectId = "isolation-test-project"
@@ -338,7 +346,7 @@ class H2DatabaseDriverTest : StringSpec({
         }
         
         // Clean up
-        config.close()
+        provider.close()
         TransactionManager.closeAndUnregister(database)
     }
     
@@ -348,7 +356,8 @@ class H2DatabaseDriverTest : StringSpec({
             driver = "org.h2.Driver"
         )
         
-        val database = config.connect()
+        val provider = DefaultDatabaseProvider(config)
+        val database = provider.getDatabase()
         
         transaction(database) {
             // Test array syntax (H2 uses ARRAY constructor)
@@ -392,7 +401,7 @@ class H2DatabaseDriverTest : StringSpec({
         }
         
         // Clean up
-        config.close()
+        provider.close()
         TransactionManager.closeAndUnregister(database)
     }
 })
