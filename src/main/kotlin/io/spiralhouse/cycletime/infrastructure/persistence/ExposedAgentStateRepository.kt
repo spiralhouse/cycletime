@@ -6,10 +6,16 @@ import io.spiralhouse.cycletime.domain.services.SystemTimeProvider
 import io.spiralhouse.cycletime.domain.services.TimeProvider
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
 import io.spiralhouse.cycletime.infrastructure.database.ClientSessionsTable
+import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
 import io.spiralhouse.cycletime.infrastructure.database.WorkspacesTable
 import kotlinx.datetime.Instant
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNotNull
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.less
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.notInSubQuery
+import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.update
@@ -42,21 +48,23 @@ class ExposedAgentStateRepository(
         }
     }
 
-    override suspend fun recordActivity(clientSession: String, at: Instant): Unit = dbQuery {
+    override suspend fun recordActivity(clientSession: String, at: Instant, program: String?): Unit = dbQuery {
         val updated = ClientSessionsTable.update({ ClientSessionsTable.id eq clientSession }) {
             it[lastSeenAt] = at
+            if (program != null) it[clientName] = program
         }
         if (updated == 0) {
             ClientSessionsTable.insert {
                 it[id] = clientSession
                 it[lastSeenAt] = at
+                it[clientName] = program
             }
         }
     }
 
-    override suspend fun recordClient(clientSession: String, client: String, at: Instant) {
-        recordActivity(clientSession, at)
-        dbQuery { ClientSessionsTable.update({ ClientSessionsTable.id eq clientSession }) { it[clientName] = client } }
+    override suspend fun forgetSilent(before: Instant): Int = dbQuery {
+        val holders = IssuesTable.select(IssuesTable.claimedBy).where { IssuesTable.claimedBy.isNotNull() }
+        ClientSessionsTable.deleteWhere { (lastSeenAt less before) and (id notInSubQuery holders) }
     }
 
     /** One person's own server has nobody to name. */

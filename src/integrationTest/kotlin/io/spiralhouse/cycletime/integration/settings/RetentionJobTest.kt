@@ -11,6 +11,7 @@ import io.spiralhouse.cycletime.application.context.Principal
 import io.spiralhouse.cycletime.application.context.RequestContext
 import io.spiralhouse.cycletime.application.services.DataRetentionService
 import io.spiralhouse.cycletime.application.services.SessionApplicationService
+import io.spiralhouse.cycletime.application.services.WorkspaceService
 import io.spiralhouse.cycletime.domain.repositories.AuditLogRepository
 import io.spiralhouse.cycletime.domain.repositories.IssueRepository
 import io.spiralhouse.cycletime.domain.repositories.ProjectRepository
@@ -56,6 +57,11 @@ internal fun Application.sessions(): SessionApplicationService {
     return sessions
 }
 
+internal fun Application.workspaces(): WorkspaceService {
+    val workspaces: WorkspaceService by dependencies
+    return workspaces
+}
+
 private suspend fun DashboardServer.deletedTitles() = asAgent { issues.listDeletedIssues() }.issues.map { it.title }
 
 class RetentionJobTest : StringSpec({
@@ -78,7 +84,8 @@ class RetentionJobTest : StringSpec({
                 }
             }
             val purging = application.retentionWith(clock)
-            RetentionJob(application.settingsService(purging), purging, application.sessions()).run { listOf(SharedOwner.Local) }
+            RetentionJob(application.settingsService(purging), purging, application.sessions(), application.workspaces())
+                .run { listOf(SharedOwner.Local) }
 
             val kept = deletedTitles().isNotEmpty()
             raised!!.isSuccess shouldBe kept
@@ -94,7 +101,7 @@ class RetentionJobTest : StringSpec({
             val database: Database by application.dependencies
             val retention: DataRetentionService by application.dependencies
             val store = SettingsStore(database, SystemTimeProvider())
-            val job = RetentionJob(application.settingsService(), retention, application.sessions())
+            val job = RetentionJob(application.settingsService(), retention, application.sessions(), application.workspaces())
             for (nonsense in listOf("", "9o", "0", "-1", "36500")) {
                 store.put(SharedOwner.Local.key, SettingsService.RETENTION, nonsense)
                 job.run { listOf(SharedOwner.Local) }

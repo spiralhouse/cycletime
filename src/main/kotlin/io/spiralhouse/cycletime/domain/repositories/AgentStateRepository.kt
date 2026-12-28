@@ -20,12 +20,13 @@ interface AgentStateRepository {
 
     suspend fun bindWorkspace(path: String, projectId: ProjectId, at: Instant)
 
-    suspend fun recordActivity(clientSession: String, at: Instant)
+    /** Notes a sign of life, and which program the session works with if that is known. */
+    suspend fun recordActivity(clientSession: String, at: Instant, program: String? = null)
 
     suspend fun lastActivity(clientSessions: Collection<String>): Map<String, Instant>
 
-    /** Notes which program a session works with. */
-    suspend fun recordClient(clientSession: String, client: String, at: Instant)
+    /** Forgets sessions last heard from before [before], unless one still holds a task. */
+    suspend fun forgetSilent(before: Instant): Int
 
     /** Who works in these sessions. Those whose person the caller does not share a team with are left out. */
     suspend fun holders(clientSessions: Collection<String>): Map<String, SessionHolder>

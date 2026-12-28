@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.application.services
 
+import io.spiralhouse.cycletime.application.context.McpSession
 import io.spiralhouse.cycletime.application.context.currentCaller
 import io.spiralhouse.cycletime.application.context.currentWorkspace
 import io.spiralhouse.cycletime.application.exceptions.ValidationException
@@ -8,10 +9,11 @@ import io.spiralhouse.cycletime.domain.repositories.AgentStateRepository
 import io.spiralhouse.cycletime.domain.repositories.ProjectRepository
 import io.spiralhouse.cycletime.domain.repositories.UnitOfWork
 import io.spiralhouse.cycletime.domain.services.TimeProvider
-import io.spiralhouse.cycletime.domain.valueobjects.OneLine
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
+import kotlin.coroutines.coroutineContext
+import kotlin.time.Duration
 
 /**
  * Decides which project a request is about, from what the caller named or else from the
@@ -23,17 +25,19 @@ class WorkspaceService(
     private val unitOfWork: UnitOfWork,
     private val timeProvider: TimeProvider
 ) {
-    /** Notes that the calling session is still around, which keeps its claims alive. */
+    /**
+     * Notes that the calling session is still around, which keeps its claims alive, and which
+     * program it works with, for teammates it stands in the way of.
+     */
     suspend fun touch() {
         val caller = currentCaller()
-        graphLock.withLock { unitOfWork.execute { agentState.recordActivity(caller, timeProvider.now()) } }
+        val program = coroutineContext[McpSession]?.program
+        graphLock.withLock { unitOfWork.execute { agentState.recordActivity(caller, timeProvider.now(), program) } }
     }
 
-    /** Notes which program the calling session works with, for teammates it stands in the way of. */
-    suspend fun introduce(client: String) {
-        val caller = currentCaller()
-        val name = OneLine.inSentence(PROGRAMS[client] ?: client) ?: return
-        graphLock.withLock { unitOfWork.execute { agentState.recordClient(caller, name, timeProvider.now()) } }
+    /** Forgets the sessions of the caller's own that were silent for [age] and hold no task. */
+    suspend fun forgetSilentSessions(age: Duration): Int = graphLock.withLock {
+        unitOfWork.execute { agentState.forgetSilent(timeProvider.now() - age) }
     }
 
     /** Links the current folder to the project; false when the request names no folder. */
@@ -107,8 +111,5 @@ class WorkspaceService(
 
     private companion object {
         const val MAX_PATH_LENGTH = 1000
-
-        /** Programs that give an identifier instead of a name. */
-        val PROGRAMS = mapOf("claude-code" to "Claude Code")
     }
 }

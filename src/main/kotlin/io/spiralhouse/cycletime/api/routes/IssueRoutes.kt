@@ -386,6 +386,8 @@ private fun Route.nestedHierarchyRoute() {
     }
 }
 
+private const val ISSUE_ADDRESS = "/api/v1/projects/{projectId}/issues/{issueId}"
+
 /**
  * Configures legacy issue routes to return 404 with migration guidance.
  *
@@ -412,21 +414,21 @@ private fun Route.configureLegacyIssueRoutes() {
         get {
             call.respondNotFound(
                 "Legacy endpoint not found",
-                "This endpoint has been removed. Use /api/v1/issues/{id} or nested route instead. See documentation at /swagger"
+                "This endpoint has been removed. Use $ISSUE_ADDRESS instead. See documentation at /swagger"
             )
         }
 
         put {
             call.respondNotFound(
                 "Legacy endpoint not found",
-                "This endpoint has been removed. Use /api/v1/issues/{id} or nested route instead. See documentation at /swagger"
+                "This endpoint has been removed. Use $ISSUE_ADDRESS instead. See documentation at /swagger"
             )
         }
 
         delete {
             call.respondNotFound(
                 "Legacy endpoint not found",
-                "This endpoint has been removed. Use /api/v1/issues/{id} or nested route instead. See documentation at /swagger"
+                "This endpoint has been removed. Use $ISSUE_ADDRESS instead. See documentation at /swagger"
             )
         }
 
@@ -434,7 +436,7 @@ private fun Route.configureLegacyIssueRoutes() {
         post("/status") {
             call.respondNotFound(
                 "Legacy endpoint not found",
-                "This endpoint has been removed. Use /api/v1/issues/{id}/status or nested route instead. See documentation at /swagger"
+                "This endpoint has been removed. Use $ISSUE_ADDRESS/status instead. See documentation at /swagger"
             )
         }
 
@@ -442,7 +444,7 @@ private fun Route.configureLegacyIssueRoutes() {
         get("/hierarchy") {
             call.respondNotFound(
                 "Legacy endpoint not found",
-                "This endpoint has been removed. Use /api/v1/issues/{id}/hierarchy or nested route instead. See documentation at /swagger"
+                "This endpoint has been removed. Use $ISSUE_ADDRESS/hierarchy instead. See documentation at /swagger"
             )
         }
     }

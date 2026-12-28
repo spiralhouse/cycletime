@@ -94,7 +94,7 @@ class TeamRetentionTest : StringSpec({
 
         securityServer(database, cleanUpAtStart = false) {
             val retention: DataRetentionService by application.dependencies
-            val job = RetentionJob(application.settingsService(), retention, application.sessions())
+            val job = RetentionJob(application.settingsService(), retention, application.sessions(), application.workspaces())
             val log = logged { job.run { listOf(SharedOwner.Team(red, "Red")) } }.filter { "RetentionJob" in it }
 
             log.single() shouldStartWith "INFO"

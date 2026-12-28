@@ -22,14 +22,20 @@ import io.spiralhouse.cycletime.domain.valueobjects.WorkflowId
 import io.spiralhouse.cycletime.application.context.currentRequestContext
 import io.spiralhouse.cycletime.infrastructure.database.ClientSessionsTable
 import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
+import io.spiralhouse.cycletime.infrastructure.database.ProjectsTable
 import io.spiralhouse.cycletime.infrastructure.database.SessionStatesTable
 import kotlinx.datetime.Instant
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.concat
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNotNull
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.less
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.like
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.notInSubQuery
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.stringLiteral
 import org.jetbrains.exposed.sql.update
 
 /**
@@ -122,8 +128,8 @@ class TenantScopedAgentStateRepository(
         inner.bindWorkspace(key, projectId, at)
     }
 
-    override suspend fun recordActivity(clientSession: String, at: Instant) {
-        tenancy.teams().forEach { inner.recordActivity("$it/$clientSession", at) }
+    override suspend fun recordActivity(clientSession: String, at: Instant, program: String?) {
+        tenancy.teams().forEach { inner.recordActivity("$it/$clientSession", at, program) }
     }
 
     override suspend fun lastActivity(clientSessions: Collection<String>): Map<String, Instant> {
@@ -136,8 +142,15 @@ class TenantScopedAgentStateRepository(
         return seen
     }
 
-    override suspend fun recordClient(clientSession: String, client: String, at: Instant) {
-        tenancy.teams().forEach { inner.recordClient("$it/$clientSession", client, at) }
+    override suspend fun forgetSilent(before: Instant): Int = tenancy.teams().sumOf { team ->
+        tenancy.tx {
+            val holders = IssuesTable.innerJoin(ProjectsTable)
+                .select(concat(stringLiteral("$team/"), IssuesTable.claimedBy))
+                .where { (ProjectsTable.teamId eq team) and IssuesTable.claimedBy.isNotNull() }
+            ClientSessionsTable.deleteWhere {
+                (id like "$team/%") and (lastSeenAt less before) and (id notInSubQuery holders)
+            }
+        }
     }
 
     override suspend fun holders(clientSessions: Collection<String>): Map<String, SessionHolder> {

@@ -6,7 +6,7 @@ description: "Complete REST API specification for CycleTime with endpoints, meth
 dependencies: []
 related: [../../guides/getting-started/api-quick-start.md, ../../guides/development/api-best-practices.md]
 keywords: [rest, api, endpoints, http, reference]
-last_updated: 2025-10-19
+last_updated: 2026-12-28
 ---
 
 # REST API Reference
@@ -26,7 +26,7 @@ The CycleTime CE REST API provides programmatic access to project orchestration 
 - **RESTful Resources**: Nested resource hierarchy (`/projects/{id}/issues`)
 - **Standard HTTP Methods**: GET, POST, PUT, DELETE with appropriate semantics
 - **Consistent Status Codes**: 2xx success, 4xx client errors, 5xx server errors
-- **Query Parameters**: Resource filtering via `?template=` instead of action verbs
+- **Query Parameters**: Options, such as `?template=` for a new workflow
 - **API Versioning**: All endpoints under `/api/v1/` namespace
 
 ### Business Domain
@@ -42,32 +42,28 @@ The CycleTime CE REST API provides programmatic access to project orchestration 
 GET /health
 ```
 
-Returns comprehensive health status of the application and its dependencies.
+Says whether the server works. It is the one call that needs no token; without one, `checks` is empty.
 
 **Response Codes**:
-- `200 OK` - All systems operational
-- `503 Service Unavailable` - Critical system failure
+- `200 OK` - The server works
+- `503 Service Unavailable` - The database cannot be reached
 
-**Response Example**:
+**Response Example** (with a token):
 ```json
 {
   "status": "healthy",
-  "service": "CycleTime CE",
-  "version": "0.2.0-SNAPSHOT",
-  "dependencies": {
-    "database": "connected",
-    "projectService": "initialized",
-    "issueService": "initialized",
-    "sessionService": "initialized",
-    "mcp": "running"
+  "service": "cycletime-kotlin",
+  "version": "0.8.0-SNAPSHOT",
+  "checks": {
+    "database": {"status": "healthy", "message": "Connected", "latencyMs": 0},
+    "memory": {
+      "status": "healthy",
+      "message": "Normal usage",
+      "details": {"heapUsedMB": "30", "heapMaxMB": "3420", "usagePercent": "0"}
+    },
+    "mcp": {"status": "healthy", "message": "Active", "details": {"activeSessions": "0"}}
   },
-  "metrics": {
-    "projects": "5",
-    "sessions": "2",
-    "mcpConnections": "1",
-    "mcpUptime": "3600000"
-  },
-  "timestamp": "1702934400000"
+  "timestamp": "2026-12-28T14:57:40.181305632Z"
 }
 ```
 
@@ -93,142 +89,10 @@ Returns API version information and available resource endpoints for programmati
 }
 ```
 
-## MCP Protocol Endpoints
+### Not on This Page
 
-### MCP Server Information
-```http
-GET /mcp/info
-```
-
-Returns MCP server information and capabilities.
-
-**Response**:
-```json
-{
-  "protocolVersion": "1.0.0",
-  "serverInfo": {
-    "name": "cycletime",
-    "version": "0.1.0"
-  },
-  "capabilities": {
-    "resources": true,
-    "tools": true,
-    "sse": true
-  }
-}
-```
-
-### List MCP Resources
-```http
-GET /mcp/resources
-```
-
-List all available MCP resources.
-
-**Response**:
-```json
-{
-  "resources": [
-    {
-      "id": "project-list",
-      "name": "Project List",
-      "type": "list",
-      "description": "List of all projects"
-    },
-    {
-      "id": "issue-list",
-      "name": "Issue List",
-      "type": "list",
-      "description": "List of all issues"
-    },
-    {
-      "id": "session-state",
-      "name": "Session State",
-      "type": "state",
-      "description": "Current session state"
-    }
-  ]
-}
-```
-
-### Get MCP Resource by ID
-```http
-GET /mcp/resources/{id}
-```
-
-**Parameters**:
-- `id` (path) - Resource identifier
-
-**Response**:
-```json
-{
-  "id": "project-list",
-  "name": "Project List",
-  "type": "list",
-  "data": [
-    {
-      "id": "proj_123",
-      "name": "CycleTime",
-      "description": "Project orchestration framework",
-      "status": "active"
-    }
-  ]
-}
-```
-
-**Status Codes**:
-- `200 OK` - Resource found
-- `404 Not Found` - Resource not found
-
-### Execute MCP Tool
-```http
-POST /mcp/tools/{name}
-```
-
-**Parameters**:
-- `name` (path) - Tool name
-
-**Request Body**:
-```json
-{
-  "parameters": {
-    "key": "value"
-  }
-}
-```
-
-**Response**:
-```json
-{
-  "result": {
-    "status": "success",
-    "data": {}
-  }
-}
-```
-
-**Status Codes**:
-- `200 OK` - Tool executed successfully
-- `400 Bad Request` - Invalid parameters
-- `404 Not Found` - Tool not found
-- `500 Internal Server Error` - Tool execution failed
-
-### MCP Server-Sent Events
-```http
-GET /mcp/sse
-```
-
-Server-sent events stream for real-time updates.
-
-**Response**: Event stream
-
-```
-event: update
-data: {"type": "project_updated", "data": {...}}
-
-event: notification
-data: {"type": "issue_created", "data": {...}}
-```
+- **MCP** has one address, `/mcp`, and its own messages. See [MCP protocol concepts](../../concepts/mcp/mcp-protocol-concepts.md).
+- **Settings** are at `/api/v1/settings`. See [Dashboard and settings](../../guides/dashboard/using-the-dashboard.md).
 
 ## Project Management
 
@@ -264,7 +128,7 @@ Content-Type: application/json
   "id": "550e8400-e29b-41d4-a716-446655440001",
   "name": "Q1 Product Launch",
   "description": "New product features for Q1 2024 release",
-  "status": "ACTIVE",
+  "status": "active",
   "issueIds": [],
   "createdAt": "2024-01-01T00:00:00Z",
   "updatedAt": "2024-01-01T00:00:00Z"
@@ -276,7 +140,7 @@ Content-Type: application/json
 GET /api/v1/projects
 ```
 
-Returns all projects with their issue counts.
+Returns all projects with the ids of their issues.
 
 **Response**: `200 OK`
 ```json
@@ -286,7 +150,7 @@ Returns all projects with their issue counts.
       "id": "550e8400-e29b-41d4-a716-446655440001",
       "name": "Q1 Product Launch",
       "description": "New product features for Q1 2024 release",
-      "status": "ACTIVE",
+      "status": "active",
       "issueIds": ["550e8400-e29b-41d4-a716-446655440002"],
       "createdAt": "2024-01-01T00:00:00Z",
       "updatedAt": "2024-01-01T00:00:00Z"
@@ -325,7 +189,7 @@ Content-Type: application/json
 
 **Update Behavior**:
 - Partial updates supported (null fields ignored)
-- At least one field must be provided
+- With no field, nothing changes
 
 **Response**: `200 OK` (returns updated project)
 
@@ -335,13 +199,14 @@ DELETE /api/v1/projects/{id}
 ```
 
 **Delete Rules**:
-- Cannot delete projects with existing issues
-- Returns `204` even if project doesn't exist (idempotent)
+- Its issues are deleted with it
+- A deleted project can be restored for 30 days by default, with the MCP tool `project_restore_project`
+- Deleting it again is no error
 
 **Response**: `204 No Content`
 
 **Error Response**:
-- `400 Bad Request` - Project has existing issues
+- `404 Not Found` - There never was such a project
 
 ## Issue Management
 
@@ -383,10 +248,10 @@ Content-Type: application/json
 
 **Business Rules**:
 - **Epics**: Cannot have estimates or parent issues
-- **Stories**: Can have estimates only if no subtasks exist
-- **Subtasks**: Must have a parent story and always require estimates
+- **Stories**: Can have an estimate and an epic as parent
+- **Subtasks**: Must have a parent; an estimate is optional
 - Estimates must follow Fibonacci: 1, 2, 3, 5, 8, 13
-- Initial status is always `TODO`
+- Initial status is always `BACKLOG`
 
 **Response**: `201 Created`
 ```json
@@ -396,11 +261,10 @@ Content-Type: application/json
   "title": "Implement user authentication",
   "description": "Add OAuth2 authentication support",
   "type": "STORY",
-  "status": "TODO",
+  "status": "BACKLOG",
   "parentId": null,
   "estimate": 5,
   "assignee": "john.doe@example.com",
-  "dependencies": [],
   "blockedBy": [],
   "createdAt": "2024-01-01T00:00:00Z",
   "updatedAt": "2024-01-01T00:00:00Z"
@@ -426,9 +290,15 @@ Returns all issues in a project.
       "id": "550e8400-e29b-41d4-a716-446655440002",
       "projectId": "550e8400-e29b-41d4-a716-446655440001",
       "title": "Implement user authentication",
+      "description": "Add OAuth2 authentication support",
       "type": "STORY",
-      "status": "TODO",
-      "estimate": 5
+      "status": "BACKLOG",
+      "parentId": null,
+      "estimate": 5,
+      "assignee": "john.doe@example.com",
+      "blockedBy": [],
+      "createdAt": "2024-01-01T00:00:00Z",
+      "updatedAt": "2024-01-01T00:00:00Z"
     }
   ],
   "totalCount": 1
@@ -459,7 +329,7 @@ Content-Type: application/json
 
 **Update Restrictions**:
 - Issue type cannot be changed
-- Parent relationships are immutable
+- The parent cannot be changed here; the MCP tool `issue_update_issue` can
 - Use status endpoint for status changes
 
 **Response**: `200 OK` (returns updated issue)
@@ -470,10 +340,13 @@ DELETE /api/v1/projects/{projectId}/issues/{issueId}
 ```
 
 **Cascade Rules**:
-- Cannot delete issues with child issues
-- Dependencies and blockers auto-cleaned
+- Everything below the issue is deleted with it
+- A deleted issue can be restored for 30 days by default, with the MCP tool `issue_restore_issue`
 
 **Response**: `204 No Content`
+
+**Error Response**:
+- `404 Not Found` - No such issue, or already deleted
 
 ### Transition Issue Status
 ```http
@@ -481,15 +354,20 @@ POST /api/v1/projects/{projectId}/issues/{issueId}/status
 Content-Type: application/json
 
 {
-  "status": "IN_PROGRESS"
+  "status": "TODO"
 }
 ```
+
+A task that waits for others, or that somebody else holds, is refused with `400`. To change it all the
+same, add `"force": true` and a `"reason"`, which is written into the description.
 
 **Workflow State Machine**:
 
 ```mermaid
 stateDiagram-v2
-    [*] --> TODO
+    [*] --> BACKLOG
+    BACKLOG --> TODO
+    BACKLOG --> CANCELED
     TODO --> IN_PROGRESS
     TODO --> CANCELED
     IN_PROGRESS --> IN_REVIEW
@@ -499,20 +377,22 @@ stateDiagram-v2
     IN_REVIEW --> IN_PROGRESS
     IN_REVIEW --> CANCELED
     DONE --> [*]
-    CANCELED --> TODO
+    CANCELED --> BACKLOG
 ```
 
 **Valid Transitions**:
+- `BACKLOG` → `TODO`, `CANCELED`
 - `TODO` → `IN_PROGRESS`, `CANCELED`
 - `IN_PROGRESS` → `IN_REVIEW`, `TODO`, `CANCELED`
 - `IN_REVIEW` → `DONE`, `IN_PROGRESS`, `CANCELED`
 - `DONE` → No transitions allowed
-- `CANCELED` → `TODO` (reopen only)
+- `CANCELED` → `BACKLOG` (reopen only)
 
 **Response**: `200 OK` (returns updated issue)
 
 **Error Response**:
-- `400 Bad Request` - Invalid transition
+- `400 Bad Request` - No such status, or the task is blocked or held
+- `422 Unprocessable Entity` - The transition is not allowed
 
 ### Get Issue Hierarchy
 ```http
@@ -533,7 +413,8 @@ Returns extended hierarchy information for an issue.
 
 ## Workflow Management
 
-Workflows define the allowed status transitions for issues.
+A workflow is a named set of statuses and the transitions between them. Issues do not use them: their
+transitions are the ones above. A team server has no workflows.
 
 ```mermaid
 graph LR
@@ -551,9 +432,9 @@ POST /api/v1/workflows?template=default
 ```
 
 **Available Templates**:
-- `default` - Basic workflow (TODO → IN_PROGRESS → DONE)
-- `bug` - Bug tracking with verification states
-- `feature` - Feature development with review states
+- `default` - All statuses, `BACKLOG` to `DONE`, with `IN_REVIEW`
+- `bug` - Without `IN_REVIEW`
+- `feature` - The same statuses as `default`, for work that must be reviewed
 
 #### Custom Workflow
 ```http
@@ -613,9 +494,9 @@ Content-Type: application/json
 DELETE /api/v1/workflows/{id}
 ```
 
-Permanently removes a workflow.
+Deletes a workflow.
 
-**Response**: `204 No Content` or `404 Not Found`
+**Response**: `204 No Content`, also if it is already deleted, or `404 Not Found` if there never was one
 
 ### Get Workflow Transitions
 ```http
@@ -652,13 +533,12 @@ Content-Type: application/json
 }
 ```
 
-Validates whether a specific status transition is allowed.
+Validates whether a specific status transition is allowed. If not, `reason` says why.
 
 **Response**: `200 OK`
 ```json
 {
-  "isValid": true,
-  "reason": null
+  "isValid": true
 }
 ```
 
@@ -682,10 +562,12 @@ The API uses standard HTTP status codes and returns structured error responses:
 | `200 OK` | Success | Successful GET, PUT requests |
 | `201 Created` | Resource created | Successful POST requests |
 | `204 No Content` | Success, no body | Successful DELETE requests |
-| `400 Bad Request` | Invalid request | Validation errors, business rule violations |
-| `404 Not Found` | Resource not found | Invalid IDs, wrong project context |
+| `400 Bad Request` | Invalid request | Validation errors, malformed IDs, business rule violations, task blocked or held |
+| `401 Unauthorized` | No sign-in | Token missing or no longer valid |
+| `404 Not Found` | Resource not found | Unknown IDs, wrong project context |
+| `422 Unprocessable Entity` | Not in this state | Transition not allowed |
 | `500 Internal Server Error` | Server error | Unexpected server issues |
-| `503 Service Unavailable` | Service down | Database unavailable, critical failure |
+| `503 Service Unavailable` | Busy or down | Other work was changing the same data (try again), database unavailable |
 
 ## Request/Response Examples
 
@@ -750,7 +632,7 @@ The status moves one step at a time: `BACKLOG`, `TODO`, `IN_PROGRESS`.
 
 ## Migration from Legacy API
 
-All legacy endpoints have been deprecated and replaced:
+The addresses without a version are gone:
 
 | Legacy Endpoint | New Endpoint | Changes |
 |----------------|--------------|---------|
@@ -761,19 +643,10 @@ All legacy endpoints have been deprecated and replaced:
 
 Legacy endpoints return `404` with migration guidance.
 
-## Future Features
+## Limits
 
-### Planned
-
-- **Rate Limiting**: Per-client request throttling
-- **Pagination**: List endpoints with page/size parameters
-- **Webhooks**: Event notifications for external integrations
-- **SDK Support**: Official clients for JavaScript, Python, Go, Java/Kotlin
-
-### Considerations
-
-- All endpoints currently return full result sets
-- No caching headers implemented yet
+- Lists always return everything; there are no pages.
+- There are no caching headers.
 
 ## See Also
 

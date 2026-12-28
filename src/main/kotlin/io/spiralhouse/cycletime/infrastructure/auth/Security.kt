@@ -176,13 +176,10 @@ fun Application.installSecurity(security: Security) {
  */
 private fun ownSession(signIn: Authenticated, clientSession: String?, mcpSession: String?): String? {
     if (signIn.principal.isLocalOwner && !signIn.ambient) return clientSession
-    return (clientSession ?: mcpSession)?.let { personalSession(signIn.principal, it) }
-}
-
-/** The name of [person]'s own session that they call [named]. */
-internal fun personalSession(person: Principal, named: String): String {
-    val digest = MessageDigest.getInstance("SHA-256").digest(named.toByteArray())
-    return "${person.userId}|" + digest.take(16).joinToString("") { "%02x".format(it) }
+    return (clientSession ?: mcpSession)?.let { named ->
+        val digest = MessageDigest.getInstance("SHA-256").digest(named.toByteArray())
+        "${signIn.principal.userId}|" + digest.take(16).joinToString("") { "%02x".format(it) }
+    }
 }
 
 private fun decodeWorkspace(header: String): String? {
