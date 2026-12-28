@@ -68,7 +68,9 @@ data class NewIssue(
  */
 data class UpdateIssueStatusCommand(
     val issueId: IssueId,
-    val newStatus: IssueStatus
+    val newStatus: IssueStatus,
+    val force: Boolean = false,
+    val reason: String? = null
 )
 
 /**

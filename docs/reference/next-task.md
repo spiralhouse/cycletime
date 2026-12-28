@@ -46,6 +46,9 @@ task is waiting for.
 - Asking for the next task reserves it for your session. Starting a task does too.
 - Another session is not offered a task you hold, and `ready` is not shown for it.
 - The preview of the next task that comes back when you finish one reserves nothing.
+- Nobody else can change the status of a task you hold, or block it to free it: not another
+  session, the dashboard or the REST API. They can take it over only with force and a reason,
+  and that is written into the task's description. The dashboard has no force button.
 - A reservation ends when you finish, block or release the task, or when your session ends or
   dies. On your own machine a session that is alive keeps its tasks, however long it is
   silent. On a team server without a heartbeat it lapses after 30 silent minutes.

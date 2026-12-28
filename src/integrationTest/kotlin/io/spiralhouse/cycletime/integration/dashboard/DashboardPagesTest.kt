@@ -198,6 +198,37 @@ class DashboardPagesTest : StringSpec({
         }
     }
 
+    "a task an agent is working on cannot be moved from under it, by page or by API" {
+        dashboardServer {
+            val issue = story(project(), "Theirs")
+            // The first request ends the claims of sessions that have no live process behind them.
+            browser.get("/dashboard")
+            asAgent { issues.startIssue(issue.id) }
+
+            for (path in listOf("/dashboard/issues/ALPHA-1", "/dashboard/projects/ALPHA/board")) {
+                val refused = submit(path, "issue" to "ALPHA-1", "from" to "in_progress", "status" to "canceled")
+                refused.status shouldBe HttpStatusCode.Conflict
+                val answer = refused.bodyAsText()
+                answer shouldContain "another session is working on it"
+                answer shouldContain "ask Claude to do it with force and a reason"
+            }
+            val path = "/api/v1/projects/${issue.projectId!!.value}/issues/${issue.id.value}/status"
+            suspend fun api(body: String) = browser.post(path) {
+                header(HttpHeaders.Host, "localhost")
+                header(HttpHeaders.Origin, "http://localhost")
+                contentType(ContentType.Application.Json)
+                setBody(body)
+            }
+            val refused = api("""{"status":"CANCELED"}""")
+            refused.status.value shouldBeIn listOf(400, 409, 422)
+            refused.bodyAsText() shouldContain "force=true with a reason"
+            status(issue.id.value) shouldBe IssueStatus.IN_PROGRESS
+
+            api("""{"status":"CANCELED","force":true,"reason":"abandoned"}""").status shouldBe HttpStatusCode.OK
+            status(issue.id.value) shouldBe IssueStatus.CANCELED
+        }
+    }
+
     "a move from an out-of-date page is refused" {
         dashboardServer {
             val issue = story(project(), "Contested")

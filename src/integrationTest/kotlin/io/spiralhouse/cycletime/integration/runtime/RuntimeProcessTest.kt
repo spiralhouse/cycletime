@@ -104,6 +104,29 @@ class RuntimeProcessTest : StringSpec({
         rebooted.close()
     }
 
+    "a killed session's tasks can be finished or put back by the next one without force" {
+        val folder = program.folder("app")
+        val doomed = program.bridge(folder).initialize()
+        doomed.createProject("Tidied")
+        listOf("First", "Second").forEach { title ->
+            doomed.tool("issue_create_issue") {
+                put("title", title)
+                put("project", "Tidied")
+            }
+        }
+        val tasks = listOf("TIDI-1", "TIDI-2")
+        tasks.forEach { task -> doomed.tool("issue_start_issue") { put("id", task) } }
+        val other = program.bridge(folder).initialize()
+        // While it lives they are its own.
+        runCatching { other.tool("issue_complete_issue") { put("id", tasks[0]) } }
+            .exceptionOrNull()?.message.orEmpty() shouldContain "another session is working on it"
+        doomed.kill()
+
+        other.tool("issue_complete_issue") { put("id", tasks[0]) } shouldContain tasks[0]
+        other.tool("issue_update_issue") { put("id", tasks[1]); put("status", "todo") } shouldContain "todo"
+        other.close()
+    }
+
     "a claim left by a bridge that is gone does not outlive a restart, even if the file is lost" {
         val folder = program.folder("app")
         val first = program.bridge(folder).initialize()

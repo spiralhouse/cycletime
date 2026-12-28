@@ -187,7 +187,9 @@ private suspend fun ApplicationCall.move(id: IssueId, form: Parameters): Outcome
         dashboard.move(id, from, to)
         Outcome(true, "Moved to ${to.label.lowercase()}.")
     } catch (e: StatusChangeRefusedException) {
-        Outcome(false, e.summary)
+        // There is no force button here, so say who can.
+        val takeOver = if (e.held) " To take it over, ask Claude to do it with force and a reason." else ""
+        Outcome(false, e.summary + takeOver)
     } catch (e: TeamReadOnlyException) {
         Outcome(false, e.message.orEmpty())
     }

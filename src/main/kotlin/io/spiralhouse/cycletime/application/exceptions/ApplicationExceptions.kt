@@ -43,7 +43,12 @@ class ValidationException(message: String) : ApplicationException(message)
 open class BusinessRuleViolationException(message: String) : ApplicationException(message)
 
 /** A status change that a rule forbids. [summary] says why; the message adds what an agent can do. */
-class StatusChangeRefusedException(val summary: String, advice: String = "") :
+class StatusChangeRefusedException(
+    val summary: String,
+    advice: String = "",
+    /** True when another session holds the task, or one under it. */
+    val held: Boolean = false
+) :
     BusinessRuleViolationException(summary + advice)
 
 /**

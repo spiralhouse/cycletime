@@ -296,7 +296,8 @@ class IssueApplicationService(
             val issue = work.get(id)
             blockers.forEach { issue.addBlockedBy(work.get(it).id) }
             reason?.takeIf { it.isNotBlank() }?.let { issue.block(it) }
-            issue.releaseClaim()
+            // Another session's hold stays: blocking and unblocking must not free its task.
+            if (work.heldByOthersAmong(listOf(issue)).isEmpty()) issue.releaseClaim()
             work.put(issue)
             if (blockers.isNotEmpty()) work.requireNoCycle(issue)
             issue
@@ -514,7 +515,7 @@ class IssueApplicationService(
             val cause = DomainException("Cannot transition from ${issue.status.name} to ${command.newStatus.name}")
             throw InvalidStatusTransitionException(issue.status, command.newStatus, cause)
         }
-        work.changeStatus(issue, command.newStatus, force = false, reason = null, caller = null)
+        work.changeStatus(issue, command.newStatus, command.force, command.reason, caller = null)
         work.rollUp(issue.parentId)
         IssueDto.fromIssue(issue)
     }
@@ -860,9 +861,13 @@ class IssueApplicationService(
             return moved
         }
 
+        suspend fun heldByOthersAmong(list: List<Issue>): Map<IssueId, String> =
+            heldByOthers(list, currentCaller(), agentState, timeProvider)
+
         /**
-         * Changes a status with its consequences for claims and children. [caller] is the agent
-         * session, or null for changes that do not come from one.
+         * Changes a status with its consequences for claims and children. A task that another
+         * live session holds is changed only with force, whatever the new status and whoever
+         * asks. [caller] is the session that will hold a task it starts, or null for none.
          */
         suspend fun changeStatus(
             issue: Issue,
@@ -883,19 +888,28 @@ class IssueApplicationService(
                 issue.blockedReason?.let { refusals.add("it is marked blocked: $it") }
                 graph.heldByAncestor(issue)?.blockedReason?.let { refusals.add("its parent is marked blocked: $it") }
             }
-            if (starting && caller != null) {
-                heldByOthers(listOf(issue), caller, agentState, timeProvider)[issue.id]?.let { refusals.add(it) }
-            }
             val openChildren = graph.children(issue).filter { !it.isFinished }
+            // Finishing or canceling a parent ends the work under it too.
+            val ending = finishing || status == IssueStatus.CANCELED
+            val below = if (ending) unfinishedBelow(openChildren, graph) else emptyList()
+            val held = heldByOthersAmong(listOf(issue) + below)
+            held[issue.id]?.let { refusals.add(it) }
+            below.forEach { child -> held[child.id]?.let { refusals.add("${name(child)}: $it") } }
             if (finishing && openChildren.isNotEmpty()) {
                 refusals.add("subtasks are unfinished: ${names(openChildren)}")
             }
-            val verb = if (finishing) "complete" else "start"
+            val verb = when {
+                finishing -> "complete"
+                starting -> "start"
+                status == IssueStatus.CANCELED -> "cancel"
+                else -> "change"
+            }
             if (refusals.isNotEmpty()) {
                 if (!force) {
                     throw StatusChangeRefusedException(
                         "Cannot $verb ${name(issue)}: ${refusals.joinToString("; ")}.",
-                        " Fix that, or pass force=true with a reason"
+                        " Fix that, or pass force=true with a reason",
+                        held = held.isNotEmpty()
                     )
                 }
                 val note = "Forced $verb (${refusals.joinToString("; ")}): $reason"
@@ -906,22 +920,19 @@ class IssueApplicationService(
             if (finishing) issue.unblock()
             when {
                 starting && caller != null && graph.isLeaf(issue) -> issue.claim(caller)
-                !starting -> issue.releaseClaim()
+                !starting || issue.id in held -> issue.releaseClaim()
             }
             put(issue)
 
-            // Finishing or canceling a parent ends the work under it too.
-            if (finishing || status == IssueStatus.CANCELED) {
-                val pending = ArrayDeque(openChildren)
-                while (pending.isNotEmpty()) {
-                    val child = pending.removeFirst()
-                    pending.addAll(graph.children(child).filter { !it.isFinished })
-                    child.setStatus(IssueStatus.CANCELED)
-                    child.releaseClaim()
-                    put(child)
-                }
+            below.forEach { child ->
+                child.setStatus(IssueStatus.CANCELED)
+                child.releaseClaim()
+                put(child)
             }
         }
+
+        private fun unfinishedBelow(children: List<Issue>, graph: TaskGraph): List<Issue> = children +
+            children.flatMap { child -> unfinishedBelow(graph.children(child).filter { !it.isFinished }, graph) }
 
         /**
          * Brings [parentId] and everything above it in step with its children: in progress once

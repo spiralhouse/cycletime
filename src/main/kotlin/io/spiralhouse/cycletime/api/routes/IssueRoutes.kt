@@ -374,7 +374,7 @@ private fun Route.statusTransitionRoute() {
                 val issueId = call.extractIssueId()
                 val service = call.service<IssueApplicationService>()
                 val newStatus = IssueStatus.fromString(request.status)
-                val command = UpdateIssueStatusCommand(issueId, newStatus)
+                val command = UpdateIssueStatusCommand(issueId, newStatus, request.force, request.reason)
                 val updated = service.updateStatus(command)
                 call.respondOk(updated.toResponse())
             }
@@ -700,7 +700,7 @@ private fun Route.nestedStatusTransitionRoute() {
                 validation = { it.validateForStatusTransition() }
             ) { request ->
                 val newStatus = IssueStatus.fromString(request.status)
-                val command = UpdateIssueStatusCommand(issueId, newStatus)
+                val command = UpdateIssueStatusCommand(issueId, newStatus, request.force, request.reason)
                 val updated = service.updateStatus(command)
                 call.respondOk(updated.toResponse())
             }
