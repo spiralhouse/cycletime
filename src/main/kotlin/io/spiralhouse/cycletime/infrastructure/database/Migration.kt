@@ -3,6 +3,7 @@ package io.spiralhouse.cycletime.infrastructure.database
 import io.spiralhouse.cycletime.accounts.Accounts20
 import io.spiralhouse.cycletime.accounts.Accounts21
 import io.spiralhouse.cycletime.billing.Billing40
+import io.spiralhouse.cycletime.settings.SessionUseMigration
 import io.spiralhouse.cycletime.settings.SettingsMigration
 import org.jetbrains.exposed.sql.Transaction
 
@@ -25,6 +26,7 @@ object Migrations {
         Accounts20,
         Accounts21,
         Billing40,
-        SettingsMigration
+        SettingsMigration,
+        SessionUseMigration
     )
 }

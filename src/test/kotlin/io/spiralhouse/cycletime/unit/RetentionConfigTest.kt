@@ -56,7 +56,7 @@ class RetentionConfigTest : StringSpec({
     "should reject invalid duration format" {
         shouldThrow<IllegalArgumentException> {
             RetentionConfig(retentionPeriod = "garbage")
-        }
+        }.message shouldContain "such as P30D for 30 days, not 'garbage'"
     }
 
     "should reject hours-only retention period below 1 day" {
@@ -71,5 +71,19 @@ class RetentionConfigTest : StringSpec({
         val config = RetentionConfig(retentionPeriod = "PT24H")
 
         config.retentionPeriod shouldBe "PT24H"
+    }
+
+    "should refuse a period that is too long instead of shortening it" {
+        RetentionConfig(retentionPeriod = "P365D").days shouldBe 365
+        val exception = shouldThrow<IllegalArgumentException> {
+            RetentionConfig(retentionPeriod = "P400D")
+        }
+
+        exception.message shouldContain "RETENTION_PERIOD must be at most 365 days. Got: P400D"
+    }
+
+    "should never count fewer days than configured" {
+        RetentionConfig(retentionPeriod = "P30D").days shouldBe 30
+        RetentionConfig(retentionPeriod = "P30DT1H").days shouldBe 31
     }
 })

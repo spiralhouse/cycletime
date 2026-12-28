@@ -17,6 +17,7 @@ import kotlinx.datetime.Instant
 import org.slf4j.LoggerFactory
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 
 /**
  * Application service for managing Session operations.
@@ -197,6 +198,20 @@ class SessionApplicationService(
     suspend fun touchSession(sessionKey: SessionKey): SessionDto {
         return executeSessionOperation(sessionKey) { session ->
             session.touch()
+        }
+    }
+
+    /**
+     * The session with this key, or null, noting that it is in use. The time is written only when the
+     * noted one is older than [USE_NOTED_EVERY], so that not every request writes.
+     */
+    suspend fun useSession(sessionKey: SessionKey): SessionDto? = unitOfWork.execute {
+        sessionRepository.findByKey(sessionKey)?.let { session ->
+            if (session.isExpired(USE_NOTED_EVERY)) {
+                session.touch()
+                sessionRepository.save(session)
+            }
+            SessionDto.fromSession(session)
         }
     }
 
@@ -690,6 +705,8 @@ class SessionApplicationService(
          * Sessions older than this are considered expired.
          */
         val DEFAULT_SESSION_MAX_AGE = 7.days
+
+        private val USE_NOTED_EVERY = 1.hours
 
         /**
          * Maximum number of active issues recommended per session.

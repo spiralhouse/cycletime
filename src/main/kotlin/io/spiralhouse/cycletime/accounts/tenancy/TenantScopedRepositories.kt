@@ -19,6 +19,10 @@ import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
 import io.spiralhouse.cycletime.infrastructure.database.SessionStatesTable
 import kotlinx.datetime.Instant
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.less
+import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.update
 
@@ -80,9 +84,12 @@ class TenantScopedSessionRepository(
 
     override suspend fun deleteExpiredSessions(before: Instant): Int {
         if (background()) return inner.deleteExpiredSessions(before)
-        val expired = inner.findExpiredSessions(before).visible()
-        expired.forEach { inner.delete(it.sessionKey) }
-        return expired.size
+        val teams = tenancy.teams()
+        return tenancy.tx {
+            SessionStatesTable.deleteWhere {
+                (SessionStatesTable.teamId inList teams) and (SessionStatesTable.lastActivity less before)
+            }
+        }
     }
 }
 

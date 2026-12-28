@@ -3,6 +3,8 @@ package io.spiralhouse.cycletime.integration.settings
 import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldStartWith
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -14,14 +16,18 @@ import io.spiralhouse.cycletime.accounts.BASE
 import io.spiralhouse.cycletime.accounts.tenancy.asTeam
 import io.spiralhouse.cycletime.application.commands.CreateIssueCommand
 import io.spiralhouse.cycletime.application.commands.CreateProjectCommand
+import io.spiralhouse.cycletime.application.services.DataRetentionService
 import io.spiralhouse.cycletime.application.services.IssueApplicationService
 import io.spiralhouse.cycletime.application.services.ProjectApplicationService
 import io.spiralhouse.cycletime.domain.valueobjects.IssueType
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
 import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
 import io.spiralhouse.cycletime.infrastructure.database.ProjectsTable
+import io.spiralhouse.cycletime.security.logged
 import io.spiralhouse.cycletime.security.securityServer
 import io.spiralhouse.cycletime.security.teamDatabase
+import io.spiralhouse.cycletime.settings.RetentionJob
+import io.spiralhouse.cycletime.settings.SharedOwner
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.datetime.Clock
@@ -71,6 +77,29 @@ class TeamRetentionTest : StringSpec({
                     green to setOf("0", "9", "11", "29", LIVE)
                 )
             }
+        }
+    }
+
+    "a team whose trial has ended keeps its deleted work, and the log says so calmly" {
+        val database = teamDatabase()
+        val db = Database.connect(database, driver = "org.h2.Driver")
+        lateinit var red: String
+        securityServer(database) {
+            red = team.accounts.createTeam(user("ann").id, "Red").id
+            application.deletedWork(red)
+        }
+        makeOld(db)
+        transaction(db) { exec("UPDATE teams SET created_at = TIMESTAMP '2020-01-01 00:00:00'") }
+        val before = titles(db, red)
+
+        securityServer(database) {
+            val retention: DataRetentionService by application.dependencies
+            val job = RetentionJob(application.settingsService(), retention, application.sessions())
+            val log = logged { job.run { listOf(SharedOwner.Team(red, "Red")) } }.filter { "RetentionJob" in it }
+
+            log.toSet().single() shouldStartWith "INFO"
+            log.toSet().single() shouldContain "Clean-up keeps the deleted items of team:$red: Read-only: the trial or subscription"
+            titles(db, red) shouldBe before
         }
     }
 })

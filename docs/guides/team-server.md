@@ -34,6 +34,7 @@ GitHub sign-in, teams, invitations, access tokens and billing.
 | `CYCLETIME_ALLOWED_HOSTS` | no | Extra host names the server answers to |
 | `CYCLETIME_OAUTH_CLIENT_HOSTS` | no | Limit which hosts' client metadata documents are accepted |
 | `CYCLETIME_METRICS_TOKEN` | no | At least 32 characters. `GET /metrics` answers only to `Authorization: Bearer <this>`; without it, to nobody |
+| `RETENTION_PERIOD`, `RETENTION_ENABLE_AUTO_PURGE` | no | How long deleted items are kept, and whether they are ever removed. See [Deleted projects and tasks](#deleted-projects-and-tasks) |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | no | Both or neither. Without them nobody can subscribe, and the billing page says so |
 | `CYCLETIME_ALLOW_LIVE_BILLING` | no | `true` allows a live Stripe key. Otherwise the server refuses to start with one |
 
@@ -198,6 +199,22 @@ anything else, and answers 413 beyond that. A proxy in front can set lower limit
 
 Every project belongs to one team. An agent sign-in or access token reaches exactly one team.
 Tasks without a project and custom workflows are not available on a team server.
+
+## Deleted projects and tasks
+
+What a team deletes can be restored for 30 days. After that a clean-up removes it for good. It runs
+as soon as the server starts, the first start included, and then once a day. So the first start
+already removes everything that was deleted more than 30 days ago, for every team that has not
+chosen another number.
+
+- An owner chooses from 1 to 365 days for the team on the Settings page.
+- `RETENTION_PERIOD` changes the 30 days for all teams that chose nothing, for example `P90D`. The
+  server refuses to start with less than 1 day or more than 365.
+- `RETENTION_ENABLE_AUTO_PURGE=false` turns the clean-up off for everyone.
+
+A team whose trial or subscription has ended keeps its deleted items.
+
+The same clean-up ends agent sessions that nobody has used for 7 days. The agent then opens a new one.
 
 ## Billing
 

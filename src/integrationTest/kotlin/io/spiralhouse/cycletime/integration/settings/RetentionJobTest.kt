@@ -10,6 +10,7 @@ import io.spiralhouse.cycletime.application.config.RetentionConfig
 import io.spiralhouse.cycletime.application.context.Principal
 import io.spiralhouse.cycletime.application.context.RequestContext
 import io.spiralhouse.cycletime.application.services.DataRetentionService
+import io.spiralhouse.cycletime.application.services.SessionApplicationService
 import io.spiralhouse.cycletime.domain.repositories.AuditLogRepository
 import io.spiralhouse.cycletime.domain.repositories.IssueRepository
 import io.spiralhouse.cycletime.domain.repositories.ProjectRepository
@@ -34,7 +35,7 @@ import org.jetbrains.exposed.sql.Database
 import java.util.concurrent.CompletableFuture
 
 /** Settings as the server has them, with [purging] in place of its own clean-up when given. */
-private suspend fun Application.settingsService(purging: DataRetentionService? = null): SettingsService {
+internal suspend fun Application.settingsService(purging: DataRetentionService? = null): SettingsService {
     val database: Database by dependencies
     val secrets: SecretStore by dependencies
     val retention: DataRetentionService by dependencies
@@ -48,6 +49,11 @@ private suspend fun Application.retentionWith(clock: TimeProvider): DataRetentio
     val audit: AuditLogRepository by dependencies
     val unitOfWork: ExposedUnitOfWork by dependencies
     return DataRetentionService(projects, issues, workflows, audit, clock, unitOfWork, RetentionConfig())
+}
+
+internal fun Application.sessions(): SessionApplicationService {
+    val sessions: SessionApplicationService by dependencies
+    return sessions
 }
 
 private suspend fun DashboardServer.deletedTitles() = asAgent { issues.listDeletedIssues() }.issues.map { it.title }
@@ -72,7 +78,7 @@ class RetentionJobTest : StringSpec({
                 }
             }
             val purging = application.retentionWith(clock)
-            RetentionJob(application.settingsService(purging), purging).run { listOf(SharedOwner.Local) }
+            RetentionJob(application.settingsService(purging), purging, application.sessions()).run { listOf(SharedOwner.Local) }
 
             val kept = deletedTitles().isNotEmpty()
             raised!!.isSuccess shouldBe kept
@@ -88,7 +94,7 @@ class RetentionJobTest : StringSpec({
             val database: Database by application.dependencies
             val retention: DataRetentionService by application.dependencies
             val store = SettingsStore(database, SystemTimeProvider())
-            val job = RetentionJob(application.settingsService(), retention)
+            val job = RetentionJob(application.settingsService(), retention, application.sessions())
             for (nonsense in listOf("", "9o", "0", "-1", "36500")) {
                 store.put(SharedOwner.Local.key, SettingsService.RETENTION, nonsense)
                 job.run { listOf(SharedOwner.Local) }

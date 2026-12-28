@@ -13,7 +13,7 @@ last_updated: 2026-12-28
 
 # Restore deleted projects and tasks
 
-Deleting hides a project or task. It stays in the database and can be restored. It can be restored for 30 days. After that, a daily clean-up removes it for good. You can choose from 1 to 365 days on the Settings page. A server started with `RETENTION_ENABLE_AUTO_PURGE=false` removes nothing.
+Deleting hides a project or task. It stays in the database and can be restored. It can be restored for 30 days. After that, a daily clean-up removes it for good. You can choose from 1 to 365 days on the Settings page. The clean-up also runs whenever the server starts. `RETENTION_PERIOD`, for example `P90D`, changes the 30 days for whoever chose nothing; the server refuses to start with more than 365 days instead of keeping items for a shorter time. A server started with `RETENTION_ENABLE_AUTO_PURGE=false` removes nothing.
 
 You can ask Claude in your own words. The tools it uses are named here, for checking or for scripts.
 

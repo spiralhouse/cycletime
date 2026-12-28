@@ -50,6 +50,8 @@ services:
       CYCLETIME_METRICS_TOKEN: ${CYCLETIME_METRICS_TOKEN:-}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      RETENTION_PERIOD: ${RETENTION_PERIOD:-P30D}
+      RETENTION_ENABLE_AUTO_PURGE: ${RETENTION_ENABLE_AUTO_PURGE:-true}
     volumes:
       - cycletime-data:/app/data
     # No published ports. "outbound" lets it reach GitHub and Stripe; nothing comes in that way,

@@ -67,12 +67,12 @@ class SDKSessionManager(
     /**
      * Get session if it exists, without throwing on missing session.
      *
-     * Useful for optional session context (e.g., listing public resources).
+     * Every request that names a session comes through here, so this also notes that it is in use.
      *
      * @param sessionId Session identifier from request metadata
      * @return Session if found, null otherwise
      */
     suspend fun getSessionOrNull(sessionId: String): SessionDto? {
-        return sessionService.getSession(SessionKey(sessionId))
+        return sessionService.useSession(SessionKey(sessionId))
     }
 }

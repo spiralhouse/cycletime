@@ -1,6 +1,7 @@
 package io.spiralhouse.cycletime.settings
 
 import io.spiralhouse.cycletime.application.context.currentRequestContext
+import io.spiralhouse.cycletime.application.config.RetentionConfig
 import io.spiralhouse.cycletime.application.services.DataRetentionService
 import io.spiralhouse.cycletime.web.Theme
 import kotlinx.coroutines.withContext
@@ -159,7 +160,7 @@ class SettingsService(
         if (days >= retentionDays(owner)) 0 else actingFor(owner) { retention.expiredAfter(days) }
 
     companion object {
-        val RETENTION_DAYS = 1..365
+        val RETENTION_DAYS = 1..RetentionConfig.MAX_DAYS
         const val THEME = "theme"
         const val RETENTION = "retentionDays"
         const val TEAM = "team"
