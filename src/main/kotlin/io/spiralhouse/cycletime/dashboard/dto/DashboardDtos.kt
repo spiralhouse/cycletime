@@ -181,33 +181,3 @@ data class ProjectStatistics(
     val orphanedStoryCount: Int,
     val totalEstimatePoints: Int
 )
-
-/**
- * Service health status for dashboard monitoring.
- *
- * Provides real-time health information for system status indicators.
- *
- * ## Field Descriptions:
- * - **status**: Overall service status (healthy, degraded, down)
- * - **timestamp**: Current server time in ISO-8601 format
- * - **uptime**: Service uptime in milliseconds
- * - **dependencies**: Status of dependent services (database, cache)
- * - **metrics**: Key performance metrics (cache size, request rate, etc.)
- *
- * ## Status Values:
- * - **healthy**: All systems operational
- * - **degraded**: Service operational with non-critical issues
- * - **down**: Service unavailable
- *
- * ## Usage:
- * Polled by dashboard health checks and status pages.
- * Cached for 1 minute to reduce overhead.
- */
-@Serializable
-data class ServiceHealthDTO(
-    val status: String,
-    val timestamp: Instant,
-    val uptime: Long,
-    val dependencies: Map<String, String>,
-    val metrics: Map<String, String>
-)

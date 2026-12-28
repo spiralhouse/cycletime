@@ -14,6 +14,8 @@ import io.spiralhouse.cycletime.domain.services.TimeProvider
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
 import io.spiralhouse.cycletime.domain.valueobjects.IssueId
 import org.slf4j.LoggerFactory
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.parse as parseDuration
 
 /**
@@ -75,12 +77,10 @@ class DataRetentionService(
      *
      * @return PurgeResult containing counts of purged entities and cutoff date
      */
-    suspend fun purgeExpiredDeletions(): PurgeResult {
-        // Parse ISO-8601 duration from config
-        val retentionDuration = parseDuration(config.retentionPeriod)
-        val cutoffDate = timeProvider.now().minus(retentionDuration)
+    suspend fun purgeExpiredDeletions(retention: Duration = parseDuration(config.retentionPeriod)): PurgeResult {
+        val cutoffDate = timeProvider.now().minus(retention)
 
-        logger.info("Starting scheduled purge for deletions before $cutoffDate (retention period: ${config.retentionPeriod})")
+        logger.info("Starting scheduled purge for deletions before $cutoffDate (retention period: $retention)")
 
         return unitOfWork.execute {
             // Purge in correct order: workflows → issues → projects
@@ -103,6 +103,16 @@ class DataRetentionService(
                 workflows = workflowCount,
                 cutoffDate = cutoffDate
             )
+        }
+    }
+
+    /** How many deleted issues, projects and workflows a retention of [days] would purge now. */
+    suspend fun expiredAfter(days: Int): Int {
+        val cutoff = timeProvider.now().minus(days.days)
+        return unitOfWork.execute {
+            issueRepository.findDeletedBefore(cutoff).size +
+                projectRepository.findDeletedBefore(cutoff).size +
+                workflowRepository.findDeletedBefore(cutoff).size
         }
     }
 

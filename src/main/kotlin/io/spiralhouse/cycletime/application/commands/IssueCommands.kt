@@ -41,7 +41,9 @@ data class UpdateIssueCommand(
     val removeBlockedBy: List<IssueId> = emptyList(),
     val clear: Set<IssueField> = emptySet(),
     val force: Boolean = false,
-    val reason: String? = null
+    val reason: String? = null,
+    /** The status the caller last saw; the change is refused when it is no longer that. */
+    val expectedStatus: IssueStatus? = null
 )
 
 /**

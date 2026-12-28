@@ -2,7 +2,11 @@ package io.spiralhouse.cycletime.infrastructure.persistence
 
 import io.spiralhouse.cycletime.domain.entities.Issue
 import io.spiralhouse.cycletime.domain.entities.IssueSnapshot
+import io.spiralhouse.cycletime.domain.repositories.IssueQuery
 import io.spiralhouse.cycletime.domain.repositories.IssueRepository
+import io.spiralhouse.cycletime.domain.repositories.IssueSort
+import io.spiralhouse.cycletime.domain.repositories.Slice
+import io.spiralhouse.cycletime.domain.repositories.number
 import io.spiralhouse.cycletime.domain.services.TimeProvider
 import io.spiralhouse.cycletime.domain.services.SystemTimeProvider
 import io.spiralhouse.cycletime.domain.valueobjects.*
@@ -60,6 +64,14 @@ class ExposedIssueRepository(
         private val logger = LoggerFactory.getLogger(ExposedIssueRepository::class.java)
         private const val BLOCKS = "blocks"
         private const val MAX_IN_LIST = 200
+
+        /** The same order as TaskGraph.projectOrder. */
+        private val PROJECT_ORDER = listOf(
+            IssuesTable.position to SortOrder.ASC_NULLS_LAST,
+            IssuesTable.number to SortOrder.ASC_NULLS_LAST,
+            IssuesTable.createdAt to SortOrder.ASC,
+            IssuesTable.id to SortOrder.ASC
+        )
     }
 
     /**
@@ -362,6 +374,85 @@ class ExposedIssueRepository(
 
     override suspend fun findAll(): List<Issue> = dbQuery {
         IssuesTable.selectAll().where { IssuesTable.deletedAt.isNull() }.toIssues()
+    }
+
+    override suspend fun findByIds(ids: Collection<IssueId>): List<Issue> = dbQuery {
+        ids.map { it.value }.distinct().chunked(MAX_IN_LIST).flatMap { some ->
+            IssuesTable.selectAll()
+                .where { (IssuesTable.id inList some) and IssuesTable.deletedAt.isNull() }
+                .toIssues()
+        }
+    }
+
+    override suspend fun page(query: IssueQuery): Slice<Issue> = dbQuery {
+        val matching = IssuesTable.selectAll()
+            .where { (IssuesTable.projectId eq query.projectId.value) and IssuesTable.deletedAt.isNull() }
+        // Early versions stored lower-case names.
+        query.status?.let { matching.andWhere { IssuesTable.status.lowerCase() eq it.name.lowercase() } }
+        query.type?.let { matching.andWhere { IssuesTable.type.lowerCase() eq it.name.lowercase() } }
+        query.priority?.let { matching.andWhere { IssuesTable.priority eq it.level } }
+        query.label?.let { label ->
+            matching.andWhere {
+                exists(
+                    IssueLabelsTable.selectAll().where {
+                        (IssueLabelsTable.issueId eq IssuesTable.id) and
+                            (IssueLabelsTable.label.lowerCase() eq label.lowercase())
+                    }
+                )
+            }
+        }
+        query.text?.let { text ->
+            val pattern = containing(text.lowercase())
+            matching.andWhere {
+                val words = (IssuesTable.title.lowerCase() like pattern) or
+                    (IssuesTable.description.lowerCase() like pattern)
+                query.number?.let { words or (IssuesTable.number eq it) } ?: words
+            }
+        }
+        val total = matching.count().toInt()
+        val first = when (query.sort) {
+            IssueSort.ORDER -> emptyList()
+            IssueSort.PRIORITY -> listOf(IssuesTable.priority to SortOrder.DESC)
+            IssueSort.UPDATED -> listOf(IssuesTable.updatedAt to SortOrder.DESC)
+        }
+        val order = first + PROJECT_ORDER
+        val items = matching.orderBy(*order.toTypedArray())
+            .limit(query.limit).offset(query.offset.toLong())
+            .toIssues()
+        Slice(items, total)
+    }
+
+    override suspend fun taskCounts(projectIds: Collection<ProjectId>): Map<ProjectId, Map<IssueStatus, Int>> =
+        dbQuery {
+            val child = IssuesTable.alias("child")
+            val number = IssuesTable.id.count()
+            val rows = IssuesTable.select(IssuesTable.projectId, IssuesTable.status, number)
+                .where {
+                    (IssuesTable.projectId inList projectIds.map { it.value }) and
+                        IssuesTable.deletedAt.isNull() and
+                        notExists(
+                            child.selectAll().where {
+                                (child[IssuesTable.parentId] eq IssuesTable.id) and
+                                    child[IssuesTable.deletedAt].isNull()
+                            }
+                        )
+                }
+                .groupBy(IssuesTable.projectId, IssuesTable.status)
+                .toList()
+            projectIds.associateWith { id ->
+                rows.filter { it[IssuesTable.projectId] == id.value }
+                    .groupingBy { IssueStatus.fromString(it[IssuesTable.status]) }
+                    .fold(0) { sum, row -> sum + row[number].toInt() }
+            }
+        }
+
+    override suspend fun labels(projectId: ProjectId): List<String> = dbQuery {
+        IssueLabelsTable.innerJoin(IssuesTable, { issueId }, { id })
+            .select(IssueLabelsTable.label)
+            .where { (IssuesTable.projectId eq projectId.value) and IssuesTable.deletedAt.isNull() }
+            .withDistinct()
+            .map { it[IssueLabelsTable.label] }
+            .sortedBy { it.lowercase() }
     }
 
     override suspend fun findByNumber(projectId: ProjectId, number: Int): Issue? = dbQuery {

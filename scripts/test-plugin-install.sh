@@ -12,8 +12,8 @@ export HOME
 [ -z "${2:-}" ] || { CYCLETIME_DOWNLOAD_BASE="file://$(cd "$2" && pwd)"; export CYCLETIME_DOWNLOAD_BASE; }
 unset CYCLETIME_BINARY CYCLETIME_HOME CLAUDE_CONFIG_DIR 2>/dev/null || true
 launcher=$marketplace/plugin/bin/cycletime
-work=$HOME/project
-mkdir -p "$work"
+work=$HOME/projet-é
+mkdir -p "$work" "$HOME/projet-è"
 cd "$work"
 work=$(pwd -P)
 trap 'code=$?; "$launcher" stop >/dev/null 2>&1 || true; cd /; rm -rf "$HOME"; exit $code' EXIT
@@ -52,8 +52,19 @@ expect "$(session project_list_projects '{}')" "Install check"
 
 step "the session start hook"
 expect "$("$launcher" context)" "Install check"
-cd /
-[ -z "$("$launcher" context 2>&1)" ] || die "the hook must be silent in a folder without a project"
+if [ "$(uname -s)" = Darwin ]; then
+    # é as one character and as e with an accent: two spellings of one folder
+    for spelling in '\303\251' 'e\314\201'; do
+        same=$HOME/$(printf "projet-$spelling")
+        cd "$same"
+        expect "$("$launcher" context)" "Install check"
+        expect "$(cd / && CLAUDE_PROJECT_DIR=$same "$launcher" context)" "Install check"
+    done
+fi
+for other in / "$HOME/projet-è"; do
+    cd "$other"
+    [ -z "$("$launcher" context 2>&1)" ] || die "the hook must be silent in $other, a folder without a project"
+done
 cd "$work"
 
 step "the command for the terminal"

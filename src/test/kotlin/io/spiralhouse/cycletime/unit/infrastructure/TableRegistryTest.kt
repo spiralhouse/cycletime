@@ -5,6 +5,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.spiralhouse.cycletime.infrastructure.database.*
+import io.spiralhouse.cycletime.settings.SettingsTable
 
 /**
  * Unit tests for TableRegistry to ensure compile-time safety.
@@ -18,7 +19,7 @@ class TableRegistryTest : StringSpec({
 
     "should contain all defined tables" {
         // Verify all expected tables are registered (added AuditLogsTable in SPI-880)
-        TableRegistry.ALL_TABLES shouldHaveSize 22
+        TableRegistry.ALL_TABLES shouldHaveSize 23
 
         // Verify each table is present
         TableRegistry.ALL_TABLES shouldContain ProjectsTable
@@ -30,6 +31,7 @@ class TableRegistryTest : StringSpec({
         TableRegistry.ALL_TABLES shouldContain AuditLogsTable
         TableRegistry.ALL_TABLES shouldContain WorkspacesTable
         TableRegistry.ALL_TABLES shouldContain ClientSessionsTable
+        TableRegistry.ALL_TABLES shouldContain SettingsTable
     }
 
     "should maintain correct dependency order" {

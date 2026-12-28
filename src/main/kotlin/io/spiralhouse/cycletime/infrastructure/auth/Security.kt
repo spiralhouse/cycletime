@@ -154,7 +154,7 @@ internal fun sameOrigin(call: ApplicationCall): Boolean {
 private fun wantsPage(call: ApplicationCall): Boolean {
     val path = call.request.path()
     return call.request.httpMethod == HttpMethod.Get &&
-        (path == "/dashboard" || path.startsWith("/dashboard/")) &&
+        (path == "/" || path == "/dashboard" || path.startsWith("/dashboard/")) &&
         call.request.header(HttpHeaders.Accept)?.contains("text/html") == true
 }
 

@@ -195,4 +195,25 @@ interface IssueRepository {
     /** The issue with this number in the project, soft-deleted or not. */
     suspend fun findByNumber(projectId: ProjectId, number: Int): Issue? =
         (findByProject(projectId) + findDeleted()).firstOrNull { it.projectId == projectId && it.number == number }
+
+    /** The live issues among [ids]. */
+    suspend fun findByIds(ids: Collection<IssueId>): List<Issue> = ids.toSet().mapNotNull { findById(it) }
+
+    /** One page of a project's live issues. */
+    suspend fun page(query: IssueQuery): Slice<Issue> {
+        val matching = findByProject(query.projectId).filter { query.matches(it) }.sortedWith(query.sort.comparator)
+        return Slice(matching.drop(query.offset).take(query.limit), matching.size)
+    }
+
+    /** How many tasks (issues without live children) each project has in each status. */
+    suspend fun taskCounts(projectIds: Collection<ProjectId>): Map<ProjectId, Map<IssueStatus, Int>> =
+        projectIds.associateWith { id ->
+            val issues = findByProject(id)
+            val parents = issues.mapNotNull { it.parentId }.toSet()
+            issues.filter { it.id !in parents }.groupingBy { it.status }.eachCount()
+        }
+
+    /** The labels in use in a project, in alphabetical order. */
+    suspend fun labels(projectId: ProjectId): List<String> =
+        findByProject(projectId).flatMap { it.labels }.distinct().sortedBy { it.lowercase() }
 }
