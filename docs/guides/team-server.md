@@ -30,6 +30,7 @@ GitHub sign-in, teams, invitations, access tokens and billing.
 | `SESSION_SECRET` | yes | At least 32 random characters, for example from `openssl rand -hex 32` |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | yes | From the OAuth app |
 | `CYCLETIME_TEAM_CREATORS` | no | Comma-separated GitHub logins that may create teams, or `*` for anyone. Empty: only the first team can be created |
+| `CYCLETIME_CONCURRENT_REQUESTS` | no | Requests of signed-in callers worked on at once, 8 unless set; see below |
 | `CYCLETIME_TRUST_PROXY` | no | `true` behind your own proxy, so rate limits see the caller's address (the last `X-Forwarded-For` entry). Without it everyone behind the proxy shares one limit |
 | `CYCLETIME_ALLOWED_HOSTS` | no | Extra host names the server answers to |
 | `CYCLETIME_OAUTH_CLIENT_HOSTS` | no | Limit which hosts' client metadata documents are accepted |
@@ -84,6 +85,12 @@ we ship does so.
   network reaches it without the proxy and its limits.
 - The proxy tells CycleTime each caller's address, replacing any `X-Forwarded-For` the caller sent.
 - CycleTime gets 512 MB, most of it for the heap. If it runs out it exits and is started again.
+- CycleTime works on 8 requests of signed-in callers at once, one person on at most half of them;
+  `CYCLETIME_CONCURRENT_REQUESTS` changes the number. Further requests wait their turn. One that
+  would wait more than 20 seconds, or finds the queue full, is answered `503` before anything is
+  done, so it is safe to send again. A higher number needs more memory.
+- "Download everything as JSON" runs once at a time per team; a second request meanwhile is
+  answered `429`. A download still unfinished after 10 minutes is cut off.
 
 `scripts/test-team-compose.sh` checks this set-up against floods of connections and running out of
 memory.

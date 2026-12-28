@@ -14,7 +14,9 @@ data class TeamModeConfig(
     /** Lets the operator read /metrics; without it nobody can. */
     val metricsToken: String? = null,
     /** Bound to more than this machine's loopback address, as it is unless HOST says otherwise. */
-    val listensPublicly: Boolean = false
+    val listensPublicly: Boolean = false,
+    /** Requests of signed-in callers worked on at once; further ones wait their turn. */
+    val concurrentRequests: Int = DEFAULT_CONCURRENT_REQUESTS
 ) {
     /** The canonical URL of the MCP endpoint, which every agent token is issued for. */
     val mcpResource: String get() = "$baseUrl/mcp"
@@ -35,6 +37,7 @@ data class TeamModeConfig(
     override fun toString() = "TeamModeConfig(baseUrl=$baseUrl)"
 
     companion object {
+        const val DEFAULT_CONCURRENT_REQUESTS = 8
         private const val MIN_SECRET = 32
         private const val MIN_OPEN_FILES = 4096
         private val LOOPBACK_BINDS = setOf("127.0.0.1", "localhost", "::1")
@@ -60,6 +63,9 @@ data class TeamModeConfig(
             if (metricsToken != null && metricsToken.length < MIN_SECRET) {
                 problems += "CYCLETIME_METRICS_TOKEN must be at least $MIN_SECRET characters"
             }
+            val concurrent = env("CYCLETIME_CONCURRENT_REQUESTS")?.takeIf { it.isNotBlank() }
+                ?.let { it.trim().toIntOrNull() ?: 0 } ?: DEFAULT_CONCURRENT_REQUESTS
+            if (concurrent < 2) problems += "CYCLETIME_CONCURRENT_REQUESTS must be a number, 2 or more"
             require(problems.isEmpty()) { "Team mode cannot start: ${problems.joinToString("; ")}" }
             val hosts = env("CYCLETIME_OAUTH_CLIENT_HOSTS").orEmpty().split(',')
                 .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
@@ -70,7 +76,8 @@ data class TeamModeConfig(
                 trustProxy = env("CYCLETIME_TRUST_PROXY")?.trim()?.lowercase() == "true",
                 teamCreators = creators,
                 metricsToken = metricsToken,
-                listensPublicly = env("HOST")?.trim()?.takeIf { it.isNotEmpty() } !in LOOPBACK_BINDS
+                listensPublicly = env("HOST")?.trim()?.takeIf { it.isNotEmpty() } !in LOOPBACK_BINDS,
+                concurrentRequests = concurrent
             )
         }
     }
