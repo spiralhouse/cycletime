@@ -46,7 +46,7 @@ Test files are under `src/integrationTest/kotlin/io/spiralhouse/cycletime/`.
 | Stolen authorization code | PKCE S256 only, single use, two minutes, bound to client, redirect URI and resource | `oauth/OAuthService.kt` | `OAuthFlowTest` |
 | Refresh token replay | Rotation; reuse revokes the whole grant and is audited | `oauth/OAuthService.kt` | `OAuthFlowTest` |
 | Stolen refresh token kept alive by rotating it | A sign-in ends 90 days after consent | `oauth/OAuthService.kt` | `HardeningTest` |
-| Huge or endless request bodies exhaust memory | Every body is read and counted before any handler: 16 KB for sign-in and OAuth, 4 MB for `/mcp`, 1 MB otherwise; a shared budget for what is held at once; 30 s to arrive | `infrastructure/http/RequestBodyLimit.kt` | `integration/http/RequestBodyLimitTest`, `HardeningTest` |
+| Huge or endless request bodies exhaust memory | Every body is read and counted before any handler: 16 KB for sign-in and OAuth, 4 MB for `/mcp`, 1 MB otherwise; a shared budget for what is held at once, with one of its own for webhooks; 30 s to arrive, 10 s without a sign-in | `infrastructure/http/RequestBodyLimit.kt` | `integration/http/RequestBodyLimitTest`, `HardeningTest` |
 | One caller behind a shared address blocks everyone's token refresh | A presented token or code is counted by its own sign-in, made-up ones by address | `oauth/OAuthRoutes.kt` | `HardeningTest` |
 | Token meant for another service | Tokens are bound to this server's `/mcp` resource | `oauth/`, `CredentialService.kt` | `OAuthFlowTest` |
 | Consent forged or given for another team | Consent is a CSRF-protected form; the team must be one of the user's | `oauth/OAuthRoutes.kt` | `OAuthFlowTest` |
@@ -72,9 +72,15 @@ Test files are under `src/integrationTest/kotlin/io/spiralhouse/cycletime/`.
 - Rate limits reset on restart. Behind a proxy without `CYCLETIME_TRUST_PROXY=true`, anonymous
   callers share one limit, so one of them can block new sign-ins and registrations (not refreshes).
   The server warns at start when its address is https and the setting is off.
-- There is no limit on the number of open connections; that is the proxy's job. Someone holding the
-  whole anonymous body budget with slow uploads makes other large anonymous bodies (webhooks over
-  16 KB) get 503 for up to 30 s at a time.
+- CycleTime does not cap open connections and its engine (CIO) has no setting for it. The shipped
+  compose file therefore puts HAProxy in front and publishes no port of the server. Without a proxy,
+  at 512 MB, 5,000 to 15,000 half-sent connections exhaust the heap or the open-file limit.
+  `scripts/test-team-compose.sh` checks the shipped set-up.
+- The proxy takes 8000 connections in all. Someone with about 80 addresses can hold them, and new
+  connections then wait up to 10 s.
+- `/health` counts uncollected garbage as memory in use and can answer 503 long after a burst.
+- Slow uploads to the webhook paths themselves can still use up the webhook allowance, so that
+  webhooks over 16 KB get 429 or 503 for up to 10 s at a time.
 - With no `CYCLETIME_TEAM_CREATORS`, whoever signs in first may create the first team.
 - Anyone with a GitHub account can create a user record; it reaches nothing without a team.
 - An invitation link is a bearer secret: whoever opens it first joins with its role.

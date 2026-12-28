@@ -16,7 +16,7 @@ GitHub sign-in, teams, invitations, access tokens and billing.
 
 ## What you need
 
-1. A public HTTPS address, with TLS ended by a reverse proxy in front of CycleTime.
+1. A public HTTPS address and a certificate for it, and Docker on the machine.
 2. A GitHub OAuth app (GitHub, Settings, Developer settings, OAuth Apps). Set its
    **Authorization callback URL** to `<your address>/sign-in/callback`.
 3. For billing, a Stripe account and its **test mode** keys.
@@ -43,15 +43,48 @@ until a team exists, whoever signs in first may create it.
 
 ## Starting it
 
+A team server always runs behind a reverse proxy. The proxy ends TLS and limits connections, which
+CycleTime itself does not: a server that strangers can reach directly is stopped by a few thousand
+idle connections. The setup that ships with CycleTime includes one.
+
+1. Put the certificate and its private key, in that order, in `deploy/team/tls/site.pem`
+   (`cat fullchain.pem privkey.pem > deploy/team/tls/site.pem`). Keep the folder readable by you
+   alone (`chmod 700 deploy/team/tls`) and the file readable by the proxy (`chmod 644`).
+2. Put the settings from the table above in a file named `.env` next to
+   `docker-compose.team.yml`, readable by you alone, and do not commit it. The compose file sets
+   `CYCLETIME_MODE` and `CYCLETIME_TRUST_PROXY` itself.
+3. Build and start:
+
 ```bash
 ./gradlew buildFatJar
-CYCLETIME_MODE=team CYCLETIME_BASE_URL=https://tasks.example.com \
-  java -jar build/libs/<the -all jar> serve
+docker compose -f docker-compose.team.yml up -d --build
+```
+
+The proxy (HAProxy, `deploy/team/haproxy.cfg`) listens on ports 80 and 443. CycleTime publishes no
+port: only the proxy reaches it. Its database is in the `cycletime-data` volume; back that up.
+
+- The proxy passes a request on only once it has arrived, gives it 10 seconds to do so, takes 100
+  connections at a time from one address and 8000 in all. Raise the first if many people share one
+  address. Docker set-ups that hide the caller's address (rootless, or IPv6 without `ip6tables`)
+  make everyone one address.
+- CycleTime gets 512 MB, most of it for the heap. If it runs out it exits and is started again.
+
+`scripts/test-team-compose.sh` checks this set-up: 15,000 half-sent connections, then a server that
+runs out of memory.
+
+### With a proxy of your own
+
+Run CycleTime with `HOST=127.0.0.1`, so that nothing reaches it around the proxy, and
+`CYCLETIME_TRUST_PROXY=true`. The proxy must end TLS, set `X-Forwarded-For`, give a request a short
+time to arrive and limit connections per address and in total.
+
+```bash
+CYCLETIME_MODE=team CYCLETIME_BASE_URL=https://tasks.example.com HOST=127.0.0.1 \
+  CYCLETIME_TRUST_PROXY=true java -XX:+ExitOnOutOfMemoryError -jar cycletime-server.jar serve
 ```
 
 Set the other variables from the table the same way, from a secret store rather than a script in the
-repository. The server listens on `0.0.0.0:8080` (`HOST` and `CYCLETIME_PORT` change that). Its
-database is a file under `CYCLETIME_HOME`; back that folder up.
+repository, and have your service manager restart the server when it exits.
 
 ## People and agents
 

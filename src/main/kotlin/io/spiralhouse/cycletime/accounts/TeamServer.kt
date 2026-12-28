@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.accounts
 
+import com.sun.management.UnixOperatingSystemMXBean
 import io.ktor.http.HttpHeaders
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.routing.Route
@@ -27,6 +28,7 @@ import io.spiralhouse.cycletime.infrastructure.auth.Security
 import io.spiralhouse.cycletime.application.context.Principal
 import org.jetbrains.exposed.sql.Database
 import org.slf4j.LoggerFactory
+import java.lang.management.ManagementFactory
 
 /**
  * Everything a team server adds: the account, OAuth and billing services, how requests are
@@ -74,13 +76,9 @@ class TeamServer(
     }
 
     fun secure(security: Security) {
-        if (config.secureCookies && !config.trustProxy) {
-            // This server speaks plain HTTP, so an https address means something in front of it.
-            LoggerFactory.getLogger(TeamServer::class.java).warn(
-                "CYCLETIME_BASE_URL is https but CYCLETIME_TRUST_PROXY is not true: behind a proxy, all " +
-                    "callers share one rate limit. Set it if your proxy adds X-Forwarded-For."
-            )
-        }
+        val system = ManagementFactory.getOperatingSystemMXBean() as? UnixOperatingSystemMXBean
+        config.startWarnings(system?.maxFileDescriptorCount)
+            .forEach { LoggerFactory.getLogger(TeamServer::class.java).warn(it) }
         security.addAuthenticator(RequestAuthenticator(::authenticate))
         security.clientAddress = { it.clientAddress(config) }
         security.challenge = { call ->
