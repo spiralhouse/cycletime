@@ -8,7 +8,7 @@ import io.ktor.server.response.header
 import io.ktor.server.response.respondText
 import io.ktor.util.AttributeKey
 import io.spiralhouse.cycletime.infrastructure.http.answerUnlessGone
-import io.spiralhouse.cycletime.infrastructure.http.requestBodySize
+import io.spiralhouse.cycletime.infrastructure.http.heldRequestBody
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
@@ -127,7 +127,7 @@ private const val RETRY_AFTER_SECONDS = "5"
  * @return false when the call was refused instead
  */
 internal suspend fun WorkGate.serve(call: ApplicationCall, person: String, work: suspend () -> Unit): Boolean {
-    val place = enter(person, call.requestBodySize)
+    val place = enter(person, call.heldRequestBody?.size ?: 0)
     if (place == null) {
         answerUnlessGone {
             call.response.header(HttpHeaders.RetryAfter, RETRY_AFTER_SECONDS)
