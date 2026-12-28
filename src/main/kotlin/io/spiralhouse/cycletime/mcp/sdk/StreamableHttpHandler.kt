@@ -326,12 +326,13 @@ class StreamableHttpHandler(
         throw ResourceNotFoundException(uri)
     }
 
-    /** What the program at the other end calls itself, if it says so. */
-    private fun clientName(request: JsonObject): String? {
+    /** Passes on what the program at the other end calls itself, if it says so. */
+    private suspend fun introduceClient(request: JsonObject, sessionId: String?) {
         val info = (request["params"] as? JsonObject)?.get("clientInfo") as? JsonObject
-        return listOf("title", "name").firstNotNullOfOrNull { field ->
+        val name = listOf("title", "name").firstNotNullOfOrNull { field ->
             (info?.get(field) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
         }
+        if (name != null) onSessionStart(sessionId ?: "anonymous", name)
     }
 
     /**
@@ -811,7 +812,7 @@ class StreamableHttpHandler(
             METHOD_RESOURCES_LIST -> buildResourcesListResponse(id)
             METHOD_RESOURCES_READ -> buildResourcesReadResponse(id, requestObj)
             METHOD_INITIALIZE -> {
-                clientName(requestObj)?.let { onSessionStart(sessionId ?: "anonymous", it) }
+                introduceClient(requestObj, sessionId)
                 buildInitializeResponse(id)
             }
             METHOD_TEMPLATES_LIST -> buildResourceTemplatesResponse(id)

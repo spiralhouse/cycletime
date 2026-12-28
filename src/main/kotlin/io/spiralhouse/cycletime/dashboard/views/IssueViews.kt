@@ -210,13 +210,7 @@ fun FlowContent.issueDetails(view: IssueDetails, now: Instant) {
             fact("Part of") { a(href = issuePath(it.id)) { id = "parent"; +"${board.key(it)} ${it.title}" } }
         }
         if (issue.status == IssueStatus.IN_PROGRESS && graph.isLeaf(issue)) {
-            fact("Worked on by") {
-                +when (val worker = view.worker) {
-                    Worker.Self -> "You, from this dashboard"
-                    is Worker.Other -> named(worker) ?: "An agent session or another person"
-                    Worker.Nobody -> "Nobody now; the next agent may resume it"
-                }
-            }
+            fact("Worked on by") { +workedOnBy(view.worker) }
         }
         if (issue.estimate.hasValue()) fact("Estimate") { +issue.estimate.value.toString() }
         issue.assigneeId?.let { fact("Assigned to") { +it } }
@@ -224,6 +218,12 @@ fun FlowContent.issueDetails(view: IssueDetails, now: Instant) {
         fact("Created") { moment(issue.createdAt, now) }
         fact("Last changed") { moment(issue.updatedAt, now) }
     }
+}
+
+private fun workedOnBy(worker: Worker): String = when (worker) {
+    Worker.Self -> "You, from this dashboard"
+    is Worker.Other -> named(worker) ?: "An agent session or another person"
+    Worker.Nobody -> "Nobody now; the next agent may resume it"
 }
 
 private fun DL.fact(name: String, value: FlowContent.() -> Unit) {

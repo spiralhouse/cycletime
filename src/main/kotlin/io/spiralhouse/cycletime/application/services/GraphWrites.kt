@@ -60,26 +60,30 @@ internal suspend fun heldByOthers(
 }
 
 private fun hold(issue: Issue, holder: SessionHolder?, minutes: Long, onPage: Boolean): Hold {
-    val started = issue.status == IssueStatus.IN_PROGRESS
     val ago = if (minutes < 1) "just now" else "$minutes min ago"
+    val since = if (minutes < 1) ago else "since $ago"
     val unnamed = when {
         issue.isStartedOnDashboard -> "started on the dashboard ($ago)"
-        started -> "another session is working on it (${if (minutes < 1) ago else "since $ago"})"
+        issue.status == IssueStatus.IN_PROGRESS -> "another session is working on it ($since)"
         else -> "offered to another session $ago"
     }
-    if (holder == null) return Hold(null, null, unnamed, unnamed)
+    return if (holder == null) Hold(null, null, unnamed, unnamed) else namedHold(issue, holder, minutes, onPage, unnamed)
+}
+
+private fun namedHold(issue: Issue, holder: SessionHolder, minutes: Long, onPage: Boolean, unnamed: String): Hold {
+    val ago = if (minutes < 1) "just now" else "$minutes min ago"
+    val since = if (minutes < 1) ago else "since $minutes min"
     val who = when {
         !holder.isCaller -> holder.name
         !issue.isStartedOnDashboard -> "another session of yours"
         // An agent reads this as well, and "you" would be the agent.
         else -> if (onPage) "you" else "the person you work for"
     }
-    if (issue.isStartedOnDashboard) return Hold(who, "dashboard", "$who started it on the dashboard $ago", unnamed)
-    val since = if (minutes < 1) ago else "since $minutes min"
-    val note = if (started) {
-        "$who is working on it (${listOfNotNull(holder.client, since).joinToString(", ")})"
-    } else {
-        "offered to $who${holder.client?.let { " ($it)" }.orEmpty()} $ago"
+    val program = listOfNotNull(holder.client)
+    return when {
+        issue.isStartedOnDashboard -> Hold(who, "dashboard", "$who started it on the dashboard $ago", unnamed)
+        issue.status == IssueStatus.IN_PROGRESS ->
+            Hold(who, holder.client, "$who is working on it (${(program + since).joinToString(", ")})", unnamed)
+        else -> Hold(who, holder.client, "offered to $who${program.joinToString("") { " ($it)" }} $ago", unnamed)
     }
-    return Hold(who, holder.client, note, unnamed)
 }

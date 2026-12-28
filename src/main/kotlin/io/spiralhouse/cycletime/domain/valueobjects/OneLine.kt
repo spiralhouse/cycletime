@@ -45,9 +45,11 @@ object OneLine {
      */
     fun inSentence(name: String): String? {
         val words = clean(name).replace(NOT_IN_A_NAME, " ").trim()
-        if (words.codePoints().noneMatch(Character::isLetterOrDigit)) return null
-        if (words.codePointCount(0, words.length) <= NAME_LENGTH) return words
-        return words.substring(0, words.offsetByCodePoints(0, NAME_LENGTH)).trimEnd() + "..."
+        return when {
+            words.codePoints().noneMatch(Character::isLetterOrDigit) -> null
+            words.codePointCount(0, words.length) <= NAME_LENGTH -> words
+            else -> words.substring(0, words.offsetByCodePoints(0, NAME_LENGTH)).trimEnd() + "..."
+        }
     }
 
     private const val NAME_LENGTH = 40
