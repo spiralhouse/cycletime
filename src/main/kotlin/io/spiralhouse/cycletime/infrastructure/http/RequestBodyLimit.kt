@@ -121,6 +121,14 @@ fun Application.installRequestBodyLimit(security: Security, limits: BodyLimits =
             return null
         }
 
+        // A request with no length, or a length of zero, and no transfer coding has no body. Its channel
+        // must not be read: for a request that asks to upgrade, it is the connection and does not end.
+        // Java's client sends such upgrades with Content-Length: 0.
+        if ((declared ?: 0L) == 0L && call.request.header(HttpHeaders.TransferEncoding) == null) {
+            call.attributes.put(BodyKey, ByteArray(0))
+            return@intercept
+        }
+
         try {
             if (declared != null && declared > limit) {
                 call.refuseBody(tooLarge)

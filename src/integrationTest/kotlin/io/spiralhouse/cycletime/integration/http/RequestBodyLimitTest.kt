@@ -15,17 +15,15 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentType
 import io.ktor.server.request.receiveParameters
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
-import io.ktor.utils.io.ByteWriteChannel
-import io.ktor.utils.io.writeFully
 import io.spiralhouse.cycletime.infrastructure.auth.Authenticated
 import io.spiralhouse.cycletime.infrastructure.auth.RequestAuthenticator
 import io.spiralhouse.cycletime.infrastructure.auth.Security
@@ -38,14 +36,31 @@ import io.spiralhouse.cycletime.application.context.Principal
 private const val KB = 1024
 private const val MB = 1024 * KB
 
-/** A body sent without saying how long it is. */
-private class Streamed(private val bytes: Int) : OutgoingContent.WriteChannelContent() {
-    override val contentType = ContentType.Text.Plain
+private const val H2C =
+    "Connection: Upgrade, HTTP2-Settings\r\nUpgrade: h2c\r\nHTTP2-Settings: AAMAAABkAAQAoAAAAAIAAAAA\r\n"
+private const val WEBSOCKET = "Connection: Upgrade\r\nUpgrade: websocket\r\n"
 
-    override suspend fun writeTo(channel: ByteWriteChannel) {
-        channel.writeFully(ByteArray(bytes) { 'a'.code.toByte() })
-        channel.flush()
+private fun chunked(path: String, bytes: Int): String =
+    "POST $path HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n" +
+        "${bytes.toString(16)}\r\n${"a".repeat(bytes)}\r\n0\r\n\r\n"
+
+/** Sends [requests] down one connection and returns the status of every answer until it goes quiet. */
+private fun statuses(port: Int, requests: String): List<Int> = Socket("127.0.0.1", port).use { socket ->
+    // A server that refuses may close before everything is written.
+    runCatching { socket.getOutputStream().apply { write(requests.toByteArray()) }.flush() }
+    val expected = requests.split(" HTTP/1.1\r\n").size - 1
+    socket.soTimeout = 15_000
+    val received = StringBuilder()
+    val buffer = ByteArray(4096)
+    fun found() = Regex("HTTP/1\\.1 (\\d{3})").findAll(received).map { it.groupValues[1].toInt() }.toList()
+    runCatching {
+        while (found().size < expected) {
+            val count = socket.getInputStream().read(buffer)
+            if (count < 0) break
+            received.append(String(buffer, 0, count))
+        }
     }
+    found()
 }
 
 private fun Application.wire(limits: BodyLimits): () -> Long {
@@ -61,6 +76,7 @@ private fun Application.wire(limits: BodyLimits): () -> Long {
         listOf("/oauth/token", "/hook", "/mcp", "/api/thing").forEach { path ->
             post(path) { call.respondText(call.receiveText().length.toString()) }
         }
+        get("/hook") { call.respondText("ok") }
         post("/oauth/form") { call.respondText(call.receiveParameters()["a"].orEmpty()) }
     }
     return held
@@ -87,11 +103,47 @@ class RequestBodyLimitTest : StringSpec({
         }
     }
 
-    "a body that does not declare its length is counted while it is read" {
-        server {
-            client.post("/oauth/token") { setBody(Streamed(16 * KB)) }.bodyAsText() shouldBe (16 * KB).toString()
-            client.post("/oauth/token") { setBody(Streamed(5 * MB)) }.status shouldBe
-                HttpStatusCode.PayloadTooLarge
+    "a chunked body is counted while it is read" {
+        listening(BodyLimits()) { port, _ ->
+            statuses(port, chunked("/oauth/token", 16 * KB)) shouldBe listOf(200)
+            statuses(port, chunked("/oauth/token", 16 * KB + 1)) shouldBe listOf(413)
+            statuses(port, chunked("/mcp", 4 * MB)) shouldBe listOf(200)
+            statuses(port, chunked("/mcp", 4 * MB + 1)) shouldBe listOf(413)
+        }
+    }
+
+    "a request to upgrade without a body is answered at once, not waited on" {
+        listening(BodyLimits(readTimeout = 20.seconds)) { port, _ ->
+            for (upgrade in listOf(H2C, WEBSOCKET)) {
+                for (method in listOf("GET", "POST")) {
+                    for (length in listOf("", "Content-Length: 0\r\n")) {
+                        val started = System.nanoTime()
+                        val head = "$method /hook HTTP/1.1\r\nHost: localhost\r\n$upgrade$length\r\n"
+                        statuses(port, head) shouldBe listOf(200)
+                        (System.nanoTime() - started < 10_000_000_000) shouldBe true
+                    }
+                }
+            }
+        }
+    }
+
+    "what follows an upgrade request is an ordinary request, held to the same limits" {
+        listening(BodyLimits()) { port, _ ->
+            val first = "POST /hook HTTP/1.1\r\nHost: localhost\r\n$H2C\r\n"
+            val small = "POST /hook HTTP/1.1\r\nHost: localhost\r\nContent-Length: 3\r\n\r\nabc"
+            val huge = "POST /oauth/token HTTP/1.1\r\nHost: localhost\r\nContent-Length: 20000000\r\n\r\n"
+            statuses(port, first + small) shouldBe listOf(200, 200)
+            statuses(port, first + huge) shouldBe listOf(200, 413)
+        }
+    }
+
+    "a body sent with an upgrade request is still limited" {
+        listening(BodyLimits()) { port, _ ->
+            for (upgrade in listOf(H2C, WEBSOCKET)) {
+                val head = "POST /oauth/token HTTP/1.1\r\nHost: localhost\r\n$upgrade"
+                statuses(port, head + "Content-Length: 3\r\n\r\nabc") shouldBe listOf(200)
+                statuses(port, head + "Content-Length: 20000000\r\n\r\n") shouldBe listOf(413)
+            }
         }
     }
 
@@ -107,13 +159,6 @@ class RequestBodyLimitTest : StringSpec({
                 contentType(ContentType.Application.FormUrlEncoded)
                 setBody("a=hello+there&b=2")
             }.bodyAsText() shouldBe "hello there"
-        }
-    }
-
-    "a chunked upload to /mcp is held to the same limit" {
-        server {
-            client.post("/mcp") { setBody(Streamed(4 * MB)) }.status shouldBe HttpStatusCode.OK
-            client.post("/mcp") { setBody(Streamed(4 * MB + 1)) }.status shouldBe HttpStatusCode.PayloadTooLarge
         }
     }
 
