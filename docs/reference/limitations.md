@@ -53,6 +53,7 @@ These are left out so that CycleTime stays small. We do not plan to add them.
 - A task can wait only for tasks in CycleTime, not for a date or for something outside.
 - A session that is silent for 30 minutes loses its claim. Work that takes longer without a call to CycleTime may be offered to another session. It is then shown as something to resume.
 - Two sessions can still change the same file. CycleTime knows tasks, not files.
+- **The last change to a description or to the labels wins.** A new description, or a new list of labels, replaces the old one, and nothing checks whether someone else changed it since you read it. This holds for Claude's tools, and for descriptions sent to the REST API. Blockers are added and removed one by one, so those are not lost this way.
 
 ## Claude
 
