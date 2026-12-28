@@ -576,9 +576,14 @@ class StreamableHttpHandler(
             // 8. Response Strategy: Determine based on Accept header
             val responseStrategy = determineResponseStrategy(acceptHeader)
 
-            when (responseStrategy) {
-                ResponseStrategy.JSON_ONLY -> respondWithJSON(call, response, sessionId, protocolVersion)
-                ResponseStrategy.SSE_STREAM -> respondWithSSE(call, response, sessionId, protocolVersion)
+            try {
+                when (responseStrategy) {
+                    ResponseStrategy.JSON_ONLY -> respondWithJSON(call, response, sessionId, protocolVersion)
+                    ResponseStrategy.SSE_STREAM -> respondWithSSE(call, response, sessionId, protocolVersion)
+                }
+            } catch (e: ClosedByteChannelException) {
+                // The connection is closed already, so there is nobody left to answer.
+                logger.debug("The caller was gone before POST /mcp was answered")
             }
 
             val duration = System.currentTimeMillis() - startTime

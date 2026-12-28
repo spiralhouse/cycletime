@@ -143,6 +143,8 @@ class CutMessageAndStopTest : StringSpec({
     "stopping the server waits for a call whose caller has gone" {
         val directory = Files.createTempDirectory("cycletime-stop")
         var server = Server(directory)
+        val log = ListAppender<ILoggingEvent>().apply { start() }
+        (LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME) as ch.qos.logback.classic.Logger).addAppender(log)
         try {
             val project = server.tool("project_create_project", """{"name":"Held"}""")
             val id = Regex("""[0-9a-f]{8}-[0-9a-f-]{27}""").findAll(project.substringAfter("result")).first().value
@@ -183,6 +185,9 @@ class CutMessageAndStopTest : StringSpec({
 
             server = Server(directory)
             server.tool("issue_list_issues", """{"project":"$id"}""") shouldContain "Added while stopping"
+            // Its answer had nowhere to go, which is nothing to report. (Said by now: a server has started since.)
+            log.list.toList().filter { it.level.isGreaterOrEqual(Level.ERROR) }.map { it.formattedMessage }
+                .shouldBeEmpty()
         } finally {
             server.stop()
             directory.toFile().deleteRecursively()
