@@ -42,12 +42,11 @@ object Assets {
     private const val HASH_BYTES = 8
 }
 
-/** Styles, scripts and the icon, plus `/`, for signed-in and signed-out browsers alike. */
+/** Styles, scripts and the icon, which the sign-in page needs too, and `/` for who has signed in. */
 fun Application.installWebAssets() {
     securityOrNull?.run {
         allowPublicPrefix("/assets/")
         allowPublic("/favicon.ico")
-        allowPublic("/")
     }
     routing {
         get("/assets/{name}") { call.respondAsset(call.parameters["name"].orEmpty()) }

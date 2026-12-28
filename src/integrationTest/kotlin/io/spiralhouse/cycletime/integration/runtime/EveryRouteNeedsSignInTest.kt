@@ -46,7 +46,9 @@ private fun endpoints(node: RoutingNode, path: String = "", method: HttpMethod? 
 
 class EveryRouteNeedsSignInTest : StringSpec({
     /** The only paths that may answer a stranger. A new one has to be added here on purpose. */
-    fun isMeantToBePublic(path: String) = path == "/health" || path == "/login" || path.startsWith("/auth/")
+    fun isMeantToBePublic(path: String) = path == "/health" || path == "/login" || path.startsWith("/auth/") ||
+        // The sign-in page's own styles, scripts and icon: fixed files, the same for everyone.
+        path == "/assets/x" || path == "/favicon.ico"
 
     "no route answers a caller who has not signed in" {
         val directory = Files.createTempDirectory("cycletime-routes")

@@ -1,6 +1,8 @@
 package io.spiralhouse.cycletime.integration.dashboard
 
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldBeIn
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
@@ -54,6 +56,34 @@ class DashboardPagesTest : StringSpec({
             }
             browser.get("/favicon.ico") { header("X-Signed-Out", "1") }
                 .headers[HttpHeaders.ContentType] shouldBe "image/svg+xml"
+        }
+    }
+
+    "signed out, / leads a browser to sign-in and tells others to authenticate" {
+        dashboardServer {
+            val page = browser.get("/") { header("X-Signed-Out", "1"); header(HttpHeaders.Accept, "text/html") }
+            page.status shouldBe HttpStatusCode.Found
+            page.headers[HttpHeaders.Location] shouldBe "/login"
+            browser.get("/") { header("X-Signed-Out", "1") }.status shouldBe HttpStatusCode.Unauthorized
+        }
+    }
+
+    "the open address of the styles gives a stranger only those files" {
+        dashboardServer {
+            project()
+            for (path in listOf(
+                "/assets/", "/assets/app.cs", "/assets/x", "/assets/../application.conf", "/assets/../dashboard",
+                "/assets/../../application.conf", "/assets/..%2Fapplication.conf", "/assets/..%2F..%2Fapplication.conf",
+                "/assets/%2e%2e%2fapplication.conf", "/assets/%2e%2e/dashboard", "/assets/%2e%2e/api/v1/settings",
+                "/assets/..%5Capplication.conf", "/assets/%252e%252e%252fapplication.conf", "/assets//etc/passwd",
+                "/assets/%2Fetc%2Fpasswd", "/assets/app.css%00.conf"
+            )) {
+                val answer = browser.get(path) { header("X-Signed-Out", "1"); header(HttpHeaders.Accept, "text/html") }
+                withClue(path) {
+                    answer.status.value shouldBeIn listOf(400, 401, 404)
+                    answer.bodyAsText() shouldNotContain "Alpha"
+                }
+            }
         }
     }
 
