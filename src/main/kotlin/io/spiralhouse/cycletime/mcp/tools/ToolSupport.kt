@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.mcp.tools
 
+import io.spiralhouse.cycletime.domain.valueobjects.OneLine
 import io.spiralhouse.cycletime.application.services.Board
 import io.spiralhouse.cycletime.application.services.WorkspaceService
 import io.spiralhouse.cycletime.domain.entities.Issue
@@ -140,10 +141,18 @@ internal fun tool(
     return Tool(name, description, schema, handler, title, hints)
 }
 
-/** A JSON object without the fields that are null or empty. */
+/**
+ * A JSON object without the fields that are null or empty. Every text but a description is
+ * forced onto one line, and titles and names are shortened: other people may have written them.
+ */
 internal fun compact(vararg fields: Pair<String, Any?>): JsonObject = buildJsonObject {
     for ((name, value) in fields) {
-        val json = toJson(value) ?: continue
+        val safe = when {
+            value !is String || name == "description" -> value
+            name == "title" || name == "name" -> OneLine.shown(value)
+            else -> OneLine.clean(value)
+        }
+        val json = toJson(safe) ?: continue
         put(name, json)
     }
 }
@@ -155,7 +164,7 @@ private fun toJson(value: Any?): JsonElement? = when (value) {
     is String -> value.takeIf { it.isNotEmpty() }?.let { JsonPrimitive(it) }
     is Number -> JsonPrimitive(value)
     is Boolean -> JsonPrimitive(value)
-    is Collection<*> -> value.mapNotNull { toJson(it) }.takeIf { it.isNotEmpty() }?.let { JsonArray(it) }
+    is Collection<*> -> value.mapNotNull { toJson(if (it is String) OneLine.clean(it) else it) }.takeIf { it.isNotEmpty() }?.let { JsonArray(it) }
     else -> JsonPrimitive(value.toString())
 }
 

@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.domain.entities
 
+import io.spiralhouse.cycletime.domain.valueobjects.OneLine
 import io.spiralhouse.cycletime.domain.exceptions.DomainException
 import io.spiralhouse.cycletime.domain.services.TimeProvider
 import io.spiralhouse.cycletime.domain.valueobjects.IssueId
@@ -224,6 +225,9 @@ class Project private constructor(
 
         private fun validateName(name: String) {
             when {
+                !OneLine.isClean(name) -> {
+                    throw DomainException("Project name ${OneLine.RULE}")
+                }
                 name.isBlank() -> {
                     throw DomainException("Project name cannot be empty")
                 }

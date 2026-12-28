@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.domain.valueobjects
 
+import io.spiralhouse.cycletime.domain.exceptions.RefusedException
+
 import kotlinx.serialization.Serializable
 
 /**
@@ -75,8 +77,8 @@ enum class ProjectStatus(
      * @throws IllegalStateException if the transition is not valid
      */
     fun validateTransitionTo(newStatus: ProjectStatus) {
-        check(canTransitionTo(newStatus)) {
-            "Invalid transition from ${this.value} to ${newStatus.value}"
+        if (!canTransitionTo(newStatus)) {
+            throw RefusedException("Invalid transition from ${this.value} to ${newStatus.value}")
         }
     }
 

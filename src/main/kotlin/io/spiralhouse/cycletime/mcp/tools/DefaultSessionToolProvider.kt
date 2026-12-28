@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.mcp.tools
 
+import io.spiralhouse.cycletime.domain.valueobjects.OneLine
 import io.spiralhouse.cycletime.application.services.IssueApplicationService
 import io.spiralhouse.cycletime.application.services.NextTaskResult
 import io.spiralhouse.cycletime.application.services.NextTaskService
@@ -59,12 +60,12 @@ internal suspend fun describeNext(
             "priority" to issue.priority.label(),
             "estimate" to issue.estimate.takeIf { it.hasValue() }?.value,
             "labels" to issue.labels,
-            "parent" to parent?.let { "${board.key(it)} ${it.title}" },
+            "parent" to parent?.let { "${board.key(it)} ${OneLine.shown(it.title)}" },
             "description" to issue.description
         ),
         "why" to result.why(board),
         "ready" to choice.readyCount,
-        "alsoInProgress" to result.othersInProgress.map { "${board.key(it)} ${it.title} (another session)" },
+        "alsoInProgress" to result.othersInProgress.map { "${board.key(it)} ${OneLine.shown(it.title)} (another session)" },
         "done" to "${result.total - result.unfinished}/${result.total}",
         "then" to if (claim) {
             "issue_start_issue, and issue_complete_issue when finished"
@@ -81,7 +82,7 @@ private fun nothingReady(board: Board, result: NextTaskResult): JsonObject = com
         else -> "Nothing is ready to start; see waiting"
     },
     "done" to "${result.total - result.unfinished}/${result.total}",
-    "alsoInProgress" to result.othersInProgress.map { "${board.key(it)} ${it.title} (another session)" },
+    "alsoInProgress" to result.othersInProgress.map { "${board.key(it)} ${OneLine.shown(it.title)} (another session)" },
     "waiting" to result.waiting.take(MAX_WAITING).map {
         compact(
             "key" to board.key(it.issue),
