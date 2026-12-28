@@ -123,8 +123,8 @@ fun setupTestEnvironment(): TestContext {
 
     // Setup services
     val timeProvider = SystemTimeProvider()
-    val issueRepository = ExposedIssueRepository(timeProvider)
-    val projectRepository = ExposedProjectRepository(timeProvider)
+    val issueRepository = ExposedIssueRepository(timeProvider, database)
+    val projectRepository = ExposedProjectRepository(timeProvider, database)
     val unitOfWork = ExposedUnitOfWork(database)
     val issueApplicationService = IssueApplicationService(
         issueRepository = issueRepository,

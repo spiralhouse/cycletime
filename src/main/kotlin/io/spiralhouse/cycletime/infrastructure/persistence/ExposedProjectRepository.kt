@@ -55,7 +55,7 @@ import org.slf4j.LoggerFactory
 @ThreadSafe // Documenting thread-safety guarantee
 class ExposedProjectRepository(
     timeProvider: TimeProvider = SystemTimeProvider(),
-    database: Database? = null
+    database: Database
 ) : BaseExposedRepository(timeProvider, database), ProjectRepository {
 
     companion object {

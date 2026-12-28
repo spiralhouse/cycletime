@@ -43,7 +43,7 @@ import org.jetbrains.exposed.sql.transactions.experimental.newSuspendedTransacti
 @ThreadSafe // Documenting thread-safety guarantee
 abstract class BaseExposedRepository(
     protected val timeProvider: TimeProvider,
-    protected val database: Database? = null
+    protected val database: Database
 ) {
 
     /**
@@ -52,7 +52,7 @@ abstract class BaseExposedRepository(
      * Consolidated transaction management logic that:
      * - Reuses existing transactions when called from UnitOfWork
      * - Creates new transactions for standalone operations
-     * - Uses the specified database instance if provided
+     * - Uses the injected database instance
      * - Properly handles concurrent access through Exposed's transaction management
      *
      * This method eliminates 25-30 lines of duplication from each repository implementation.
@@ -69,12 +69,8 @@ abstract class BaseExposedRepository(
             // This preserves UnitOfWork behavior and transaction boundaries
             block()
         } else {
-            // No transaction - create new transaction (thread-safe)
-            if (database != null) {
-                newSuspendedTransaction(transactionContext(), database) { block() }
-            } else {
-                newSuspendedTransaction(transactionContext()) { block() }
-            }
+            // No transaction - create one on the injected database (thread-safe)
+            newSuspendedTransaction(transactionContext(), database) { block() }
         }
     }
 

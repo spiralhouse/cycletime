@@ -60,7 +60,7 @@ import java.util.UUID
 @ThreadSafe // Documenting thread-safety guarantee
 class ExposedSessionRepository(
     timeProvider: TimeProvider = SystemTimeProvider(),
-    database: Database? = null
+    database: Database
 ) : BaseExposedRepository(timeProvider, database), SessionRepository {
 
     private val logger = LoggerFactory.getLogger(ExposedSessionRepository::class.java)

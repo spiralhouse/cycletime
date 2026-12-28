@@ -32,7 +32,7 @@ import org.jetbrains.exposed.sql.*
 @ThreadSafe
 class ExposedAuditLogRepository(
     timeProvider: TimeProvider = SystemTimeProvider(),
-    database: Database? = null
+    database: Database
 ) : BaseExposedRepository(timeProvider, database), AuditLogRepository {
 
     /**
