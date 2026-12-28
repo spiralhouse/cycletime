@@ -52,6 +52,15 @@ expect "$(session project_list_projects '{}')" "Install check"
 
 step "the session start hook"
 expect "$("$launcher" context)" "Install check"
+if [ "$(uname -s)" = Darwin ]; then
+    # é as one character and as e with an accent: two spellings of one folder
+    for spelling in '\303\251' 'e\314\201'; do
+        same=$HOME/$(printf "projet-$spelling")
+        cd "$same"
+        expect "$("$launcher" context)" "Install check"
+        expect "$(cd / && CLAUDE_PROJECT_DIR=$same "$launcher" context)" "Install check"
+    done
+fi
 for other in / "$HOME/projet-è"; do
     cd "$other"
     [ -z "$("$launcher" context 2>&1)" ] || die "the hook must be silent in $other, a folder without a project"
