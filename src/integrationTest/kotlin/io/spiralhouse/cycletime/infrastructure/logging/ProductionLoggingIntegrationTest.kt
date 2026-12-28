@@ -1,6 +1,9 @@
 package io.spiralhouse.cycletime.infrastructure.logging
 
+import ch.qos.logback.classic.spi.LoggingEvent
+import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.LoggerContext
+import ch.qos.logback.classic.util.LogbackMDCAdapter
 import ch.qos.logback.classic.joran.JoranConfigurator
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
@@ -39,7 +42,7 @@ class ProductionLoggingIntegrationTest : StringSpec({
     }
 
     "logback-prod.xml should load and configure LogstashEncoder" {
-        val context = LoggerContext()
+        val context = LoggerContext().apply { mdcAdapter = LogbackMDCAdapter() }
         val configurator = JoranConfigurator()
         configurator.context = context
 
@@ -77,29 +80,11 @@ class ProductionLoggingIntegrationTest : StringSpec({
         foundLogstashEncoder shouldBe true
     }
 
-    "LogstashEncoder should have Jackson dependencies available" {
-        // Verify Jackson 2.x classes are available (current version uses this)
-        val jackson2Mapper = Class.forName("com.fasterxml.jackson.databind.ObjectMapper")
-        jackson2Mapper shouldNotBe null
+    "LogstashEncoder can turn an event into JSON with the libraries the program ships" {
+        val context = LoggerContext().apply { mdcAdapter = LogbackMDCAdapter() }
+        val encoder = LogstashEncoder().apply { setContext(context); start() }
+        val event = LoggingEvent("test", context.getLogger("test"), Level.INFO, "hello", null, null)
 
-        // Check if we're on logstash-encoder 9.0+ with Jackson 3.x
-        // This will pass with version 8.0 (Jackson 2.x only) and version 9.0 (Jackson 2.x + 3.x)
-        val hasJackson3 = try {
-            Class.forName("tools.jackson.databind.ObjectMapper")
-            true
-        } catch (e: ClassNotFoundException) {
-            false
-        }
-
-        // Just verify we can determine which version we have
-        // Both scenarios are valid (8.0 with Jackson 2.x, 9.0 with Jackson 2.x + 3.x)
-        if (hasJackson3) {
-            println("INFO: Jackson 3.x detected (logstash-encoder 9.0+)")
-        } else {
-            println("INFO: Jackson 2.x only (logstash-encoder 8.0)")
-        }
-
-        // This test always passes - just informational
-        true shouldBe true
+        String(encoder.encode(event)) shouldContain "\"message\":\"hello\""
     }
 })
