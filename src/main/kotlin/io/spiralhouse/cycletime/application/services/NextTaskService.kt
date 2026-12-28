@@ -19,6 +19,7 @@ data class Waiting(val issue: Issue, val blockers: List<Issue>, val note: String
 
 data class NextTaskResult(
     val choice: NextTaskRule.Choice?,
+    /** Of every issue, without descriptions. */
     val graph: TaskGraph,
     /** When nothing is ready: the unfinished tasks and what holds them. */
     val waiting: List<Waiting> = emptyList(),
@@ -26,7 +27,9 @@ data class NextTaskResult(
     val unfinished: Int = 0,
     val total: Int = 0,
     /** Tasks of the project that other live sessions are working on, each with whose session it is. */
-    val othersInProgress: List<Pair<Issue, String>> = emptyList()
+    val othersInProgress: List<Pair<Issue, String>> = emptyList(),
+    /** The description of the chosen task. */
+    val description: String? = null
 ) {
     /** Why [choice] is the next task, in words. */
     fun why(board: Board): String? = choice?.let {
@@ -63,7 +66,7 @@ class NextTaskService(
         val caller = currentCaller()
         return graphLock.withLock {
             unitOfWork.execute {
-                val graph = TaskGraph(issueRepository.findAll())
+                val graph = TaskGraph(issueRepository.findOutlines())
                 val held = heldByOthers(graph.byId.values, caller, agentState, timeProvider)
                 val choice = NextTaskRule.choose(graph, projectId, caller) { it.id in held }
                 if (claim) reserve(graph, choice?.issue, caller)
@@ -78,7 +81,8 @@ class NextTaskService(
                     othersInProgress = open
                         .filter { it.status == IssueStatus.IN_PROGRESS && it.id in held && it.id != choice?.issue?.id }
                         .sortedWith(TaskGraph.projectOrder)
-                        .map { it to (held.getValue(it.id).who ?: "another session") }
+                        .map { it to (held.getValue(it.id).who ?: "another session") },
+                    description = choice?.let { issueRepository.findById(it.issue.id)?.description }
                 )
             }
         }
@@ -100,7 +104,7 @@ class NextTaskService(
     private suspend fun letGo(clientSession: String, forget: (Issue) -> Boolean) {
         graphLock.withLock {
             unitOfWork.execute {
-                issueRepository.findAll().filter { it.claimedBy == clientSession }.forEach {
+                issueRepository.findOutlines().filter { it.claimedBy == clientSession }.forEach {
                     if (it.isFinished || forget(it)) it.releaseClaim() else it.interruptClaim()
                     issueRepository.save(it)
                 }

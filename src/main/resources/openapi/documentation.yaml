@@ -132,8 +132,11 @@ paths:
   /api/v1/projects:
     get:
       tags: [Projects]
-      summary: List all projects
+      summary: List projects, a page at a time
       operationId: listProjects
+      parameters:
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/limit'
       responses:
         '200':
           description: The projects with the ids of their issues
@@ -233,6 +236,9 @@ paths:
       tags: [Issues]
       summary: List all issues of a project
       operationId: listIssues
+      parameters:
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/limit'
       responses:
         '200':
           description: The issues of all types and in every status
@@ -394,6 +400,9 @@ paths:
       tags: [Issues]
       summary: Get an issue with its parent and children
       operationId: getIssueHierarchy
+      parameters:
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/limit'
       responses:
         '200':
           description: The issue, its parent and what is directly below it
@@ -411,8 +420,11 @@ paths:
   /api/v1/workflows:
     get:
       tags: [Workflows]
-      summary: List all workflows
+      summary: List workflows, a page at a time
       operationId: listWorkflows
+      parameters:
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/limit'
       responses:
         '200':
           description: The workflows
@@ -564,11 +576,23 @@ paths:
   /api/v1/dashboard:
     get:
       tags: [Dashboard]
-      summary: List all projects with the number of their issues
+      summary: List projects with the number of their issues
       operationId: listDashboardProjects
+      parameters:
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/limit'
       responses:
         '200':
           description: The projects
+          headers:
+            X-Total-Count:
+              description: How many there are
+              schema:
+                type: integer
+            Link:
+              description: The next page, rel="next", when this is not all of them
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -583,8 +607,11 @@ paths:
       - $ref: '#/components/parameters/id'
     get:
       tags: [Dashboard]
-      summary: Get a project with all its issues as a tree
+      summary: Get a project with a page of its issues as a tree
       operationId: getDashboardProject
+      parameters:
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/limit'
       responses:
         '200':
           description: The project, its issues and some totals
@@ -606,9 +633,21 @@ paths:
       tags: [Dashboard]
       summary: List the subtasks of a story
       operationId: listDashboardSubtasks
+      parameters:
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/limit'
       responses:
         '200':
           description: The subtasks
+          headers:
+            X-Total-Count:
+              description: How many there are
+              schema:
+                type: integer
+            Link:
+              description: The next page, rel="next", when this is not all of them
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -879,6 +918,23 @@ components:
       scheme: bearer
 
   parameters:
+    offset:
+      name: offset
+      in: query
+      description: How many entries to skip
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    limit:
+      name: limit
+      in: query
+      description: The most entries to return; 100 at most
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 100
     id:
       name: id
       in: path
@@ -1055,7 +1111,7 @@ components:
           example: The app for customers and staff
     Project:
       type: object
-      required: [id, name, description, status, issueIds, createdAt, updatedAt]
+      required: [id, name, description, status, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -1070,9 +1126,17 @@ components:
           $ref: '#/components/schemas/ProjectStatus'
         issueIds:
           type: array
+          nullable: true
+          description: The first 100. A list leaves them out
           items:
             type: string
             format: uuid
+        issueCount:
+          type: integer
+        issuesNext:
+          type: string
+          nullable: true
+          description: Where all the issues are listed, when issueIds are not all of them
         createdAt:
           type: string
           format: date-time
@@ -1092,6 +1156,12 @@ components:
             $ref: '#/components/schemas/Project'
         totalCount:
           type: integer
+        offset:
+          type: integer
+        next:
+          type: string
+          nullable: true
+          description: Where the rest is, when this is not all of them
 
     IssueType:
       type: string
@@ -1230,6 +1300,12 @@ components:
             $ref: '#/components/schemas/Issue'
         totalCount:
           type: integer
+        offset:
+          type: integer
+        next:
+          type: string
+          nullable: true
+          description: Where the rest is, when this is not all of them
     IssueHierarchy:
       type: object
       required: [issue, parent, children, totalDescendants]
@@ -1246,6 +1322,12 @@ components:
             $ref: '#/components/schemas/Issue'
         totalDescendants:
           type: integer
+        totalChildren:
+          type: integer
+          description: children may be a page of them
+        next:
+          type: string
+          nullable: true
           description: How many issues there are below this one, on all levels
 
     CreateWorkflow:
@@ -1321,6 +1403,12 @@ components:
             $ref: '#/components/schemas/Workflow'
         totalCount:
           type: integer
+        offset:
+          type: integer
+        next:
+          type: string
+          nullable: true
+          description: Where the rest is, when this is not all of them
     TransitionList:
       type: object
       required: [workflowId, transitions]
@@ -1434,8 +1522,22 @@ components:
             $ref: '#/components/schemas/DashboardNode'
     DashboardTree:
       type: object
-      required: [project, epics, orphanedStories, statistics]
+      required: [project, epics, orphanedStories, statistics, page]
       properties:
+        page:
+          type: object
+          description: The tree holds limit issues from offset, with their parents. statistics count all of them
+          required: [offset, limit, total]
+          properties:
+            offset:
+              type: integer
+            limit:
+              type: integer
+            total:
+              type: integer
+            next:
+              type: string
+              nullable: true
         project:
           $ref: '#/components/schemas/DashboardProject'
         epics:

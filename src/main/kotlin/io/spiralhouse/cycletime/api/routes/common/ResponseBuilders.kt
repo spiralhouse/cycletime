@@ -95,7 +95,8 @@ object ResponseBuilders {
             issue = buildIssueResponse(dto.issue),
             parent = dto.parent?.let { buildIssueResponse(it) },
             children = dto.children.map { buildIssueResponse(it) },
-            totalDescendants = dto.totalDescendants
+            totalDescendants = dto.totalDescendants,
+            totalChildren = dto.totalChildren
         )
     }
     
@@ -105,18 +106,8 @@ object ResponseBuilders {
      * @param dto The project DTO from the application layer
      * @return The API response object
      */
-    fun buildProjectResponse(dto: ProjectDto): ProjectResponse {
-        return ProjectResponse(
-            id = dto.id.value,
-            name = dto.name,
-            description = dto.description,
-            status = dto.status.value,
-            issueIds = dto.issues.map { it.value },
-            createdAt = dto.createdAt.toString(),
-            updatedAt = dto.updatedAt.toString()
-        )
-    }
-    
+    fun buildProjectResponse(dto: ProjectDto): ProjectResponse = ProjectResponse.fromDto(dto)
+
     /**
      * Builds a Project list response from a collection of DTOs.
      * 
@@ -129,7 +120,7 @@ object ResponseBuilders {
         totalCount: Int? = null
     ): ProjectListResponse {
         return ProjectListResponse(
-            projects = projects.map { buildProjectResponse(it) },
+            projects = projects.map { ProjectResponse.listed(it) },
             totalCount = totalCount ?: projects.size
         )
     }

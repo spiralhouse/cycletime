@@ -171,11 +171,18 @@ private fun toJson(value: Any?): JsonElement? = when (value) {
 internal fun Priority.label(): String? = name.lowercase().takeIf { this != Priority.NONE }
 
 /** One line of a list: key, title, status, priority and what still blocks it. */
-internal fun brief(board: Board, issue: Issue): JsonObject = compact(
-    "key" to board.key(issue),
-    "title" to issue.title,
-    "status" to issue.status.name.lowercase(),
-    "priority" to issue.priority.label(),
-    "blockedBy" to if (issue.isFinished) emptyList() else board.keys(board.graph.openBlockers(issue)),
-    "blocked" to issue.blockedReason
-)
+internal fun brief(board: Board, issue: Issue): JsonObject {
+    val blockers = if (issue.isFinished) emptyList() else board.graph.openBlockers(issue)
+    return compact(
+        "key" to board.key(issue),
+        "title" to issue.title,
+        "status" to issue.status.name.lowercase(),
+        "priority" to issue.priority.label(),
+        "blockedBy" to board.keys(blockers.take(MAX_BLOCKERS)),
+        "blockedByTotal" to blockers.size.takeIf { it > MAX_BLOCKERS },
+        "blocked" to issue.blockedReason
+    )
+}
+
+/** issue_get_issue lists all of a task's blockers. */
+private const val MAX_BLOCKERS = 10

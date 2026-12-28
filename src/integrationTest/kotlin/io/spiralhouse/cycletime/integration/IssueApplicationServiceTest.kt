@@ -863,8 +863,8 @@ class IssueApplicationServiceTest : StringSpec({
                 CreateIssueCommand("Issue 3", type = IssueType.STORY, projectId = project2.id)
             )
 
-            val project1Issues = issueApplicationService.getIssuesByProject(project1.id)
-            val project2Issues = issueApplicationService.getIssuesByProject(project2.id)
+            val project1Issues = issueApplicationService.getIssuesByProject(project1.id).issues
+            val project2Issues = issueApplicationService.getIssuesByProject(project2.id).issues
 
             project1Issues shouldHaveSize 2
             project1Issues.map { it.id } shouldContain issue1.id

@@ -18,6 +18,7 @@ import io.spiralhouse.cycletime.accounts.tenancy.TenantScopedSessionRepository
 import io.spiralhouse.cycletime.accounts.tenancy.TenantScopedWorkflowRepository
 import io.spiralhouse.cycletime.application.context.Principal
 import io.spiralhouse.cycletime.application.context.RequestContext
+import io.spiralhouse.cycletime.domain.repositories.IssueQuery
 import io.spiralhouse.cycletime.domain.entities.AuditLog
 import io.spiralhouse.cycletime.domain.entities.Issue
 import io.spiralhouse.cycletime.domain.entities.Project
@@ -108,6 +109,28 @@ class TenantRepositoriesTest : StringSpec({
             projects.findByKey(project.key!!)!!.id shouldBe project.id
             projects.findByKey(b.project.key!!).shouldBeNull()
         }
+    }
+
+    "pages, outlines, counts and searches hold the caller's own rows only" {
+        a.acting {
+            val both = listOf(project.id, b.project.id)
+            issues.findOutlines().map { it.id } shouldContainExactlyInAnyOrder listOf(story.id, sub.id)
+            issues.findByIds(listOf(story.id, b.story.id)).map { it.id } shouldBe listOf(story.id)
+            issues.page(IssueQuery(projectId = null)).total shouldBe 2
+            issues.page(IssueQuery(b.project.id)).total shouldBe 0
+            issues.page(IssueQuery(projectId = null, parentId = b.story.id)).total shouldBe 0
+            issues.page(IssueQuery(projectId = null, among = setOf(b.project.id))).total shouldBe 0
+            issues.issueCounts(both) shouldBe mapOf(project.id to 2, b.project.id to 0)
+            issues.taskCounts(both)[b.project.id] shouldBe emptyMap()
+            issues.labels(b.project.id).shouldBeEmpty()
+            issues.descriptionsContaining(b.project.id, "").shouldBeEmpty()
+            projects.keys().keys shouldBe setOf(project.id)
+            projects.page(null, 0, 10).items.map { it.id } shouldBe listOf(project.id)
+            projects.page(null, 0, 10, setOf(b.project.id)).total shouldBe 0
+            issues.softDelete(story.id)
+            issues.findDeletedOutlines().map { it.id } shouldContainExactlyInAnyOrder listOf(story.id, sub.id)
+        }
+        b.acting { issues.findDeletedOutlines().shouldBeEmpty() }
     }
 
     "another team's rows cannot be deleted, restored or removed for good" {

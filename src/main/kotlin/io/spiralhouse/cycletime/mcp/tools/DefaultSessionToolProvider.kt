@@ -61,11 +61,12 @@ internal suspend fun describeNext(
             "estimate" to issue.estimate.takeIf { it.hasValue() }?.value,
             "labels" to issue.labels,
             "parent" to parent?.let { "${board.key(it)} ${OneLine.shown(it.title)}" },
-            "description" to issue.description
+            "description" to result.description
         ),
         "why" to result.why(board),
         "ready" to choice.readyCount,
         "alsoInProgress" to alsoInProgress(board, result),
+        "alsoInProgressTotal" to result.othersInProgress.size.takeIf { it > MAX_SHOWN },
         "done" to "${result.total - result.unfinished}/${result.total}",
         "then" to if (claim) {
             "issue_start_issue, and issue_complete_issue when finished"
@@ -76,7 +77,8 @@ internal suspend fun describeNext(
 }
 
 private fun alsoInProgress(board: Board, result: NextTaskResult): List<String> =
-    result.othersInProgress.map { (issue, who) -> "${board.key(issue)} ${OneLine.shown(issue.title)} ($who)" }
+    result.othersInProgress.take(MAX_SHOWN)
+        .map { (issue, who) -> "${board.key(issue)} ${OneLine.shown(issue.title)} ($who)" }
 
 private fun nothingReady(board: Board, result: NextTaskResult): JsonObject = compact(
     "message" to when {
@@ -86,15 +88,17 @@ private fun nothingReady(board: Board, result: NextTaskResult): JsonObject = com
     },
     "done" to "${result.total - result.unfinished}/${result.total}",
     "alsoInProgress" to alsoInProgress(board, result),
-    "waiting" to result.waiting.take(MAX_WAITING).map {
+    "alsoInProgressTotal" to result.othersInProgress.size.takeIf { it > MAX_SHOWN },
+    "waiting" to result.waiting.take(MAX_SHOWN).map {
         compact(
             "key" to board.key(it.issue),
             "title" to it.issue.title,
-            "waitsFor" to board.keys(it.blockers),
+            "waitsFor" to board.keys(it.blockers.take(MAX_SHOWN)),
+            "waitsForTotal" to it.blockers.size.takeIf { size -> size > MAX_SHOWN },
             "because" to it.note
         )
     },
-    "more" to (result.waiting.size - MAX_WAITING).takeIf { it > 0 }
+    "more" to (result.waiting.size - MAX_SHOWN).takeIf { it > 0 }
 )
 
-private const val MAX_WAITING = 10
+private const val MAX_SHOWN = 10

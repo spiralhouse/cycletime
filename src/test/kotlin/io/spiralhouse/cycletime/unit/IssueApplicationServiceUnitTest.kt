@@ -1098,10 +1098,11 @@ class IssueApplicationServiceUnitTest : StringSpec({
         val result = issueService.getIssuesByProject(testProjectId)
 
         // Then
-        result shouldHaveSize 2
-        result.map { it.id } shouldContain testIssueId
-        result.map { it.id } shouldContain issue2Id
-        result.map { it.id } shouldNotContain issue3Id
+        result.issues shouldHaveSize 2
+        result.totalCount shouldBe 2
+        result.issues.map { it.id } shouldContain testIssueId
+        result.issues.map { it.id } shouldContain issue2Id
+        result.issues.map { it.id } shouldNotContain issue3Id
         mockUnitOfWork.executeCallCount shouldBe 1
     }
 
@@ -1115,7 +1116,7 @@ class IssueApplicationServiceUnitTest : StringSpec({
         val result = issueService.getIssuesByProject(testProjectId)
 
         // Then
-        result.shouldBeEmpty()
+        result.issues.shouldBeEmpty()
         mockUnitOfWork.executeCallCount shouldBe 1
     }
 

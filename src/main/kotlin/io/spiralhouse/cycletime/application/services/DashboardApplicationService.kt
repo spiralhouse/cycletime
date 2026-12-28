@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.application.services
 
+import io.spiralhouse.cycletime.application.dto.ListPage
 import io.spiralhouse.cycletime.application.commands.UpdateIssueCommand
 import io.spiralhouse.cycletime.application.context.currentRequestContext
 import io.spiralhouse.cycletime.dashboard.dto.IssueViewDTO
@@ -53,7 +54,7 @@ data class ProjectOverview(
     /** What the next agent to ask would be given. */
     val next: NextTaskResult,
     val progress: Progress,
-    val started: List<Pair<Issue, Worker>>,
+    val started: Slice<Pair<Issue, Worker>>,
     /** The issues without a parent, each with the progress of the tasks under it. */
     val top: Slice<Pair<Issue, Progress>>
 )
@@ -109,13 +110,13 @@ class DashboardApplicationService(
         val tasks = mine.filter { graph.isLeaf(it) }
         val top = mine.filter { it.parentId == null || it.parentId !in graph.byId }.sortedWith(TaskGraph.projectOrder)
         val started = tasks.filter { it.status == IssueStatus.IN_PROGRESS }.sortedWith(TaskGraph.projectOrder)
-        val worker = workers(started)
+        val worker = workers(started.take(MAX_TOP))
         return ProjectOverview(
             project = project,
             board = Board(graph, issues.prefixes()),
             next = next,
             progress = Progress.of(tasks),
-            started = started.map { it to worker(it) },
+            started = Slice(started.take(MAX_TOP).map { it to worker(it) }, started.size),
             top = Slice(top.take(MAX_TOP).map { it to Progress.of(tasksUnder(graph, it)) }, top.size)
         )
     }
@@ -156,7 +157,8 @@ class DashboardApplicationService(
 
     suspend fun issue(id: IssueId): IssueDetails? {
         val board = issues.board()
-        val issue = board.graph.byId[id] ?: return null
+        val issue = unitOfWork.execute { issueRepository.findById(id) }.takeIf { id in board.graph.byId }
+            ?: return null
         val project = issue.projectId?.let { unitOfWork.execute { projectRepository.findById(it) } }
         return IssueDetails(project, issue, board, workers(listOf(issue))(issue))
     }
@@ -179,22 +181,33 @@ class DashboardApplicationService(
 
     // The JSON API under /api/v1/dashboard
 
-    suspend fun listProjects(): List<ProjectViewDTO> = unitOfWork.execute {
-        DashboardMapper.toProjectViews(projectRepository.findAll())
+    suspend fun listProjects(page: ListPage): Slice<ProjectViewDTO> = unitOfWork.execute {
+        val shown = projectRepository.page(null, page.offset, page.limit)
+        val counts = issueRepository.issueCounts(shown.items.map { it.id })
+        Slice(shown.items.map { DashboardMapper.toProjectView(it, counts[it.id] ?: 0) }, shown.total)
     }
 
     /** @throws IllegalArgumentException when there is no such project */
-    suspend fun getProjectHierarchy(projectId: ProjectId): ProjectHierarchyDTO = unitOfWork.execute {
-        val project = requireNotNull(projectRepository.findById(projectId)) { "Project not found: ${projectId.value}" }
-        DashboardMapper.toProjectHierarchy(project, issueRepository.findByProject(projectId))
-    }
+    suspend fun getProjectHierarchy(projectId: ProjectId, page: ListPage = ListPage()): ProjectHierarchyDTO =
+        unitOfWork.execute {
+            val project = requireNotNull(projectRepository.findById(projectId)) {
+                "Project not found: ${projectId.value}"
+            }
+            val all = issueRepository.findOutlines().filter { it.projectId == projectId }
+                .sortedWith(TaskGraph.projectOrder)
+            DashboardMapper.toProjectHierarchy(project, all, page)
+        }
 
     /** @throws IllegalArgumentException when there is no such story */
-    suspend fun getStorySubtasks(storyId: IssueId): List<IssueViewDTO> = unitOfWork.execute {
-        val story = issueRepository.findById(storyId)?.takeIf { it.type == IssueType.STORY }
-        requireNotNull(story) { "Story not found: ${storyId.value}" }
-        DashboardMapper.toIssueViews(issueRepository.findByParent(storyId))
-    }
+    suspend fun getStorySubtasks(storyId: IssueId, page: ListPage = ListPage()): Slice<IssueViewDTO> =
+        unitOfWork.execute {
+            val story = issueRepository.findById(storyId)?.takeIf { it.type == IssueType.STORY }
+            requireNotNull(story) { "Story not found: ${storyId.value}" }
+            val shown = issueRepository.page(
+                IssueQuery(projectId = null, parentId = storyId, offset = page.offset, limit = page.limit)
+            )
+            Slice(DashboardMapper.toIssueViews(shown.items), shown.total)
+        }
 
     /** [shown] with their ancestors and everything that blocks any of these. */
     private suspend fun withSurroundings(shown: List<Issue>): Collection<Issue> {

@@ -258,6 +258,12 @@ class AccountService(
             }
     }
 
+    /** How many entries [auditLog] has to choose from. */
+    suspend fun auditCount(actorId: String, teamId: String): Long = store.tx {
+        requireManager(actorId, teamId, Role.MEMBER)
+        AccountAuditTable.selectAll().where { AccountAuditTable.teamId eq teamId }.count()
+    }
+
     private fun lockTeam(teamId: String) {
         TeamsTable.selectAll().where { TeamsTable.id eq teamId }.forUpdate().singleOrNull()
             ?: throw AccountException.notFound("Team")

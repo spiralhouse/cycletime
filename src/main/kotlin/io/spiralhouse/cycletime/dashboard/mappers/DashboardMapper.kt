@@ -1,5 +1,10 @@
 package io.spiralhouse.cycletime.dashboard.mappers
 
+import io.spiralhouse.cycletime.application.dto.ListPage
+import io.spiralhouse.cycletime.application.dto.excerpt
+import io.spiralhouse.cycletime.dashboard.dto.HierarchyPage
+import io.spiralhouse.cycletime.domain.repositories.ProjectSummary
+import io.spiralhouse.cycletime.domain.valueobjects.IssueId
 import io.spiralhouse.cycletime.dashboard.dto.*
 import io.spiralhouse.cycletime.domain.entities.Issue
 import io.spiralhouse.cycletime.domain.entities.Project
@@ -56,11 +61,12 @@ object DashboardMapper {
      * @param issue The domain entity to convert
      * @return Lightweight DTO suitable for dashboard rendering
      */
-    fun toIssueView(issue: Issue): IssueViewDTO {
+    /** Lists pass a null [description]: they carry none, and may not have read it. */
+    fun toIssueView(issue: Issue, description: String? = issue.description): IssueViewDTO {
         return IssueViewDTO(
             id = issue.id.value,
             title = issue.title,
-            description = issue.description,
+            description = description,
             type = issue.type.name,
             status = issue.status.name,
             parentId = issue.parentId?.value,
@@ -86,9 +92,17 @@ object DashboardMapper {
      * @param issues Complete list of issues for this project (pre-loaded)
      * @return Hierarchical view with statistics
      */
-    fun toProjectHierarchy(project: Project, issues: List<Issue>): ProjectHierarchyDTO {
-        // Convert all issues to DTOs for efficient lookup
-        val issueViews = issues.map { toIssueView(it) }
+    /** The tree of one page of [issues]: all of the project's, in the order they are to be paged in. */
+    fun toProjectHierarchy(project: Project, issues: List<Issue>, page: ListPage = ListPage()): ProjectHierarchyDTO {
+        val byId = issues.associateBy { it.id }
+        val shown = HashSet<IssueId>()
+        issues.drop(page.offset).take(page.limit).forEach { first ->
+            var issue: Issue? = first
+            while (issue != null && shown.add(issue.id)) issue = issue.parentId?.let { byId[it] }
+        }
+
+        // Convert the shown issues to DTOs for efficient lookup
+        val issueViews = issues.filter { it.id in shown }.map { toIssueView(it, description = null) }
         val issueMap = issueViews.associateBy { it.id }
         val childrenByParent = issueViews.groupBy { it.parentId }
 
@@ -110,13 +124,24 @@ object DashboardMapper {
         }
 
         // Calculate statistics
-        val statistics = calculateStatistics(issues, orphanedStories.size)
+        val statistics = calculateStatistics(
+            issues,
+            issues.count { it.type == IssueType.STORY && (it.parentId == null || it.parentId !in byId) }
+        )
 
         return ProjectHierarchyDTO(
             project = toProjectView(project),
             epics = epicNodes,
             orphanedStories = orphanedStories,
-            statistics = statistics
+            statistics = statistics,
+            page = HierarchyPage(
+                page.offset,
+                page.limit,
+                issues.size,
+                page.following(issues.size)?.let {
+                    "/api/v1/dashboard/projects/${project.id.value}?offset=$it&limit=${page.limit}"
+                }
+            )
         )
     }
 
@@ -190,9 +215,15 @@ object DashboardMapper {
      * @param projects List of project domain entities
      * @return List of lightweight DTOs
      */
-    fun toProjectViews(projects: List<Project>): List<ProjectViewDTO> {
-        return projects.map { toProjectView(it) }
-    }
+    fun toProjectView(project: ProjectSummary, issueCount: Int) = ProjectViewDTO(
+        id = project.id.value,
+        name = project.name,
+        description = excerpt(project.description),
+        status = project.status.name,
+        issueCount = issueCount,
+        createdAt = project.createdAt,
+        updatedAt = project.updatedAt
+    )
 
     /**
      * Converts a list of issues to issue view DTOs.
@@ -202,7 +233,11 @@ object DashboardMapper {
      * @param issues List of issue domain entities
      * @return List of lightweight DTOs
      */
+    fun toProjectViews(projects: List<Project>): List<ProjectViewDTO> {
+        return projects.map { toProjectView(it) }
+    }
+
     fun toIssueViews(issues: List<Issue>): List<IssueViewDTO> {
-        return issues.map { toIssueView(it) }
+        return issues.map { toIssueView(it, description = null) }
     }
 }

@@ -5,6 +5,8 @@ import io.spiralhouse.cycletime.domain.exceptions.IssueNotFoundException
 import io.spiralhouse.cycletime.domain.exceptions.ProjectNotFoundException
 import io.spiralhouse.cycletime.domain.exceptions.ValidationException
 import io.spiralhouse.cycletime.domain.repositories.ProjectRepository
+import io.spiralhouse.cycletime.domain.repositories.ProjectSummary
+import io.spiralhouse.cycletime.domain.repositories.Slice
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectStatus
 import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
@@ -45,6 +47,16 @@ class TenantScopedProjectRepository(
     override suspend fun findDeleted() = inner.findDeleted().visible()
     override suspend fun findDeletedBefore(cutoffDate: Instant) = inner.findDeletedBefore(cutoffDate).visible()
     override suspend fun exists(id: ProjectId) = id.value in tenancy.projects() && inner.exists(id)
+
+    override suspend fun keys(): Map<ProjectId, String> {
+        val mine = tenancy.projects()
+        return inner.keys().filterKeys { it.value in mine }
+    }
+
+    override suspend fun page(text: String?, offset: Int, limit: Int, among: Set<ProjectId>?): Slice<ProjectSummary> {
+        val mine = tenancy.projects().keys.mapTo(HashSet()) { ProjectId(it) }
+        return inner.page(text, offset, limit, among?.intersect(mine) ?: mine)
+    }
 
     override suspend fun save(project: Project) = tenancy.tx {
         val id = project.id.value

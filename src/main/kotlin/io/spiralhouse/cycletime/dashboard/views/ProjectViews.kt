@@ -74,11 +74,11 @@ fun FlowContent.overview(view: ProjectOverview, now: Instant) {
     view.project.description?.takeIf { it.isNotBlank() }?.let { p("prose") { +it } }
     progressLine(view.progress, "Progress of ${view.project.name}")
     nextTask(view)
-    if (view.started.isNotEmpty()) {
+    if (view.started.total > 0) {
         section {
             h2 { +"In progress" }
             ul("rows") {
-                view.started.forEach { (issue, worker) ->
+                view.started.items.forEach { (issue, worker) ->
                     issueRow(view.board, issue) {
                         span {
                             +when (worker) {
@@ -91,6 +91,7 @@ fun FlowContent.overview(view: ProjectOverview, now: Instant) {
                     }
                 }
             }
+            moreStarted(view)
         }
     }
     if (view.top.total > 0) {
@@ -117,6 +118,14 @@ fun FlowContent.overview(view: ProjectOverview, now: Instant) {
                 p { a(href = "${projectPath(view.project)}/issues") { +"And $hidden more. See all issues" } }
             }
         }
+    }
+}
+
+private fun FlowContent.moreStarted(view: ProjectOverview) {
+    val more = view.started.total - view.started.items.size
+    if (more > 0) {
+        val address = address("${projectPath(view.project)}/issues", "status" to "in_progress")
+        p { a(href = address) { +"And $more more. See all in progress" } }
     }
 }
 

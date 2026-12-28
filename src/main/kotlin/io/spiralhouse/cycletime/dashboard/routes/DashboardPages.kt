@@ -177,7 +177,8 @@ private suspend fun ApplicationCall.respondIssue(id: IssueId, outcome: Outcome? 
     val project = view.project
     val crumbs = listOf(Crumb("Projects", "/dashboard")) +
         listOfNotNull(project?.let { Crumb(it.name, projectPath(it)) })
-    val live = Live.of(this, issuePath(id)) { issueDetails(view, now) }
+    val from = request.queryParameters["from"]?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+    val live = Live.of(this, issuePath(id)) { issueDetails(view, now, from) }
     respondWith(live, Frame("$key ${view.issue.title}", crumbs), outcome)
 }
 

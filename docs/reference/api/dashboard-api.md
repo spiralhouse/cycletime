@@ -2,7 +2,7 @@
 title: "Dashboard REST API"
 type: reference
 domain: [api, dashboard]
-description: "Three read-only calls that return projects, the tree of tasks in a project, and the subtasks of a story as JSON"
+description: "Three read-only calls that return projects, the tree of tasks in a project, and the subtasks of a story as JSON, a page at a time"
 dependencies: []
 related: [rest-api-reference.md, ../../concepts/dashboard/dashboard-architecture-concept.md]
 keywords: [api, rest, dashboard, hierarchy, statistics]
@@ -11,11 +11,11 @@ last_updated: 2026-12-28
 
 # Dashboard REST API
 
-Three calls to read a whole project at once. To change something, use the [REST API](rest-api-reference.md). The dashboard pages do not use these calls.
+Three calls to read a project. To change something, use the [REST API](rest-api-reference.md). The dashboard pages do not use these calls.
 
 | Call | Returns |
 |---|---|
-| `GET /api/v1/dashboard` | All projects |
+| `GET /api/v1/dashboard` | Projects |
 | `GET /api/v1/dashboard/projects/{id}` | One project with its tree of tasks and totals |
 | `GET /api/v1/dashboard/stories/{id}/subtasks` | The subtasks of one story |
 
@@ -29,6 +29,10 @@ curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/api/v1/dashboard
 ```
 
 `cycletime status` shows the address if it is not this one.
+
+## Pages
+
+Each call takes `offset` and `limit` and returns 100 entries at most. The two calls that answer with a list give the total in the `X-Total-Count` header and, when there is more, the next address in the `Link` header. The tree of a project says it in `page`: `offset`, `limit`, `total` and `next`. The tree holds those issues and their parents; `statistics` count all of them. Issues carry no description here (`GET /api/v1/projects/{projectId}/issues/{issueId}` gives it), and the list of projects shows the first 200 characters of one.
 
 ## All projects
 

@@ -47,11 +47,14 @@ data class IssueDto(
         /**
          * Creates an IssueDto from a domain Issue entity.
          */
-        fun fromIssue(issue: Issue): IssueDto {
+        /** As a list carries it: without the description, which the list may not even have read. */
+        fun listed(issue: Issue): IssueDto = fromIssue(issue, description = null)
+
+        fun fromIssue(issue: Issue, description: String? = issue.description): IssueDto {
             return IssueDto(
                 id = issue.id,
                 title = OneLine.clean(issue.title),
-                description = issue.description,
+                description = description,
                 type = issue.type,
                 status = issue.status,
                 parentId = issue.parentId,
@@ -81,10 +84,11 @@ data class IssueListDto(
     val totalCount: Int
 ) {
     companion object {
-        fun fromIssues(issues: List<Issue>): IssueListDto {
+        /** [issues] as listed, a part of [total] of them. */
+        fun fromIssues(issues: List<Issue>, total: Int = issues.size): IssueListDto {
             return IssueListDto(
-                issues = issues.map { IssueDto.fromIssue(it) },
-                totalCount = issues.size
+                issues = issues.map { IssueDto.listed(it) },
+                totalCount = total
             )
         }
     }
@@ -119,20 +123,24 @@ data class IssueHierarchyExtendedDto(
     val issue: IssueDto,
     val parent: IssueDto?,
     val children: List<IssueDto>,
-    val totalDescendants: Int
+    val totalDescendants: Int,
+    /** [children] may be a part of them. */
+    val totalChildren: Int = children.size
 ) {
     companion object {
         fun fromIssueWithParentAndChildren(
             issue: Issue,
             parent: Issue?,
             children: List<Issue>,
-            totalDescendants: Int
+            totalDescendants: Int,
+            totalChildren: Int = children.size
         ): IssueHierarchyExtendedDto {
             return IssueHierarchyExtendedDto(
                 issue = IssueDto.fromIssue(issue),
-                parent = parent?.let { IssueDto.fromIssue(it) },
-                children = children.map { IssueDto.fromIssue(it) },
-                totalDescendants = totalDescendants
+                parent = parent?.let { IssueDto.listed(it) },
+                children = children.map { IssueDto.listed(it) },
+                totalDescendants = totalDescendants,
+                totalChildren = totalChildren
             )
         }
     }

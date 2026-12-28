@@ -4,7 +4,9 @@ import io.spiralhouse.cycletime.domain.entities.Issue
 import io.spiralhouse.cycletime.domain.exceptions.IssueNotFoundException
 import io.spiralhouse.cycletime.domain.exceptions.ProjectNotFoundException
 import io.spiralhouse.cycletime.domain.exceptions.ValidationException
+import io.spiralhouse.cycletime.domain.repositories.IssueQuery
 import io.spiralhouse.cycletime.domain.repositories.IssueRepository
+import io.spiralhouse.cycletime.domain.repositories.Slice
 import io.spiralhouse.cycletime.domain.valueobjects.IssueId
 import io.spiralhouse.cycletime.domain.valueobjects.IssueStatus
 import io.spiralhouse.cycletime.domain.valueobjects.IssueType
@@ -46,6 +48,40 @@ class TenantScopedIssueRepository(
         if (projectId.value in tenancy.projects()) inner.findByNumber(projectId, number) else null
 
     override suspend fun findAll() = tenancy.projects().keys.flatMap { inner.findByProject(ProjectId(it)) }
+
+    override suspend fun findOutlines(): List<Issue> = inner.findOutlines().visible()
+    override suspend fun findDeletedOutlines(): List<Issue> = inner.findDeletedOutlines().visible()
+
+    override suspend fun findByIds(ids: Collection<IssueId>) = inner.findByIds(ids).visible()
+
+    override suspend fun page(query: IssueQuery): Slice<Issue> {
+        val mine = tenancy.projects().keys.mapTo(HashSet()) { ProjectId(it) }
+        return inner.page(query.copy(among = query.among?.intersect(mine) ?: mine))
+    }
+
+    override suspend fun descriptionsContaining(projectId: ProjectId?, text: String): Set<IssueId> {
+        val mine = tenancy.projects().keys
+        val asked = if (projectId == null) mine else listOf(projectId.value).filter { it in mine }
+        return asked.flatMapTo(HashSet()) { inner.descriptionsContaining(ProjectId(it), text) }
+    }
+
+    override suspend fun issueCounts(projectIds: Collection<ProjectId>) = ownOnly(projectIds).let { own ->
+        val counts = inner.issueCounts(own)
+        projectIds.associateWith { counts[it] ?: 0 }
+    }
+
+    override suspend fun taskCounts(projectIds: Collection<ProjectId>) = ownOnly(projectIds).let { own ->
+        val counts = inner.taskCounts(own)
+        projectIds.associateWith { counts[it].orEmpty() }
+    }
+
+    override suspend fun labels(projectId: ProjectId): List<String> =
+        if (projectId.value in tenancy.projects()) inner.labels(projectId) else emptyList()
+
+    private suspend fun ownOnly(projectIds: Collection<ProjectId>): List<ProjectId> {
+        val mine = tenancy.projects()
+        return projectIds.filter { it.value in mine }
+    }
 
     override suspend fun save(issue: Issue) = tenancy.tx {
         check(listOf(issue))

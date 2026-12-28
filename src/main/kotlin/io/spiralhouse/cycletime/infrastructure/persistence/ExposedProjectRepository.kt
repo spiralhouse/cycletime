@@ -329,8 +329,20 @@ class ExposedProjectRepository(
             ?.toProject()
     }
 
-    override suspend fun page(text: String?, offset: Int, limit: Int): Slice<ProjectSummary> = dbQuery {
+    override suspend fun keys(): Map<ProjectId, String> = dbQuery {
+        ProjectsTable.select(ProjectsTable.id, ProjectsTable.key)
+            .mapNotNull { row -> row[ProjectsTable.key]?.let { ProjectId(row[ProjectsTable.id].value) to it } }
+            .toMap()
+    }
+
+    override suspend fun page(
+        text: String?,
+        offset: Int,
+        limit: Int,
+        among: Set<ProjectId>?
+    ): Slice<ProjectSummary> = dbQuery {
         val matching = ProjectsTable.selectAll().where { ProjectsTable.deletedAt.isNull() }
+        among?.let { ids -> matching.andWhere { ProjectsTable.id inList ids.map { it.value } } }
         text?.let {
             val pattern = containing(it.lowercase())
             matching.andWhere {
@@ -350,7 +362,8 @@ class ExposedProjectRepository(
                     name = it[ProjectsTable.name],
                     description = it[ProjectsTable.description],
                     status = ProjectStatus.fromString(it[ProjectsTable.status]),
-                    updatedAt = it[ProjectsTable.updatedAt]
+                    updatedAt = it[ProjectsTable.updatedAt],
+                    createdAt = it[ProjectsTable.createdAt]
                 )
             }
         Slice(rows, total)

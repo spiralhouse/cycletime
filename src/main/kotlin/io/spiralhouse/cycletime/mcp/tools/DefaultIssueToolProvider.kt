@@ -77,7 +77,7 @@ class DefaultIssueToolProvider(
             "get_issue",
             "Show task",
             "Show one issue in full.",
-            listOf(idParam, flag("includeDeleted")),
+            listOf(idParam, flag("includeDeleted"), integer("offset", "Skip in long lists")),
             workspaces,
             READ
         ) { args ->
@@ -87,7 +87,7 @@ class DefaultIssueToolProvider(
             } else {
                 null
             }
-            deleted?.let { describeDeleted(it) } ?: describe(id)
+            deleted?.let { describeDeleted(it) } ?: describe(id, offset(args))
         },
         tool(
             "list_issues",
@@ -171,7 +171,7 @@ class DefaultIssueToolProvider(
             "list_deleted_issues",
             "Deleted tasks",
             "Deleted issues.",
-            listOf(projectParam),
+            listOf(projectParam, integer("offset")),
             workspaces,
             READ
         ) { args ->
@@ -181,13 +181,15 @@ class DefaultIssueToolProvider(
             val deleted = issueService.listDeletedIssues().issues
                 .filter { projectId == null || it.projectId == projectId }
             val prefixes = issueService.prefixes()
+            val shown = deleted.drop(offset(args)).take(MAX_LIMIT)
             compact(
                 // An array even when empty: "none" must not look like a missing answer
-                "issues" to JsonArray(deleted.take(MAX_LIMIT).map { dto ->
+                "issues" to JsonArray(shown.map { dto ->
                     val prefix = dto.projectId?.let { prefixes[it] }
                     val key = if (prefix != null && dto.number != null) "$prefix-${dto.number}" else dto.id.value
                     compact("key" to key, "title" to dto.title, "deletedAt" to dto.deletedAt?.toString())
                 }),
+                "total" to deleted.size.takeIf { it > shown.size },
                 "live" to board.graph.byId.size.takeIf { deleted.isEmpty() }
             )
         }
@@ -219,8 +221,10 @@ class DefaultIssueToolProvider(
             compact(
                 "done" to board.key(result.issue),
                 "parentsDone" to board.keys(result.parentsDone),
-                "canceled" to board.keys(result.canceled),
-                "unblocked" to board.keys(result.unblocked),
+                "canceled" to board.keys(result.canceled.take(MAX_NAMED)),
+                "canceledTotal" to result.canceled.size.takeIf { it > MAX_NAMED },
+                "unblocked" to board.keys(result.unblocked.take(MAX_NAMED)),
+                "unblockedTotal" to result.unblocked.size.takeIf { it > MAX_NAMED },
                 "next" to next
             )
         },
@@ -357,10 +361,19 @@ class DefaultIssueToolProvider(
         )
     }
 
-    private suspend fun describe(id: IssueId): JsonObject {
+    private fun offset(args: Args): Int = (args.int("offset") ?: 0).coerceAtLeast(0)
+
+    /** One issue in full. Its lists of other issues start at [offset] and say how long they are. */
+    private suspend fun describe(id: IssueId, offset: Int): JsonObject {
         val board = issueService.board()
         val graph = board.graph
         val issue: Issue = graph.byId[id] ?: throw ValidationException("That issue is deleted")
+        val description = issueService.getIssue(id)?.description
+        val blockers = graph.blockers(issue)
+        val blocking = graph.blocking(issue).sortedWith(TaskGraph.projectOrder)
+        val children = graph.children(issue).sortedWith(TaskGraph.projectOrder)
+        fun <T> part(list: List<T>) = list.drop(offset).take(MAX_LIMIT)
+        fun total(list: List<*>) = list.size.takeIf { it > MAX_LIMIT }
         val heldNote = issueService.heldElsewhere(listOf(issue))[issue.id]
         return compact(
             "key" to board.key(issue),
@@ -374,11 +387,14 @@ class DefaultIssueToolProvider(
             "labels" to issue.labels,
             "position" to issue.position,
             "parent" to graph.ancestors(issue).firstOrNull()?.let { board.key(it) },
-            "description" to issue.description,
-            "blockedBy" to graph.blockers(issue).map { "${board.key(it)} ${it.status.name.lowercase()}" },
+            "description" to description,
+            "blockedBy" to part(blockers).map { "${board.key(it)} ${it.status.name.lowercase()}" },
+            "blockedByTotal" to total(blockers),
             "blocked" to issue.blockedReason,
-            "blocks" to board.keys(graph.blocking(issue).sortedWith(TaskGraph.projectOrder)),
-            "children" to graph.children(issue).sortedWith(TaskGraph.projectOrder).map { brief(board, it) },
+            "blocks" to board.keys(part(blocking)),
+            "blocksTotal" to total(blocking),
+            "children" to part(children).map { brief(board, it) },
+            "childrenTotal" to total(children),
             "claim" to heldNote,
             "ready" to (heldNote == null && graph.isReady(issue)).takeIf { it }
         )
@@ -413,6 +429,7 @@ class DefaultIssueToolProvider(
                     compact("key" to board.key(issue), "title" to issue.title, "deleted" to true)
                 }
             }))
+            if (page.total > page.issues.size) put("total", page.total)
             if (page.more) put("cursor", board.key(page.issues.last()))
         }
     }
@@ -453,5 +470,6 @@ class DefaultIssueToolProvider(
         const val DEFAULT_LIMIT = 25
         const val MAX_LIMIT = 100
         const val MAX_ITEMS = 200
+        const val MAX_NAMED = 50
     }
 }

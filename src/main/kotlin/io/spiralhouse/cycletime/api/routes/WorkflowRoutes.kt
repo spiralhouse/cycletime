@@ -4,6 +4,8 @@ import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.routing.*
 import io.spiralhouse.cycletime.api.dto.*
+import io.spiralhouse.cycletime.api.routes.common.following
+import io.spiralhouse.cycletime.api.routes.common.listPage
 import io.spiralhouse.cycletime.api.routes.common.*
 import io.spiralhouse.cycletime.api.validation.WorkflowValidation
 import io.spiralhouse.cycletime.application.dto.WorkflowDto
@@ -323,8 +325,16 @@ private fun Route.listWorkflowsRoute() {
         
         call.executeServiceCall {
             val service = call.service<WorkflowApplicationService>()
+            val page = call.listPage()
             val workflows = service.listWorkflows()
-            call.respondOk(WorkflowListResponse.fromWorkflowList(workflows))
+            val shown = workflows.drop(page.offset).take(page.limit)
+            call.respondOk(
+                WorkflowListResponse.fromWorkflowList(shown).copy(
+                    totalCount = workflows.size,
+                    offset = page.offset,
+                    next = call.following(page, workflows.size)
+                )
+            )
         }
     }
 }

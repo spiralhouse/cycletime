@@ -305,9 +305,11 @@ fun activityPage(
     signedIn: SignedIn,
     membership: TeamMembership,
     entries: List<AuditEntry>,
-    members: List<Member>
+    members: List<Member>,
+    total: Long
 ): String = page("Activity: ${membership.team.name}", signedIn.user.login) {
     teamNav(membership.team.id)
+    if (total > entries.size) p { +"The ${entries.size} most recent of $total entries." }
     val logins = members.associate { it.user.id to it.user.login }
     table {
         thead {

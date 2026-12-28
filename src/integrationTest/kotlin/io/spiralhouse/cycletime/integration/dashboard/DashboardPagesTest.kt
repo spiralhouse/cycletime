@@ -258,7 +258,7 @@ class DashboardPagesTest : StringSpec({
             )
             taken.status shouldBe HttpStatusCode.Found
             status(issue.id.value) shouldBe IssueStatus.TODO
-            issues.board().graph.byId.getValue(issue.id).description!! shouldContain "I will do this myself"
+            issues.getIssue(issue.id)!!.description!! shouldContain "I will do this myself"
         }
     }
 
