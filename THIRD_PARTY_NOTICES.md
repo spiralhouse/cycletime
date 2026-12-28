@@ -8,7 +8,8 @@ Copyright 2014-2021 JetBrains s.r.o and contributors. Apache License, Version 2.
 From Ktor 3.3.5, module `ktor-http-cio`, https://github.com/ktorio/ktor.
 
 Changed by Spiral House: in `parseHttpBody`, a chunked body that cannot be parsed, and a body whose
-end cannot be known, fail with an `IOException`. The head of the copy, `src/main/kotlin/io/ktor/http/cio/HttpBody.kt`, says why.
+end cannot be known, fail with an `IOException`; in `expectHttpBody`, a request with both
+`Content-Length` and `Transfer-Encoding` is refused. The head of the copy, `src/main/kotlin/io/ktor/http/cio/HttpBody.kt`, says why.
 
 ## Apache License, Version 2.0
 

@@ -12,7 +12,9 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import io.ktor.utils.io.readRemaining
+import kotlinx.io.readString
 import io.kotest.assertions.withClue
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import io.ktor.server.routing.get
 import java.util.concurrent.atomic.AtomicInteger
@@ -97,6 +99,46 @@ class SingleWriterTest : StringSpec({
                 answers shouldNotContain "smuggled"
             }
             reached.get() shouldBe 0
+        } finally {
+            server.stop(0, 0)
+        }
+    }
+
+    "a request with both a length and a transfer encoding never reaches the application" {
+        val reached = AtomicInteger()
+        val server = embeddedServer(CIO, port = 0, host = "127.0.0.1") {
+            routing {
+                post("/body") {
+                    reached.incrementAndGet()
+                    call.respondText(call.receiveChannel().readRemaining().readString())
+                }
+            }
+        }.start()
+        try {
+            val port = server.engine.resolvedConnectors().first().port
+            fun answerTo(headers: String, body: String) = Socket("127.0.0.1", port).use {
+                it.soTimeout = PATIENCE
+                it.getOutputStream().write("POST /body HTTP/1.1\r\nHost: x\r\n$headers\r\n\r\n$body".toByteArray())
+                it.getInputStream().readBytes().decodeToString()
+            }
+            val chunked = "2\r\nhi\r\n0\r\n\r\n"
+            val next = "POST /body HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n"
+            // Whether the length agrees with the chunks or not, and whatever the encoding is called.
+            for ((headers, body) in listOf(
+                "Content-Length: 2\r\nTransfer-Encoding: chunked" to chunked,
+                "Transfer-Encoding: chunked\r\nContent-Length: 12" to chunked,
+                "Content-Length: 2\r\nTransfer-Encoding: identity" to "hi"
+            )) withClue(headers) {
+                val answers = answerTo(headers, body + next)
+                answers shouldStartWith "HTTP/1.0 400"
+                Regex("HTTP/1\\.[01] \\d{3}").findAll(answers).count() shouldBe 1
+            }
+            reached.get() shouldBe 0
+
+            // Either of the two alone is as welcome as ever.
+            answerTo("Connection: close\r\nContent-Length: 2", "hi").substringAfter("\r\n\r\n") shouldBe "hi"
+            answerTo("Connection: close\r\nTransfer-Encoding: chunked", chunked) shouldContain "hi"
+            reached.get() shouldBe 2
         } finally {
             server.stop(0, 0)
         }
