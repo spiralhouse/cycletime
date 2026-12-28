@@ -50,7 +50,7 @@ import org.slf4j.LoggerFactory
 @ThreadSafe // Documenting thread-safety guarantee
 class ExposedWorkflowRepository(
     timeProvider: TimeProvider = SystemTimeProvider(),
-    database: Database? = null
+    database: Database
 ) : BaseExposedRepository(timeProvider, database), WorkflowRepository {
 
     companion object {

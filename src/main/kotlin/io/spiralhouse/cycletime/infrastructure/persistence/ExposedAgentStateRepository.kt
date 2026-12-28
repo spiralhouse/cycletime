@@ -16,7 +16,7 @@ import org.jetbrains.exposed.sql.update
 @ThreadSafe
 class ExposedAgentStateRepository(
     timeProvider: TimeProvider = SystemTimeProvider(),
-    database: Database? = null
+    database: Database
 ) : BaseExposedRepository(timeProvider, database), AgentStateRepository {
 
     override suspend fun projectForWorkspace(path: String): ProjectId? = dbQuery {

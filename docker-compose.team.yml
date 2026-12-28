@@ -8,15 +8,24 @@ name: cycletime-team
 
 services:
   proxy:
-    image: haproxy:lts-alpine
+    # Pinned; the guide says how to move to a newer one.
+    image: haproxy:3.4.10-alpine@sha256:eb760ad68bff4bef110822057c299adf13919dcf21bcd4883e16516e8c7f9388
     restart: unless-stopped
     ports:
       - "${CYCLETIME_HTTP_PORT:-80}:80"
       - "${CYCLETIME_HTTPS_PORT:-443}:443"
     volumes:
       - ./deploy/team/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
-      # The certificate followed by its private key, in one file.
-      - ${CYCLETIME_TLS_PEM:-./deploy/team/tls/site.pem}:/usr/local/etc/haproxy/site.pem:ro
+      # A folder holding site.pem: the certificate followed by its private key.
+      - type: bind
+        source: ${CYCLETIME_TLS_DIR:-./deploy/team/tls/proxy}
+        target: /usr/local/etc/haproxy/tls
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      # Connections one address may hold open at once. A whole office can share an address.
+      CYCLETIME_CONNECTIONS_PER_ADDRESS: ${CYCLETIME_CONNECTIONS_PER_ADDRESS:-1000}
     ulimits:
       nofile: 20000
     networks: [public, internal]
@@ -30,6 +39,7 @@ services:
     environment:
       CYCLETIME_MODE: team
       CYCLETIME_TRUST_PROXY: "true"
+      HOST: cycletime-listen
       # Most of the 512 MB for the heap, and a restart instead of limping on if it runs out.
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError"
       CYCLETIME_BASE_URL: ${CYCLETIME_BASE_URL:?set CYCLETIME_BASE_URL to the https address people use}
@@ -42,8 +52,14 @@ services:
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
     volumes:
       - cycletime-data:/app/data
-    # No published ports. "outbound" lets it reach GitHub and Stripe; nothing comes in that way.
-    networks: [internal, outbound]
+    # No published ports. "outbound" lets it reach GitHub and Stripe; nothing comes in that way,
+    # because HOST names an address it has on "internal" only.
+    networks:
+      internal:
+        aliases: [cycletime-listen]
+      outbound:
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://cycletime-listen:47821/health"]
 
 networks:
   public:

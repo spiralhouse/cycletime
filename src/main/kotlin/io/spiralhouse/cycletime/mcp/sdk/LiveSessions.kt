@@ -1,0 +1,42 @@
+package io.spiralhouse.cycletime.mcp.sdk
+
+private const val REMEMBERED_ENDED = 10_000
+
+/**
+ * Who holds which MCP session on a shared server. Nobody is refused for holding too many: the
+ * session idle longest is ended instead, the caller's own when they are over their share, and
+ * that of whoever holds most when the server is full.
+ */
+class LiveSessions(private val perCaller: Int, private val total: Int) {
+    /** Each caller's sessions, the one idle longest first. */
+    private val held = HashMap<String, LinkedHashSet<String>>()
+    private val owners = HashMap<String, String>()
+    private val ended = LinkedHashSet<String>()
+
+    /** Notes that [caller] has just used [session] and returns the sessions to end for it. */
+    @Synchronized
+    fun used(caller: String, session: String): List<String> {
+        if (owners.getOrPut(session) { caller } != caller) return emptyList()
+        val own = held.getOrPut(caller) { LinkedHashSet() }
+        own.remove(session)
+        own.add(session)
+        val over = mutableListOf<String>()
+        while (own.size > perCaller) over += end(caller)
+        while (owners.size > total) over += end(held.maxBy { it.value.size }.key)
+        return over
+    }
+
+    @Synchronized
+    fun hasEnded(session: String): Boolean = session in ended
+
+    private fun end(caller: String): String {
+        val own = held.getValue(caller)
+        val session = own.first()
+        own.remove(session)
+        if (own.isEmpty()) held.remove(caller)
+        owners.remove(session)
+        ended.add(session)
+        if (ended.size > REMEMBERED_ENDED) ended.remove(ended.first())
+        return session
+    }
+}

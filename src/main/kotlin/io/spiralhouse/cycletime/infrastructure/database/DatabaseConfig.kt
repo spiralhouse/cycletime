@@ -3,9 +3,7 @@ package io.spiralhouse.cycletime.infrastructure.database
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import io.spiralhouse.cycletime.infrastructure.logging.ExceptionLogger
-import kotlinx.coroutines.Dispatchers
 import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.transactions.experimental.newSuspendedTransaction
 import org.slf4j.LoggerFactory
 
 // Table registry for centralized table management
@@ -210,8 +208,5 @@ class DatabaseConfig(
             logger.info("Database connection closed")
         }
     }
-
-    suspend fun <T> dbQuery(block: suspend () -> T): T =
-        newSuspendedTransaction(Dispatchers.IO) { block() }
 }
 

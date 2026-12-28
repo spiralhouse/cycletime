@@ -76,8 +76,13 @@ Test files are under `src/integrationTest/kotlin/io/spiralhouse/cycletime/`.
   compose file therefore puts HAProxy in front and publishes no port of the server. Without a proxy,
   at 512 MB, 5,000 to 15,000 half-sent connections exhaust the heap or the open-file limit.
   `scripts/test-team-compose.sh` checks the shipped set-up.
-- The proxy takes 8000 connections in all. Someone with about 80 addresses can hold them, and new
-  connections then wait up to 10 s.
+- One address may hold 1,000 connections (an office shares one) and is cut off at 1,100. The proxy
+  takes 8,000 in all, so eight addresses can fill it; new connections then wait up to 10 s.
+- MCP sessions are limited per signed-in person: 120 new a minute and 100 held, 10,000 held on the
+  server. Past a limit the one idle longest is ended, from whoever holds most, and nobody is
+  refused. The count is kept in memory and starts again with the server.
+- CycleTime listens only on its network with the proxy. Whoever can attach a container there, or
+  controls the Docker daemon, reaches it around the proxy, so the host must run no untrusted workload.
 - `/health` counts uncollected garbage as memory in use and can answer 503 long after a burst.
 - Slow uploads to the webhook paths themselves can still use up the webhook allowance, so that
   webhooks over 16 KB get 429 or 503 for up to 10 s at a time.

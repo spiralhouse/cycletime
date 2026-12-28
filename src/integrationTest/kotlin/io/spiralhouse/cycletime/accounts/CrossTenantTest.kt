@@ -1,6 +1,9 @@
 package io.spiralhouse.cycletime.accounts
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.ints.shouldBeGreaterThan
+import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
@@ -239,6 +242,27 @@ class CrossTenantTest : StringSpec({
             }
             result(b, "issue_list_issues").toString() shouldContain "zebra task 3"
             result(a, "issue_complete_issue", "id" to a.issueKeys[0]).toString() shouldContain "ant task 2"
+        }
+    }
+
+    "each person has their own allowance of new agent sessions" {
+        server { a, b ->
+            // Behind a proxy everyone has one address, so an address cannot be what is counted.
+            val opened = mutableListOf<String>()
+            while (opened.size < 121) {
+                a.session = null
+                if (runCatching { rpc(a, "ping", json()) }.isFailure) break
+                opened += a.session!!
+            }
+            opened.size shouldBeLessThan 120
+            opened.size shouldBeGreaterThan 100
+            // Holding too many ends the one idle longest, and says so in a way a client acts on.
+            a.session = opened.first()
+            shouldThrow<IllegalStateException> { rpc(a, "ping", json()) }.message shouldContain "404"
+            a.session = opened.last()
+            rpc(a, "ping", json())
+            b.session = null
+            rpc(b, "ping", json())
         }
     }
 

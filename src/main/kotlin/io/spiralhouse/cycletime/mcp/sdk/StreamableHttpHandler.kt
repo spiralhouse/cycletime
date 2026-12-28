@@ -14,6 +14,7 @@ import io.spiralhouse.cycletime.application.context.currentRequestContext
 import io.spiralhouse.cycletime.application.exceptions.ApplicationException
 import io.spiralhouse.cycletime.domain.exceptions.DomainException
 import io.spiralhouse.cycletime.domain.services.BuildInfo
+import io.spiralhouse.cycletime.infrastructure.auth.signedIn
 import io.spiralhouse.cycletime.infrastructure.metrics.MCPMetrics
 import io.spiralhouse.cycletime.mcp.resources.exceptions.ResourceNotFoundException
 import io.spiralhouse.cycletime.mcp.tools.ToolHandler
@@ -56,6 +57,14 @@ class StreamableHttpHandler(
     private val config: StreamableHttpConfig = StreamableHttpConfig(),
     private val onSessionEnd: suspend (String) -> Unit = {}
 ) {
+    private val liveSessions = LiveSessions(config.maxSessionsPerCaller, config.maxSessions)
+
+    /** Ends what [sessionId]'s use pushes over the limits. A local server has none. */
+    private suspend fun count(call: ApplicationCall, sessionId: String) {
+        val person = call.signedIn?.takeUnless { it.isLocalOwner } ?: return
+        liveSessions.used(person.userId, sessionId).forEach { sessionManager.endSession(it) }
+    }
+
     companion object {
         private val logger = LoggerFactory.getLogger(StreamableHttpHandler::class.java)
         private val json = Json {
@@ -489,6 +498,11 @@ class StreamableHttpHandler(
                     null
                 }
 
+                if (session == null && liveSessions.hasEnded(sessionId)) {
+                    // 404 tells a client to start a new session; 401 would tell it to sign in again.
+                    return call.respond(HttpStatusCode.NotFound, mapOf("error" to "Session has ended"))
+                }
+
                 if (session == null) {
                     // Invalid or expired session ID
                     logger.warn("Invalid session ID rejected: $sessionId (method: $method)")
@@ -498,12 +512,14 @@ class StreamableHttpHandler(
                     ))
                 }
                 logger.debug("Validated existing session: $sessionId")
+                count(call, sessionId)
             } else {
                 // No session ID provided - create new session with rate limiting
                 // Security: Rate limiting prevents session flooding attacks
-                val clientIp = call.request.local.remoteHost
+                // Counted per signed-in person: behind a proxy every caller has the proxy's address.
+                val clientIp = call.signedIn?.userId ?: call.request.local.remoteHost
                 if (!canCreateSession(clientIp)) {
-                    logger.warn("Session creation rate limit exceeded for IP: $clientIp")
+                    logger.warn("Session creation rate limit exceeded for: $clientIp")
                     return call.respond(HttpStatusCode.TooManyRequests, mapOf(
                         "error" to "Too many session creation requests",
                         "details" to "Please wait before creating a new session"
@@ -514,7 +530,8 @@ class StreamableHttpHandler(
                 val newSession = sessionManager.getOrCreateSession(UUID.randomUUID().toString())
                 sessionId = newSession.sessionKey.value
                 recordSessionCreation(clientIp)
-                logger.info("Created new session: $sessionId (method: $method, IP: $clientIp)")
+                count(call, sessionId)
+                logger.info("Created new session: $sessionId (method: $method, caller: $clientIp)")
             }
 
             // 7. Business Logic: Process through MCP SDK
@@ -820,6 +837,8 @@ class StreamableHttpHandler(
  * @property maxRequestBodySize Maximum request body size in bytes (default 1MB)
  * @property sessionCreationMaxPerWindow Maximum session creations per time window per IP
  * @property sessionCreationWindowMs Time window for rate limiting in milliseconds (default 60 seconds)
+ * @property maxSessionsPerCaller Sessions one signed-in person may hold; see [LiveSessions]
+ * @property maxSessions Sessions all signed-in people may hold together
  */
 data class StreamableHttpConfig(
     val allowNullOrigin: Boolean = true,  // For localhost development
@@ -829,7 +848,9 @@ data class StreamableHttpConfig(
     ),
     val maxRequestBodySize: Long = 1_000_000,  // 1MB default (prevents DoS)
     val sessionCreationMaxPerWindow: Int = 5,  // Max 5 sessions per window
-    val sessionCreationWindowMs: Long = 60_000  // 60 second window
+    val sessionCreationWindowMs: Long = 60_000,  // 60 second window
+    val maxSessionsPerCaller: Int = 100,
+    val maxSessions: Int = 10_000
 )
 
 /**

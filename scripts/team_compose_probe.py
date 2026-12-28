@@ -3,8 +3,15 @@
 probe HOST SECONDS TOKEN   once a second, GET /health and a signed-in tool call over https
 hold HOST PORT COUNT SECONDS [plain]
                            keeps COUNT half-sent connections open, replacing those the server drops
+office HOST SECONDS TOKEN  50 people behind one address, each with 19 open connections, at work;
+                           person n signs in with TOKEN followed by n
+limit HOST LIMIT TOKEN     what a caller gets with more than LIMIT connections open, and far more
+slow HOST COUNT            anonymous request bodies larger than the proxy's buffer, sent slowly
+                           to the billing webhook, which reads up to 1 MB from anyone
+spoof HOST                 whether a caller can pass for another address with X-Forwarded-For
 """
 import asyncio
+import collections
 import json
 import ssl
 import sys
@@ -87,7 +94,180 @@ async def hold(host, port, count, seconds, plain):
     print(f"  attacker: {count} connections wanted, at most {opened[1]} open at once")
 
 
-if sys.argv[1] == "probe":
+async def read_answer(reader):
+    head = (await reader.readuntil(b"\r\n\r\n")).decode().lower()
+    status = int(head.split()[1])
+    if "content-length:" in head:
+        await reader.readexactly(int(head.split("content-length:")[1].split()[0]))
+    elif "chunked" in head:
+        while True:
+            size = int((await reader.readline()).strip(), 16)
+            await reader.readexactly(size + 2)
+            if size == 0:
+                break
+    elif status not in (202, 204):
+        await reader.read()
+    return status, head
+
+
+def connect(host, port=443):
+    return asyncio.wait_for(asyncio.open_connection(host, port, ssl=CONTEXT, server_hostname=NAME), 10)
+
+
+async def office(host, seconds, token):
+    # A heavy user each: five agent sessions at three connections, and four for the browser.
+    people, sessions, each = 50, 5, 3
+    browser = 4
+    end = time.monotonic() + seconds
+    counts = {"requests": 0, "open": 0, "most": 0}
+    failures = collections.Counter()
+    slowest = [0.0]
+
+    def post(person, session, method, params):
+        body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+        named = f"Mcp-Session-Id: {session}\r\n" if session else ""
+        return (f"POST /mcp HTTP/1.1\r\nHost: {NAME}\r\nAuthorization: Bearer {token}{person}\r\n{named}"
+                f"Accept: application/json\r\nContent-Type: application/json\r\n"
+                f"X-CycleTime-Workspace: /work/proof{person}\r\nContent-Length: {len(body)}\r\n\r\n{body}").encode()
+
+    async def connection(number, request):
+        writer = None
+        while time.monotonic() < end:
+            started = time.monotonic()
+            try:
+                if writer is None:
+                    reader, writer = await connect(host)
+                    counts["open"] += 1
+                    counts["most"] = max(counts["most"], counts["open"])
+                writer.write(request)
+                status, _ = await asyncio.wait_for(read_answer(reader), 10)
+                if status != 200:
+                    failures[status] += 1
+                slowest[0] = max(slowest[0], time.monotonic() - started)
+                counts["requests"] += 1
+                await asyncio.sleep(8)  # inside the proxy's 10 s keep-alive
+            except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError) as error:
+                failures[type(error).__name__] += 1
+                counts["requests"] += 1
+                if writer is not None:
+                    writer.close()
+                    counts["open"] -= 1
+                    writer = None
+                await asyncio.sleep(1)
+
+    async def agent(person, number):
+        await asyncio.sleep((person * sessions + number) % 250 / 250 * 30)  # arriving over 30 s
+        hello = post(person, None, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                                  "clientInfo": {"name": "proof", "version": "1"}})
+        reader, writer = await connect(host)
+        writer.write(hello)
+        status, head = await asyncio.wait_for(read_answer(reader), 10)
+        writer.close()
+        session = head.split("mcp-session-id:")[1].split()[0] if "mcp-session-id:" in head else None
+        if status != 200 or session is None:
+            failures[f"initialize {status}"] += 1
+            return
+        work = post(person, session, "tools/call", {"name": "project_list_projects", "arguments": {}})
+        ping = post(person, session, "ping", {})
+        await asyncio.gather(*(connection(n, work if n == 0 else ping) for n in range(each)))
+
+    health = f"GET /health HTTP/1.1\r\nHost: {NAME}\r\n\r\n".encode()
+
+    async def tab(number):
+        await asyncio.sleep(number / (people * browser) * 30)
+        await connection(number, health)
+
+    await asyncio.gather(
+        *(agent(person, number) for person in range(1, people + 1) for number in range(sessions)),
+        *(tab(n) for n in range(people * browser)))
+    print(f"  office: {people} people, {counts['most']} connections open at once, "
+          f"{counts['requests']} requests, {sum(failures.values())} failed, slowest {slowest[0]:.2f}s" +
+          (f" {dict(failures)}" if failures else ""))
+    sys.exit(0 if not failures and counts["most"] == people * (sessions * each + browser) else 1)
+
+
+async def limit(host, allowed, token):
+    held = []
+
+    async def fill(up_to):
+        while len(held) < up_to:
+            batch = await asyncio.gather(*(connect(host) for _ in range(min(100, up_to - len(held)))),
+                                         return_exceptions=True)
+            held.extend(pair for pair in batch if not isinstance(pair, BaseException))
+            if any(isinstance(pair, BaseException) for pair in batch):
+                return
+
+    async def ask_once():
+        started = time.monotonic()
+        try:
+            answer = await asyncio.wait_for(ask(host, 443, tool(token, "project_list_projects", {})), 10)
+        except (OSError, asyncio.TimeoutError) as error:
+            answer = f"closed ({type(error).__name__})"
+        return answer, time.monotonic() - started
+
+    await fill(allowed + 5)
+    over, took = await ask_once()
+    print(f"  {len(held)} open: {over.splitlines()[0] if over else 'closed'} after {took:.2f}s: "
+          f"{over.split(chr(13) + chr(10) * 1)[-1].strip()[:80]}")
+    ok = over.startswith("HTTP/1.1 429") and "CYCLETIME_CONNECTIONS_PER_ADDRESS" in over and took < 3
+    await fill(allowed + 200)
+    far, took = await ask_once()
+    print(f"  {len(held)} open: {far.splitlines()[0] if far else 'closed'} after {took:.2f}s")
+    ok = ok and len(held) <= allowed + 100 and not far.startswith("HTTP/1.1 200") and took < 3
+    sys.exit(0 if ok else 1)
+
+
+async def slow(host, count):
+    async def one():
+        started = time.monotonic()
+        try:
+            reader, writer = await connect(host)
+            writer.write(f"POST /billing/webhook HTTP/1.1\r\nHost: {NAME}\r\nContent-Type: application/json\r\n"
+                         f"Content-Length: 1000000\r\n\r\n".encode() + b" " * 40000)
+
+            async def drip():
+                while True:
+                    await asyncio.sleep(1)
+                    writer.write(b" " * 100)
+
+            dripping = asyncio.create_task(drip())
+            try:
+                status, _ = await asyncio.wait_for(read_answer(reader), 30)
+            finally:
+                dripping.cancel()
+                writer.close()
+        except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError) as error:
+            status = type(error).__name__
+        return status, time.monotonic() - started
+
+    results = await asyncio.gather(*(one() for _ in range(count)))
+    statuses = sorted({str(status) for status, _ in results})
+    print("  slow 1 MB bodies: " + ", ".join(
+        f"{sum(str(s) == code for s, _ in results)} x {code}" for code in statuses) +
+        f", longest held {max(took for _, took in results):.1f}s")
+    sys.exit(0 if set(statuses) <= {"408", "429", "503"} and "408" in statuses
+             and max(took for _, took in results) < 15 else 1)
+
+
+async def spoof(host):
+    statuses = []
+    for number in range(40):
+        request = (f"GET /sign-in/callback HTTP/1.1\r\nHost: {NAME}\r\nX-Forwarded-For: 10.1.{number}.1\r\n"
+                   f"Forwarded: for=10.2.{number}.1\r\nConnection: close\r\n\r\n").encode()
+        statuses.append((await asyncio.wait_for(ask(host, 443, request), 10)).split()[1])
+    print(f"  40 sign-ins claiming 40 addresses: {statuses.count('429')} refused as one address")
+    sys.exit(0 if "429" in statuses else 1)
+
+
+if sys.argv[1] == "office":
+    asyncio.run(office(sys.argv[2], float(sys.argv[3]), sys.argv[4]))
+elif sys.argv[1] == "limit":
+    asyncio.run(limit(sys.argv[2], int(sys.argv[3]), sys.argv[4]))
+elif sys.argv[1] == "slow":
+    asyncio.run(slow(sys.argv[2], int(sys.argv[3])))
+elif sys.argv[1] == "spoof":
+    asyncio.run(spoof(sys.argv[2]))
+elif sys.argv[1] == "probe":
     asyncio.run(probe(sys.argv[2], float(sys.argv[3]), sys.argv[4]))
 else:
     asyncio.run(hold(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), float(sys.argv[5]), "plain" in sys.argv))
