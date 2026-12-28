@@ -3,6 +3,7 @@ package io.spiralhouse.cycletime.accounts
 import io.ktor.http.HttpHeaders
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.routing.Route
+import java.security.MessageDigest
 import io.spiralhouse.cycletime.accounts.oauth.ClientMetadataFetcher
 import io.spiralhouse.cycletime.accounts.oauth.HttpClientMetadataFetcher
 import io.spiralhouse.cycletime.accounts.oauth.OAuthService
@@ -11,6 +12,7 @@ import io.spiralhouse.cycletime.accounts.oauth.oauthRoutes
 import io.spiralhouse.cycletime.accounts.web.GitHubIdentity
 import io.spiralhouse.cycletime.accounts.web.WebAuth
 import io.spiralhouse.cycletime.accounts.web.accountRoutes
+import io.spiralhouse.cycletime.accounts.web.clientAddress
 import io.spiralhouse.cycletime.accounts.web.signInRoutes
 import io.spiralhouse.cycletime.billing.BillingService
 import io.spiralhouse.cycletime.billing.StripeClient
@@ -24,6 +26,7 @@ import io.spiralhouse.cycletime.infrastructure.auth.RequestAuthenticator
 import io.spiralhouse.cycletime.infrastructure.auth.Security
 import io.spiralhouse.cycletime.application.context.Principal
 import org.jetbrains.exposed.sql.Database
+import org.slf4j.LoggerFactory
 
 /**
  * Everything a team server adds: the account, OAuth and billing services, how requests are
@@ -71,7 +74,15 @@ class TeamServer(
     }
 
     fun secure(security: Security) {
+        if (config.secureCookies && !config.trustProxy) {
+            // This server speaks plain HTTP, so an https address means something in front of it.
+            LoggerFactory.getLogger(TeamServer::class.java).warn(
+                "CYCLETIME_BASE_URL is https but CYCLETIME_TRUST_PROXY is not true: behind a proxy, all " +
+                    "callers share one rate limit. Set it if your proxy adds X-Forwarded-For."
+            )
+        }
         security.addAuthenticator(RequestAuthenticator(::authenticate))
+        security.clientAddress = { it.clientAddress(config) }
         security.challenge = { call ->
             bearerChallenge(config, invalidToken = call.request.headers[HttpHeaders.Authorization] != null)
         }
@@ -80,6 +91,14 @@ class TeamServer(
             .forEach(security::allowPublic)
         listOf("/sign-in/", "/teams/", "/invite/", "/oauth/", "/.well-known/")
             .forEach(security::allowPublicPrefix)
+
+        // Metrics cover every team, so no member reads them: only whoever holds the operator's token.
+        security.allowPublic("/metrics")
+        security.mayReadMetrics = { call ->
+            val expected = config.metricsToken?.let { "Bearer $it".toByteArray() }
+            val sent = call.request.headers[HttpHeaders.Authorization].orEmpty().toByteArray()
+            expected != null && MessageDigest.isEqual(sent, expected)
+        }
     }
 
     fun routes(route: Route) = with(route) {

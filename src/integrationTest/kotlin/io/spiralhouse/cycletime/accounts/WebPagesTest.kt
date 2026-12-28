@@ -18,6 +18,13 @@ private fun io.ktor.client.statement.HttpResponse.sessionCookie(): String? =
     headers.getAll(HttpHeaders.SetCookie)?.firstOrNull { it.startsWith("ct_session=") }
 
 class WebPagesTest : StringSpec({
+    "serve names every missing team setting, the public address included" {
+        val named = io.spiralhouse.cycletime.missingTeamSettings(emptyMap()).joinToString()
+        listOf("CYCLETIME_BASE_URL", "SESSION_SECRET", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET").forEach {
+            named shouldContain it
+        }
+    }
+
     lateinit var f: TeamFixture
 
     beforeEach { f = TeamFixture() }

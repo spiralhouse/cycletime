@@ -10,7 +10,9 @@ data class TeamModeConfig(
     /** Set behind a reverse proxy, so rate limits see the caller's address and not the proxy's. */
     val trustProxy: Boolean = false,
     /** GitHub logins that may create teams; `*` for anyone. Empty: only the server's first team. */
-    val teamCreators: Set<String> = emptySet()
+    val teamCreators: Set<String> = emptySet(),
+    /** Lets the operator read /metrics; without it nobody can. */
+    val metricsToken: String? = null
 ) {
     /** The canonical URL of the MCP endpoint, which every agent token is issued for. */
     val mcpResource: String get() = "$baseUrl/mcp"
@@ -38,6 +40,10 @@ data class TeamModeConfig(
             if (secret.isNotEmpty() && secret.length < MIN_SECRET) {
                 problems += "SESSION_SECRET must be at least $MIN_SECRET characters"
             }
+            val metricsToken = env("CYCLETIME_METRICS_TOKEN")?.takeIf { it.isNotBlank() }
+            if (metricsToken != null && metricsToken.length < MIN_SECRET) {
+                problems += "CYCLETIME_METRICS_TOKEN must be at least $MIN_SECRET characters"
+            }
             require(problems.isEmpty()) { "Team mode cannot start: ${problems.joinToString("; ")}" }
             val hosts = env("CYCLETIME_OAUTH_CLIENT_HOSTS").orEmpty().split(',')
                 .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
@@ -46,7 +52,8 @@ data class TeamModeConfig(
             return TeamModeConfig(
                 baseUrl, secret, clientId, clientSecret, hosts,
                 trustProxy = env("CYCLETIME_TRUST_PROXY")?.trim()?.lowercase() == "true",
-                teamCreators = creators
+                teamCreators = creators,
+                metricsToken = metricsToken
             )
         }
     }

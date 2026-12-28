@@ -256,11 +256,24 @@ fun Route.oauthRoutes(
 ) {
     val authorize = AuthorizeEndpoint(config, oauth, accounts, auth)
 
-    suspend fun ApplicationCall.limited(limit: RateLimiter, bucket: String): Boolean {
-        if (limit.allow("$bucket:${clientAddress(config)}")) return false
+    suspend fun ApplicationCall.refuseOver(limit: RateLimiter, key: String): Boolean {
+        if (limit.allow(key)) return false
         response.header(HttpHeaders.RetryAfter, "60")
         respondOAuthError("temporarily_unavailable", "Too many requests", HttpStatusCode.TooManyRequests)
         return true
+    }
+
+    suspend fun ApplicationCall.limited(limit: RateLimiter, bucket: String) =
+        refuseOver(limit, "$bucket:${clientAddress(config)}")
+
+    /**
+     * Whoever holds a token or code this server issued is counted by their own sign-in, so that
+     * callers sharing an address (or a proxy's) cannot use up each other's refreshes. The client id
+     * would not tell them apart: every Claude Code install sends the same one.
+     */
+    suspend fun ApplicationCall.limitedByGrant(secret: String?, bucket: String): Boolean {
+        val grant = secret?.let { oauth.grantOf(it) } ?: return limited(limiter, bucket)
+        return refuseOver(limiter, "$bucket-grant:$grant")
     }
 
     metadataRoutes(config)
@@ -278,13 +291,14 @@ fun Route.oauthRoutes(
     }
 
     post("/oauth/token") {
-        if (!call.limited(limiter, "token")) call.handleToken(oauth, call.receiveParameters())
+        val form = call.receiveParameters()
+        if (!call.limitedByGrant(form["refresh_token"] ?: form["code"], "token")) call.handleToken(oauth, form)
     }
 
     post("/oauth/revoke") {
-        if (call.limited(limiter, "revoke")) return@post
         val form = call.receiveParameters()
         val token = form["token"]
+        if (call.limitedByGrant(token, "revoke")) return@post
         val clientId = form["client_id"]
         if (token == null || clientId == null) {
             call.respondOAuthError("invalid_request", "token and client_id are required")

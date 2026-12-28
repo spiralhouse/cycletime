@@ -39,6 +39,7 @@ class ServerContext(
 fun missingTeamSettings(env: Map<String, String> = System.getenv()): List<String> {
     fun absent(name: String) = env[name].isNullOrBlank()
     return buildList {
+        if (absent("CYCLETIME_BASE_URL")) add("CYCLETIME_BASE_URL is not set (the address people use, https://...)")
         if (absent("GITHUB_CLIENT_ID")) add("GITHUB_CLIENT_ID is not set (your GitHub OAuth app's client id)")
         if (absent("GITHUB_CLIENT_SECRET")) add("GITHUB_CLIENT_SECRET is not set (your GitHub OAuth app's secret)")
         val secret = env["SESSION_SECRET"].orEmpty()

@@ -1,7 +1,9 @@
 package io.spiralhouse.cycletime.accounts.oauth
 
 import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
@@ -19,6 +21,7 @@ import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.URI
+import javax.net.ssl.X509TrustManager
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -76,33 +79,55 @@ object ClientDocuments {
 
 /**
  * Fetches documents over https only, without following redirects, from public addresses, with a size
- * and time limit. A certificate for the requested host is required, which also defeats DNS rebinding.
+ * and time limit. The name is resolved once and the connection goes to the address that was checked,
+ * so a second answer cannot send it elsewhere; the certificate must still be for the name.
  *
  * @param allowedHosts when not empty, the only hosts documents are fetched from
+ * @param trust the certificate authorities to accept, when not the system's
  */
 class HttpClientMetadataFetcher(
-    private val client: HttpClient = HttpClient(io.ktor.client.engine.cio.CIO) {
-        followRedirects = false
-        install(HttpTimeout) { requestTimeoutMillis = 5.seconds.inWholeMilliseconds }
-    },
-    private val allowedHosts: Set<String> = emptySet()
+    private val allowedHosts: Set<String> = emptySet(),
+    private val resolve: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
+    private val permitted: (InetAddress) -> Boolean = ClientDocuments::isPublicAddress,
+    private val trust: X509TrustManager? = null
 ) : ClientMetadataFetcher {
     private val logger = LoggerFactory.getLogger(HttpClientMetadataFetcher::class.java)
 
     override suspend fun fetch(url: String): ClientDocument? {
         if (!ClientDocuments.isDocumentUrl(url)) return null
-        val host = URI(url).host.lowercase()
+        val uri = URI(url)
+        val host = uri.host.lowercase()
         if (allowedHosts.isNotEmpty() && host !in allowedHosts) return null
         return runCatching {
-            val addresses = withContext(Dispatchers.IO) { InetAddress.getAllByName(host) }
-            if (!addresses.all(ClientDocuments::isPublicAddress)) return null
-            client.prepareGet(url).execute { response ->
-                if (response.status != HttpStatusCode.OK) return@execute null
-                val bytes = response.bodyAsChannel().readRemaining(ClientDocuments.MAX_BYTES + 1L).readByteArray()
-                if (bytes.size > ClientDocuments.MAX_BYTES) return@execute null
-                ClientDocuments.parse(url, bytes.decodeToString(), cacheLifetime(response.headers[HttpHeaders.CacheControl]))
-            }
+            val addresses = withContext(Dispatchers.IO) { resolve(host) }
+            if (addresses.isEmpty() || !addresses.all(permitted)) return null
+            client(host).use { read(it, url, uri, addresses.first()) }
         }.onFailure { logger.warn("Could not fetch client metadata from {}: {}", host, it.message) }.getOrNull()
+    }
+
+    private fun client(host: String) = HttpClient(CIO) {
+        followRedirects = false
+        install(HttpTimeout) { requestTimeoutMillis = 5.seconds.inWholeMilliseconds }
+        engine {
+            https {
+                serverName = host
+                trust?.let { trustManager = it }
+            }
+        }
+    }
+
+    private suspend fun read(client: HttpClient, url: String, uri: URI, address: InetAddress): ClientDocument? {
+        val ip = if (address is Inet6Address) "[${address.hostAddress}]" else address.hostAddress
+        val port = if (uri.port == -1) "" else ":${uri.port}"
+        val query = uri.rawQuery?.let { "?$it" }.orEmpty()
+        return client.prepareGet("https://$ip$port${uri.rawPath}$query") {
+            header(HttpHeaders.Host, uri.rawAuthority)
+        }.execute { response ->
+            if (response.status != HttpStatusCode.OK) return@execute null
+            val bytes = response.bodyAsChannel().readRemaining(ClientDocuments.MAX_BYTES + 1L).readByteArray()
+            if (bytes.size > ClientDocuments.MAX_BYTES) return@execute null
+            ClientDocuments.parse(url, bytes.decodeToString(), cacheLifetime(response.headers[HttpHeaders.CacheControl]))
+        }
     }
 
     private fun cacheLifetime(header: String?): Duration {

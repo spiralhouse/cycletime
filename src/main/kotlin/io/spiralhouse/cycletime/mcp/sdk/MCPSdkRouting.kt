@@ -74,7 +74,7 @@ fun Routing.configureMCPStreamableHttp(config: StreamableHttpConfig? = null) {
             "http://localhost:.*",
             "https://.*\\.anthropic\\.com"
         ),
-        maxRequestBodySize = 1_000_000,  // 1MB limit
+        maxRequestBodySize = 4L * 1024 * 1024,
         sessionCreationMaxPerWindow = 5,  // Max 5 per minute per IP
         sessionCreationWindowMs = 60_000  // 60 second window
     )

@@ -1,0 +1,161 @@
+package io.spiralhouse.cycletime.infrastructure.http
+
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.decodeURLPart
+import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.call
+import io.ktor.server.request.ApplicationReceivePipeline
+import io.ktor.server.request.header
+import io.ktor.server.request.path
+import io.ktor.server.response.header
+import io.ktor.server.response.respondText
+import io.ktor.util.AttributeKey
+import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.readAvailable
+import io.spiralhouse.cycletime.infrastructure.auth.Security
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/** How much request body the server takes, and how much of it all requests together may hold. */
+data class BodyLimits(
+    /** Sign-in, OAuth and account forms. */
+    val form: Int = 16 * KB,
+    val standard: Int = MB,
+    val mcp: Int = 4 * MB,
+    /** Bodies above [form] held at once, for requests without a sign-in and with one. */
+    val anonymousBudget: Long = 16L * MB,
+    val signedInBudget: Long = 64L * MB,
+    /**
+     * Bodies above [form] that one address may have open without a sign-in. Smaller ones are never
+     * counted: behind a proxy everyone can share one address.
+     */
+    val anonymousPerAddress: Int = 8,
+    val readTimeout: Duration = 30.seconds
+) {
+    /** By path, read the way routing reads it: empty segments dropped, the rest decoded. */
+    fun forPath(path: String): Int {
+        val segments = path.split('/').filter { it.isNotEmpty() }
+            .map { runCatching { it.decodeURLPart() }.getOrDefault(it) }
+        return when (segments.firstOrNull()) {
+            "oauth", "sign-in", "sign-out", "sign-out-everywhere", "teams", "account", "invite", "login" -> form
+            "mcp" -> mcp
+            else -> standard
+        }
+    }
+
+    private companion object {
+        const val KB = 1024
+        const val MB = 1024 * KB
+    }
+}
+
+private val BodyKey = AttributeKey<ByteArray>("cycletime.request-body")
+private const val CHUNK = 8 * 1024
+
+private class Budget(private val max: Long) {
+    private val used = AtomicLong()
+
+    fun take(bytes: Int): Boolean {
+        if (used.addAndGet(bytes.toLong()) <= max) return true
+        used.addAndGet(-bytes.toLong())
+        return false
+    }
+
+    fun held(): Long = used.get()
+
+    fun give(bytes: Long) {
+        used.addAndGet(-bytes)
+    }
+}
+
+private class Refusal(val status: HttpStatusCode, val message: String)
+
+/**
+ * Reads every request body, counting as it goes, before any handler sees it: nothing behind this can
+ * be made to hold more than its limit, whatever the request says about its length. Install it after
+ * the sign-in gate, so that a request the gate refuses is never read.
+ *
+ * @return how many bytes of the anonymous budget are taken right now
+ */
+fun Application.installRequestBodyLimit(security: Security, limits: BodyLimits = BodyLimits()): () -> Long {
+    val anonymous = Budget(limits.anonymousBudget)
+    val signedIn = Budget(limits.signedInBudget)
+    val open = ConcurrentHashMap<String, Int>()
+
+    receivePipeline.intercept(ApplicationReceivePipeline.Before) {
+        call.attributes.getOrNull(BodyKey)?.let { proceedWith(ByteReadChannel(it)) }
+    }
+
+    intercept(ApplicationCallPipeline.Plugins) {
+        val path = call.request.path()
+        val limit = limits.forPath(path)
+        val declared = call.request.header(HttpHeaders.ContentLength)?.toLongOrNull()
+        val public = security.isPublic(path)
+        val budget = if (public) anonymous else signedIn
+        val tooLarge = Refusal(HttpStatusCode.PayloadTooLarge, "Request body is larger than $limit bytes")
+        var address: String? = null
+        var held = 0L
+
+        /** Whether [count] more bytes, making [total], may be kept; the reason if not. */
+        fun refusalFor(total: Int, count: Int): Refusal? {
+            if (total > limit) return tooLarge
+            // What every form fits in is free, so that large uploads cannot shut sign-in out.
+            val counted = (total - limits.form).coerceIn(0, count)
+            if (counted == 0) return null
+            if (public && address == null) {
+                address = security.clientAddress(call)
+                if (open.merge(address!!, 1, Int::plus)!! > limits.anonymousPerAddress) {
+                    return Refusal(HttpStatusCode.TooManyRequests, "Too many large requests at once")
+                }
+            }
+            if (!budget.take(counted)) return Refusal(HttpStatusCode.ServiceUnavailable, "Server busy")
+            held += counted
+            return null
+        }
+
+        try {
+            if (declared != null && declared > limit) {
+                call.refuseBody(tooLarge)
+                return@intercept finish()
+            }
+            val body = ByteArrayOutputStream()
+            var refusal: Refusal? = null
+            val finished = withTimeoutOrNull(limits.readTimeout) {
+                val source = call.request.receiveChannel()
+                val chunk = ByteArray(CHUNK)
+                while (refusal == null) {
+                    val count = source.readAvailable(chunk)
+                    if (count < 0) break
+                    refusal = refusalFor(body.size() + count, count)
+                    if (refusal == null) body.write(chunk, 0, count)
+                }
+            }
+            val failed = refusal ?: Refusal(HttpStatusCode.RequestTimeout, "Request body took too long")
+                .takeIf { finished == null }
+            if (failed != null) {
+                call.refuseBody(failed)
+                return@intercept finish()
+            }
+            call.attributes.put(BodyKey, body.toByteArray())
+            proceed()
+        } finally {
+            budget.give(held)
+            address?.let { key -> open.compute(key) { _, count -> count?.minus(1)?.takeIf { it > 0 } } }
+        }
+    }
+    return anonymous::held
+}
+
+private suspend fun ApplicationCall.refuseBody(refusal: Refusal) {
+    // The rest of the body is not wanted, so the connection cannot be used again.
+    response.header(HttpHeaders.Connection, "close")
+    respondText("""{"error":"${refusal.message}"}""", ContentType.Application.Json, refusal.status)
+}
