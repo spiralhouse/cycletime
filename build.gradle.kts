@@ -1,4 +1,7 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
@@ -112,6 +115,76 @@ application {
         "-Dio.ktor.development=$isDevelopment",
         "-Dcycletime.version=${version}" // Pass version to runtime
     )
+}
+
+// ================================================================================
+// One file of Ktor is replaced by our copy of it: src/main/kotlin/io/ktor/http/cio/HttpBody.kt
+// ================================================================================
+// The original class is cut out of the library's jar, so that there is only one of that name, whatever
+// order a launcher, the fat jar or native-image reads the classpath in.
+val withoutReplacedClasses = Attribute.of("io.spiralhouse.without-replaced-classes", Boolean::class.javaObjectType)
+
+@CacheableTransform
+abstract class CutReplacedClasses : TransformAction<CutReplacedClasses.Parameters> {
+    interface Parameters : TransformParameters {
+        /** The Ktor version that the copy was made from. */
+        @get:Input
+        val copiedFrom: Property<String>
+    }
+
+    @get:InputArtifact
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val input: Provider<FileSystemLocation>
+
+    override fun transform(outputs: TransformOutputs) {
+        val jar = input.get().asFile
+        if (!jar.name.startsWith("ktor-http-cio-jvm-")) {
+            outputs.file(input)
+            return
+        }
+        val version = parameters.copiedFrom.get()
+        check(jar.name == "ktor-http-cio-jvm-$version.jar") {
+            "src/main/kotlin/io/ktor/http/cio/HttpBody.kt is a copy from Ktor $version, but the build has " +
+                "${jar.name}. Compare the copy with the new version (see its head), then set copiedFrom."
+        }
+        val replaced = "io/ktor/http/cio/HttpBodyKt.class"
+        var found = false
+        ZipFile(jar).use { original ->
+            ZipOutputStream(outputs.file("${jar.nameWithoutExtension}-cut.jar").outputStream()).use { cut ->
+                original.entries().asSequence().forEach { entry ->
+                    if (entry.name == replaced) {
+                        found = true
+                    } else {
+                        cut.putNextEntry(ZipEntry(entry.name).apply { time = 0 })
+                        original.getInputStream(entry).use { it.copyTo(cut) }
+                        cut.closeEntry()
+                    }
+                }
+            }
+        }
+        check(found) { "${jar.name} has no $replaced to replace" }
+    }
+}
+
+val jarArtifacts = Attribute.of("artifactType", String::class.java)
+
+dependencies {
+    attributesSchema { attribute(withoutReplacedClasses) }
+    artifactTypes.getByName("jar").attributes.attribute(withoutReplacedClasses, false)
+    registerTransform(CutReplacedClasses::class) {
+        from.attribute(withoutReplacedClasses, false).attribute(jarArtifacts, "jar")
+        to.attribute(withoutReplacedClasses, true).attribute(jarArtifacts, "jar")
+        parameters.copiedFrom.set("3.3.5")
+    }
+}
+
+configurations.configureEach {
+    if (isCanBeResolved && name.endsWith("Classpath")) attributes.attribute(withoutReplacedClasses, true)
+}
+
+tasks.named<ProcessResources>("processResources") {
+    // Ships with the program, for the files of others that are part of it.
+    from("THIRD_PARTY_NOTICES.md") { into("META-INF") }
 }
 
 dependencies {
