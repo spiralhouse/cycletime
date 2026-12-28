@@ -1,5 +1,15 @@
 package io.spiralhouse.cycletime.integration.settings
 
+import io.spiralhouse.cycletime.sync.port.SecretStore
+import io.spiralhouse.cycletime.settings.TrackerKeys
+import io.spiralhouse.cycletime.settings.SettingsStore
+import io.spiralhouse.cycletime.domain.services.TimeProvider
+import kotlin.time.Duration.Companion.days
+import org.jetbrains.exposed.sql.selectAll
+import io.spiralhouse.cycletime.infrastructure.database.AuditLogsTable
+import io.spiralhouse.cycletime.settings.SharedOwner
+import io.spiralhouse.cycletime.settings.SettingsService
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -53,6 +63,8 @@ private class LongDeleted(private val application: Application, private val call
     private val projects: ProjectApplicationService by application.dependencies
     private val retention: DataRetentionService by application.dependencies
     private val database: Database by application.dependencies
+    private val time: TimeProvider by application.dependencies
+    private val secrets: SecretStore by application.dependencies
     lateinit var project: ProjectDto
     lateinit var epic: IssueDto
     lateinit var story: IssueDto
@@ -72,6 +84,20 @@ private class LongDeleted(private val application: Application, private val call
             }
         }
     }
+
+    /** The clean-up's purge under the owner's retention lock, failing once the purge is through. */
+    suspend fun purgeUnderTheLockThenFail() = asCaller {
+        val owner = caller.teamIds.firstOrNull()?.let { SharedOwner.Team(it, it) } ?: SharedOwner.Local
+        val settings = SettingsService(SettingsStore(database, time), TrackerKeys(secrets), retention, 30)
+        shouldThrow<IllegalStateException> {
+            settings.whileRetentionHolds(owner) { days ->
+                retention.purgeExpiredDeletions(days.days).issues shouldBe 2
+                error("the server stops here")
+            }
+        }
+    }
+
+    fun purgeEntries(): Long = transaction(database) { AuditLogsTable.selectAll().count() }
 
     fun dropIssues() = transaction(database) {
         exec("DELETE FROM issues WHERE parent_id IS NOT NULL")
@@ -142,6 +168,16 @@ class PurgeAndRestoreTest : StringSpec({
                 dropIssues()
                 purging("projects", ::restoreProject) { purgeExpiredDeletions() }.getOrThrow()
                 left() shouldBe listOf("Shop")
+            }
+        }
+
+        "$mode: a clean-up that fails after purging has purged nothing and recorded nothing" {
+            server(productDatabase()) {
+                create(withProject = false)
+                purgeUnderTheLockThenFail()
+                purgeEntries() shouldBe 0
+                restoreIssues()
+                left() shouldBe ALL
             }
         }
 
