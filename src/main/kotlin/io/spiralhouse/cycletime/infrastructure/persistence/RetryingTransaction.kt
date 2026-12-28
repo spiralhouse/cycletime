@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.infrastructure.persistence
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.jetbrains.exposed.sql.Key
 import org.jetbrains.exposed.sql.Database
@@ -41,6 +42,7 @@ private val savepoints = AtomicLong()
  * connection, committed or taken back with the rest, and only the outer one starts again. A part
  * that fails takes back what it wrote and nothing else, so catching its failure is safe.
  */
+@Suppress("TooGenericExceptionCaught")
 internal suspend fun <T> retryingTransaction(
     database: Database,
     block: suspend Transaction.() -> T
@@ -52,14 +54,19 @@ internal suspend fun <T> retryingTransaction(
         try {
             return newSuspendedTransaction(transactionContext(), database) {
                 maxAttempts = 1
-                val result = block()
-                getUserData(collision)?.let { throw it }
-                result
+                whole(block)
             }
-        } catch (e: SQLException) {
+        } catch (e: Exception) {
             waitOrGiveUp(e, attempt++)
         }
     }
+}
+
+/** Once a part has collided, nothing the outer block does can stand: only the collision leaves it. */
+private suspend fun <T> Transaction.whole(block: suspend Transaction.() -> T): T {
+    val result = runCatching { block() }
+    if (result.exceptionOrNull() !is CancellationException) getUserData(collision)?.let { throw it }
+    return result.getOrThrow()
 }
 
 @Suppress("TooGenericExceptionCaught")
@@ -69,14 +76,17 @@ private suspend fun <T> Transaction.part(block: suspend Transaction.() -> T): T 
         block()
     } catch (e: Throwable) {
         // After a collision the database may already have taken back everything, savepoint included
-        if (e.hasSqlState(COLLISIONS)) putUserData(collision, e) else connection.rollback(before)
+        if (e.hasSqlState(COLLISIONS)) putUserData(collision, e)
+        if (getUserData(collision) == null) connection.rollback(before)
         throw e
     }
     connection.releaseSavepoint(before)
     return result
 }
 
-private suspend fun waitOrGiveUp(error: SQLException, attempt: Int) {
+private suspend fun waitOrGiveUp(error: Exception, attempt: Int) {
+    // A collision or a lock timeout counts however it has been wrapped
+    if (error is CancellationException || error !is SQLException && !error.hasSqlState(BUSY)) throw error
     val allowed = if (error.hasSqlState(COLLISIONS)) ATTEMPTS else ATTEMPTS_OTHERWISE
     if (attempt >= allowed) throw error
     // Waits differ, so that the same writers do not meet again
