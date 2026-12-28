@@ -126,8 +126,10 @@ A project is linked to the path of its folder. If the folder has another path on
 ## Remove
 
 ```bash
-claude plugin uninstall cycletime
 ~/.cycletime/bin/cycletime stop
+claude plugin uninstall cycletime@spiralhouse
+claude plugin marketplace remove spiralhouse
+rm -rf ~/.cycletime/bin
 ```
 
 This leaves your data in place. To delete it as well, delete the folder `~/.cycletime`. That also deletes the backups in it and cannot be undone.

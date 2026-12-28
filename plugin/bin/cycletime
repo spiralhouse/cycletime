@@ -64,7 +64,7 @@ platform() {
 find_java() {
     # Homebrew does not put its Java on the PATH, and neither PATH nor JAVA_HOME need reach a desktop app
     for j in "${JAVA_HOME:-/none}/bin/java" "$(command -v java 2>/dev/null)" \
-        "$(/usr/libexec/java_home -v 21+ 2>/dev/null)/bin/java" \
+        "$(/usr/libexec/java_home -v 21+ 2>/dev/null || echo /none)/bin/java" \
         /opt/homebrew/opt/openjdk*/bin/java /usr/local/opt/openjdk*/bin/java \
         "${HOME:-/none}/.sdkman/candidates/java/current/bin/java"; do
         [ -x "$j" ] || continue
