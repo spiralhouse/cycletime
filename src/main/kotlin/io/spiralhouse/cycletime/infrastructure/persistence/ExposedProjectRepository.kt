@@ -242,14 +242,12 @@ class ExposedProjectRepository(
                 .where { ProjectsTable.id eq id.value }
                 .singleOrNull() ?: throw ProjectNotFoundException(id.value)
 
+            // The first deletion time stays: the days of restoring count from it, and restore
+            // finds that deletion's issues by it.
+            if (row[ProjectsTable.deletedAt] != null) return@dbQuery
+
             // 2. Set deleted_at timestamp on project
             val now = timeProvider.now()
-            // Restore finds a deletion's issues by its time, so deleting again moves theirs along.
-            row[ProjectsTable.deletedAt]?.let { previous ->
-                IssuesTable.update({ (IssuesTable.projectId eq id.value) and (IssuesTable.deletedAt eq previous) }) {
-                    it[deletedAt] = now
-                }
-            }
             ProjectsTable.update({ ProjectsTable.id eq id.value }) {
                 it[deletedAt] = now
             }

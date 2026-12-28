@@ -850,7 +850,6 @@ kover {
 
         verify {
             rule {
-                disabled.set(true)  // Disable verification for POC cleanup
                 bound {
                     minValue = 85
                     coverageUnits = kotlinx.kover.gradle.plugin.dsl.CoverageUnit.LINE
