@@ -171,7 +171,8 @@ class PerformanceBaselineTest : StringSpec({
                 // Add some blockers (5% of issues have blockers)
                 for (i in 0 until 8) {
                     val blockedIssue = subtasks[i * 12] // Every 12th subtask
-                    val blockingIssue = stories[i * 6] // Every 6th story
+                    // The next story: a task blocked by its own parent story could never start
+                    val blockingIssue = stories[i * 6 + 1]
 
                     issueService.addBlocker(
                         AddBlockerCommand(
