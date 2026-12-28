@@ -492,14 +492,9 @@ class DashboardRoutesIntegrationTest : StringSpec({
     }
     }
 
-    // TODO(SPI-690): Fix special character handling in URL path parameters
-    // Currently returns 404 due to Ktor routing behavior with URL-encoded special characters
-    // Core validation works (23/25 tests passing), but edge case needs investigation
-    "GET /api/v1/dashboard/projects/{id} should return 400 for special characters in ID".config(enabled = false) {
+    "GET /api/v1/dashboard/projects/{id} should return 400 for special characters in ID" {
         testDashboardApplication {
-
-
-            val response = createJsonClient().get("/api/v1/dashboard/projects/<script>alert('xss')</script>")
+            val response = createJsonClient().get("/api/v1/dashboard/projects/%3Cscript%3Ealert(1)%3C%2Fscript%3E")
 
             response.status shouldBe HttpStatusCode.BadRequest
     }
@@ -672,12 +667,9 @@ class DashboardRoutesIntegrationTest : StringSpec({
     }
     }
 
-    // TODO(SPI-690): Fix special character handling in URL path parameters (same as projects endpoint)
-    "GET /api/v1/dashboard/stories/{id}/subtasks should return 400 for special characters".config(enabled = false) {
+    "GET /api/v1/dashboard/stories/{id}/subtasks should return 400 for special characters" {
         testDashboardApplication {
-
-
-            val response = createJsonClient().get("/api/v1/dashboard/stories/<script>xss</script>/subtasks")
+            val response = createJsonClient().get("/api/v1/dashboard/stories/%3Cscript%3Exss%3C%2Fscript%3E/subtasks")
 
             response.status shouldBe HttpStatusCode.BadRequest
     }

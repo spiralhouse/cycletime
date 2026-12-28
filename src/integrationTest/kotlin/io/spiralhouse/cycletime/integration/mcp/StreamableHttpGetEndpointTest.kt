@@ -1,6 +1,5 @@
 package io.spiralhouse.cycletime.integration.mcp
 
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain as shouldContainElement
 import io.kotest.matchers.shouldBe
@@ -14,7 +13,6 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.spiralhouse.cycletime.test.utils.testSDKApplication
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.*
 import org.slf4j.LoggerFactory
 
@@ -89,144 +87,27 @@ class StreamableHttpGetEndpointTest : StringSpec({
 
     val logger = LoggerFactory.getLogger("StreamableHttpGetEndpointTest")
 
-    // ========================================
-    // PRIMARY TEST - DISABLED (Architecture Limitation)
-    // ========================================
-    //
-    // This test is disabled because it requires a real HTTP server with actual
-    // socket connections. Ktor's testApplication runs in-memory and doesn't
-    // expose HTTP ports, making it impossible to establish real SSE connections
-    // with an external HttpClient(CIO).
-    //
-    // The SSE functionality is validated by:
-    // 1. The 5 other tests in this class (all passing)
-    // 2. The smoke test script: scripts/smoke-test.py
-    // 3. Manual testing with a running server
-    //
-    // To test SSE connections against a real server:
-    //   ./gradlew run &
-    //   python3 scripts/smoke-test.py
-    //
-
-    "GET /mcp with valid session ID should open SSE stream and return 200 OK".config(
-        timeout = kotlin.time.Duration.parse("10s"),
-        enabled = false  // Disabled: Requires real HTTP server with socket connections
-    ) {
+    "GET /mcp with valid session ID should open SSE stream and return 200 OK" {
         testSDKApplication {
-            // ARRANGE: Create a valid session first via POST /mcp initialize
-            logger.info("Creating session via POST /mcp initialize...")
-            val initResponse = client.post("/mcp") {
+            val session = client.post("/mcp") {
                 header(HttpHeaders.ContentType, ContentType.Application.Json.toString())
-                setBody("""
-                    {
-                        "jsonrpc": "2.0",
-                        "id": 1,
-                        "method": "initialize",
-                        "params": {
-                            "protocolVersion": "2025-06-18",
-                            "clientInfo": {"name": "test-client", "version": "1.0.0"},
-                            "capabilities": {}
-                        }
-                    }
-                """.trimIndent())
-            }
+                setBody("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""")
+            }.headers["Mcp-Session-Id"]!!
 
-            initResponse.status shouldBe HttpStatusCode.OK
-            val sessionId = initResponse.headers["Mcp-Session-Id"]
-            sessionId shouldNotBe null
-            logger.info("✓ Session created: $sessionId")
-
-            // ACT: Attempt GET /mcp with valid session ID to open SSE stream
-            logger.info("Attempting GET /mcp with session ID: $sessionId")
-
-            // Create SSE client
-            val sseClient = HttpClient(CIO) {
-                install(SSE)
-            }
-
-            try {
-                var connectionStatus = "not_started"
-                var actualStatusCode: HttpStatusCode? = null
-                var actualContentType: String? = null
-                var receivedEvent = false
-
-                // Try to establish SSE connection
-                val job = CoroutineScope(Dispatchers.IO).launch {
-                    try {
-                        sseClient.sse(
-                            urlString = "http://localhost/mcp",
-                            request = {
-                                header(HttpHeaders.Accept, ContentType.Text.EventStream.toString())
-                                header("Mcp-Session-Id", sessionId!!)
-                            }
-                        ) {
-                            // Connection established successfully
-                            connectionStatus = "connected"
-                            actualStatusCode = call.response.status
-                            actualContentType = call.response.headers[HttpHeaders.ContentType]
-
-                            logger.info("SSE Connection established!")
-                            logger.info("Status: ${call.response.status}")
-                            logger.info("Content-Type: ${call.response.headers[HttpHeaders.ContentType]}")
-
-                            // Try to receive an event (with timeout)
-                            withTimeoutOrNull(2000) {
-                                try {
-                                    val event = incoming.first()
-                                    receivedEvent = true
-                                    logger.info("Received SSE event: ${event.data}")
-                                } catch (e: Exception) {
-                                    logger.info("No events received (expected for minimal implementation)")
-                                }
-                            }
-                        }
-                    } catch (e: Exception) {
-                        connectionStatus = "failed"
-                        logger.error("SSE connection failed: ${e.message}", e)
-
-                        // Try to extract status code from HTTP error
-                        if (e.message?.contains("406") == true) {
-                            actualStatusCode = HttpStatusCode.NotAcceptable
-                        }
-                    }
+            // Several windows may listen on one session. Each is greeted, and the stream ends:
+            // the server has no messages of its own to send.
+            repeat(3) {
+                val stream = client.get("/mcp") {
+                    header(HttpHeaders.Accept, ContentType.Text.EventStream.toString())
+                    header("Mcp-Session-Id", session)
                 }
 
-                // Wait for connection attempt (max 5 seconds)
-                withTimeout(5000) {
-                    job.join()
-                }
-
-                // ASSERT: Verify connection succeeded with correct status and headers
-                // ❌ THIS TEST MUST FAIL with current code (returns 406 instead of 200)
-                logger.info("")
-                logger.info("=== TEST ASSERTIONS ===")
-                logger.info("Connection status: $connectionStatus")
-                logger.info("HTTP status code: $actualStatusCode")
-                logger.info("Content-Type: $actualContentType")
-                logger.info("")
-
-                // PRIMARY ASSERTION - This WILL FAIL with current buggy code
-                actualStatusCode shouldBe HttpStatusCode.OK
-                logger.info("✓ Status code is 200 OK")
-
-                // SECONDARY ASSERTIONS
-                actualContentType shouldNotBe null
-                actualContentType!! shouldContain "text/event-stream"
-                logger.info("✓ Content-Type contains text/event-stream")
-
-                connectionStatus shouldBe "connected"
-                logger.info("✓ SSE connection established successfully")
-
-                logger.info("")
-                logger.info("=== TEST PASSED ===")
-                logger.info("GET /mcp correctly opens SSE stream with 200 OK")
-
-            } finally {
-                sseClient.close()
+                stream.status shouldBe HttpStatusCode.OK
+                stream.headers[HttpHeaders.ContentType]!! shouldContain "text/event-stream"
+                stream.bodyAsText() shouldContain "connected"
             }
         }
     }
-
     // ========================================
     // VALIDATION TESTS - Session Handling
     // ========================================

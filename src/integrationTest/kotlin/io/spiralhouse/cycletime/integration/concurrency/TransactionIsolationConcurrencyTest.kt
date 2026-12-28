@@ -1,5 +1,6 @@
 package io.spiralhouse.cycletime.integration.concurrency
 
+import io.spiralhouse.cycletime.infrastructure.persistence.ExposedUnitOfWork
 import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldHaveSize
@@ -354,97 +355,23 @@ class TransactionIsolationConcurrencyTest : StringSpec({
         }
     }
 
-    // DISABLED: Test requires SERIALIZABLE isolation level which H2 doesn't fully support
-    // Re-enable when migrating to PostgreSQL or implementing proper isolation
-    "should prevent phantom reads during long-running operations".config(enabled = false) {
-        runTest(timeout = 60.seconds) {
-            val numberOfProjects = 10
-            val numberOfReaders = 30
-            val readOperationsPerReader = 50
-            
-            val phantomReads = AtomicInteger(0)
-            val consistentReads = AtomicInteger(0)
-            
-            // Create initial projects
-            val initialProjects = (1..numberOfProjects).map { index ->
-                Project.create("Initial-$index", "Initial project", mockTimeProvider)
-            }
-            initialProjects.forEach { projectRepository.save(it) }
+    "should prevent phantom reads during long-running operations" {
+        ProductDatabase().use { db ->
+            val projects = ExposedProjectRepository(mockTimeProvider, db.database)
+            val unitOfWork = ExposedUnitOfWork(db.database)
+            projects.save(Project.create("first", "there before", mockTimeProvider))
+            // Its own scope, so that the writer does not join the reader's transaction
+            val elsewhere = CoroutineScope(Dispatchers.IO)
 
-            // Long-running readers that should see consistent snapshots
-            val readers = (1..numberOfReaders).map { readerId ->
-                async {
-                    repeat(readOperationsPerReader) { readIndex ->
-                        try {
-                            // Simulate long-running read operation
-                            val startSnapshot = projectRepository.findAll()
-                            val startCount = startSnapshot.size
-                            
-                            // Simulate processing time during which other threads modify data
-                            delay(10)
-                            
-                            // Re-read same data - should be consistent within transaction
-                            val endSnapshot = projectRepository.findAll()
-                            val endCount = endSnapshot.size
-                            
-                            // Within same logical read operation, count shouldn't change (phantom read)
-                            if (startCount != endCount) {
-                                phantomReads.incrementAndGet()
-                                println("Phantom read detected by reader $readerId: start=$startCount, end=$endCount")
-                            } else {
-                                consistentReads.incrementAndGet()
-                            }
-                            
-                        } catch (e: Exception) {
-                            println("Reader $readerId error: ${e.message}")
-                        }
-                    }
-                }
+            val (before, after) = unitOfWork.execute {
+                val before = projects.findAll().size
+                elsewhere.async { projects.save(Project.create("second", "added meanwhile", mockTimeProvider)) }.await()
+                before to projects.findAll().size
             }
 
-            // Concurrent writers adding and removing projects
-            val writers = (1..10).map { writerId ->
-                async {
-                    repeat(50) { writeIndex ->
-                        try {
-                            if (Random.nextBoolean()) {
-                                // Add new project
-                                val newProject = Project.create(
-                                    "Writer-$writerId-$writeIndex",
-                                    "Added during phantom test",
-                                    mockTimeProvider
-                                )
-                                projectRepository.save(newProject)
-                            } else {
-                                // Remove existing project
-                                val allProjects = projectRepository.findAll()
-                                if (allProjects.isNotEmpty()) {
-                                    val toDelete = allProjects.random()
-                                    projectRepository.delete(toDelete.id)
-                                }
-                            }
-                        } catch (e: Exception) {
-                            // Some operations may fail due to concurrency - acceptable
-                        }
-                        
-                        delay(5) // Create overlap with readers
-                    }
-                }
-            }
-
-            // Wait for all operations
-            (readers + writers).awaitAll()
-
-            val phantomCount = phantomReads.get()
-            val consistentCount = consistentReads.get()
-
-            println("Phantom read test results:")
-            println("  Phantom reads detected: $phantomCount")
-            println("  Consistent reads: $consistentCount")
-
-            // Should prevent phantom reads with proper isolation
-            phantomCount shouldBe 0 // May fail in RED phase
-            consistentCount shouldNotBe 0
+            before shouldBe 1
+            after shouldBe 1
+            projects.findAll().size shouldBe 2
         }
     }
 

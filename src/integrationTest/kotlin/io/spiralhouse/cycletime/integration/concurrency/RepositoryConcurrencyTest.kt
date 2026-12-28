@@ -1,5 +1,12 @@
 package io.spiralhouse.cycletime.integration.concurrency
 
+import java.util.Collections
+import io.spiralhouse.cycletime.integration.tasks.str
+import io.spiralhouse.cycletime.integration.tasks.obj
+import io.spiralhouse.cycletime.integration.tasks.ToolHarness
+import io.spiralhouse.cycletime.infrastructure.persistence.ExposedUnitOfWork
+import io.spiralhouse.cycletime.application.services.SessionApplicationService
+import io.spiralhouse.cycletime.application.commands.AddContextEntryCommand
 import io.spiralhouse.cycletime.test.utils.createProductSchema
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldHaveSize
@@ -48,22 +55,6 @@ import kotlin.random.Random
  * - Verify data integrity after concurrent operations
  * - Test timeout scenarios and connection pool exhaustion
  * - Use atomic counters to detect lost updates
- *
- * ## Test Status (SPI-827 - October 2025)
- * ✅ HikariCP connection pooling is implemented and verified (October 2024)
- * ✅ Transaction isolation configured (SERIALIZABLE via HikariCP)
- * ✅ Repository implementations are thread-safe with connection pooling
- *
- * **Enabled Tests** (6/9):
- * - Basic concurrency tests (projects, issues, sessions) - PASSING
- * - Test 1: Concurrent issue creation (10 threads) - PASSING ✅
- *
- * **Disabled Tests** (3/9) - Require test-specific DB instances with larger pools:
- * - Test 2: Session creation/expiration (60 threads, needs poolSize=75)
- * - Test 3: JSON context updates (100 threads, needs poolSize=120, known deadlock)
- * - Test 4: Cross-repository operations (30 threads, needs poolSize=40)
- *
- * See SPI-827 for detailed analysis and follow-up recommendations.
  */
 class RepositoryConcurrencyTest : StringSpec({
 
@@ -391,221 +382,103 @@ class RepositoryConcurrencyTest : StringSpec({
 
     // ================== SESSION REPOSITORY CONCURRENCY TESTS ==================
 
-    // SPI-827: HikariCP implemented but test requires poolSize=75 (60 threads + headroom)
-    // Needs test-specific database instance with larger pool - requires refactoring
-    "should handle concurrent session creation and expiration without data corruption".config(enabled = false) {
-        runTest {
-            val numberOfThreads = 50
-            val sessionsPerThread = 10
-            
-            val projectId = ProjectId.generate()
-            val sessionIds = ConcurrentHashMap<String, SessionKey>()
+    "should handle concurrent session creation and expiration without data corruption" {
+        ProductDatabase().use { db ->
+            val sessions = ExposedSessionRepository(mockTimeProvider, db.database)
 
-            // Concurrent session operations
-            val creators = (1..numberOfThreads).map { threadId ->
-                async {
-                    repeat(sessionsPerThread) { sessionIndex ->
-                        // Use proper UUID format for SessionKey
-                        val sessionKey = SessionKey.generate()
-                        val session = Session.createWithKey(
-                            sessionKey = sessionKey,
-                            projectId = projectId,
-                            timeProvider = mockTimeProvider
-                        )
-                        
-                        // Add some context data
-                        session.addActiveIssue(IssueId.generate().value)
-                        
-                        sessionRepository.save(session)
-                        sessionIds["$threadId-$sessionIndex"] = sessionKey
-                    }
-                }
-            }
-
-            // Concurrent cleanup operations (simulating session expiration)
-            val cleaners = (1..10).map { cleanerId ->
-                async {
-                    repeat(20) { cleanIndex ->
-                        delay(5) // Let some sessions be created first
-                        
-                        // Try to delete random sessions
-                        val allSessions = sessionRepository.findAll()
-                        if (allSessions.isNotEmpty()) {
-                            val randomSession = allSessions.random()
-                            try {
-                                sessionRepository.delete(randomSession.sessionKey)
-                            } catch (e: Exception) {
-                                // May fail due to race conditions - acceptable
-                            }
+            // Twenty sessions start five times each while others are being removed
+            val (keys, removed) = coroutineScope {
+                val creators = async {
+                    atOnce(20) {
+                        (1..5).map {
+                            val session = Session.createWithKey(SessionKey.generate(), timeProvider = mockTimeProvider)
+                            session.addActiveIssue(IssueId.generate().value)
+                            sessions.save(session)
+                            session.sessionKey
                         }
-                    }
+                    }.flatten()
                 }
+                val cleaners = async {
+                    atOnce(10) { cleaner ->
+                        sessions.findAll().drop(cleaner).firstOrNull()?.also { sessions.delete(it.sessionKey) }?.sessionKey
+                    }.filterNotNull().toSet()
+                }
+                creators.await() to cleaners.await()
             }
 
-            // Wait for all operations
-            (creators + cleaners).awaitAll()
-
-            // Verify database consistency
-            val remainingSessions = sessionRepository.findAll()
-            val remainingCount = sessionRepository.count()
-            
-            // Consistency check - count should match actual sessions
-            remainingSessions.size shouldBe remainingCount
-            
-            // All remaining sessions should be valid
-            remainingSessions.forEach { session ->
-                session.sessionKey.value.isNotBlank() shouldBe true
-                session.projectId shouldBe projectId
-                sessionRepository.exists(session.sessionKey) shouldBe true
-            }
+            val remaining = sessions.findAll()
+            remaining.map { it.sessionKey }.toSet() shouldBe keys.toSet() - removed
+            sessions.count() shouldBe remaining.size
+            remaining.forEach { it.currentContext.activeIssues.size shouldBe 1 }
         }
     }
 
-    // SPI-827: HikariCP implemented but test requires poolSize=120 (100 threads + headroom)
-    // Known issue: 100 threads updating SAME row causes H2 deadlocks (expected database behavior)
-    // Needs redesign: each thread should update its own session, or implement deadlock retry logic
-    "should handle concurrent session context updates without JSON corruption".config(enabled = false) {
-        runTest {
-            // Create initial session with proper UUID format
-            val sessionKey = SessionKey.generate()
-            val session = Session.createWithKey(
-                sessionKey = sessionKey,
-                projectId = ProjectId.generate(),
-                timeProvider = mockTimeProvider
+    "should handle concurrent session context updates without JSON corruption" {
+        ProductDatabase().use { db ->
+            val sessions = ExposedSessionRepository(mockTimeProvider, db.database)
+            val service = SessionApplicationService(
+                sessions, ExposedProjectRepository(mockTimeProvider, db.database),
+                ExposedUnitOfWork(db.database), mockTimeProvider
             )
-            sessionRepository.save(session)
+            val key = SessionKey.generate()
+            sessions.save(Session.createWithKey(key, timeProvider = mockTimeProvider))
 
-            val numberOfUpdaters = 100
-            val updatesPerUpdater = 10
-            val issueCounter = AtomicInteger(0)
-
-            // Concurrent context updates (JSON serialization stress test)
-            val jobs = (1..numberOfUpdaters).map { updaterId ->
-                async {
-                    repeat(updatesPerUpdater) { updateIndex ->
-                        try {
-                            val retrieved = sessionRepository.findByKey(sessionKey)
-                            if (retrieved != null) {
-                                // Add unique issue to context
-                                val uniqueIssueId = IssueId.generate()
-                                retrieved.addActiveIssue(uniqueIssueId.value)
-                                
-                                // Add some metadata via context data
-                                retrieved.updateContextData("updater", updaterId.toString())
-                                retrieved.updateContextData("update", updateIndex.toString())
-                                retrieved.updateContextData("counter", issueCounter.incrementAndGet().toString())
-                                
-                                sessionRepository.save(retrieved)
-                            }
-                        } catch (e: Exception) {
-                            // JSON serialization issues would appear here
-                            throw AssertionError("JSON serialization failed under concurrency: ${e.message}", e)
-                        }
-                        
-                        delay(1) // Increase race condition probability
-                    }
-                }
+            // Twenty writers of the same row: every update is kept, or its writer is told it was not
+            val results = atOnce(20) { writer ->
+                "writer-$writer" to runCatching { service.addContextEntry(AddContextEntryCommand(key, "writer-$writer", "$writer")) }
             }
 
-            // Wait for all updates
-            jobs.awaitAll()
-
-            // Verify JSON integrity
-            val finalSession = sessionRepository.findByKey(sessionKey)
-            finalSession shouldNotBe null
-            
-            val finalContext = finalSession!!.currentContext
-            // Should have many active issues from concurrent updates
-            finalContext.activeIssues.isNotEmpty() shouldBe true
-            // Context data should be valid (not corrupted)
-            finalContext.contextData.isNotEmpty() shouldBe true
+            val kept = sessions.findByKey(key)!!.currentContext.contextData.keys
+            kept shouldBe results.filter { it.second.isSuccess }.map { it.first }.toSet()
+            results.mapNotNull { it.second.exceptionOrNull() } shouldBe emptyList()
         }
     }
 
     // ================== CROSS-REPOSITORY CONCURRENCY TESTS ==================
 
-    // SPI-827: HikariCP implemented and DatabaseFactory DI refactoring completed (SPI-627)
-    // Test requires poolSize=40 (30 threads + headroom) via test-specific database instance
-    // Needs refactoring to create test-specific DB config - requires architectural changes
-    "should handle concurrent operations across all repositories without deadlocks".config(enabled = false) {
-        runTest {
-            val numberOfOperations = 30  // Reduced from 200 for realistic connection pool limits
-            val operationResults = ConcurrentHashMap<String, Boolean>()
+    "should handle concurrent operations across all repositories without deadlocks" {
+        ProductDatabase().use { db ->
+            val h = ToolHarness(db.database)
+            val planner = h.Agent("planner")
+            h.plan(planner)
+            // Twelve chains of four: each task waits for the one before it
+            val items = (1..12).flatMap { chain ->
+                (1..4).map { step ->
+                    mapOf(
+                        "ref" to "c$chain-$step",
+                        "title" to "chain $chain step $step",
+                        "blockedBy" to listOfNotNull("c$chain-${step - 1}".takeIf { step > 1 })
+                    )
+                }
+            }
+            planner.call("issue_create_issue_hierarchy", "items" to items)
+            val finished = Collections.synchronizedList(mutableListOf<String>())
 
-            // Mixed operations across all repositories
-            val jobs = (1..numberOfOperations).map { opId ->
-                async {
-                    try {
-                        when (opId % 6) {
-                            0 -> {
-                                // Create project
-                                val project = Project.create("Project-$opId", "Test", mockTimeProvider)
-                                projectRepository.save(project)
-                                operationResults["project-create-$opId"] = true
-                            }
-                            1 -> {
-                                // Create issue
-                                val issue = Issue.create("Issue-$opId", "Test", IssueType.SUBTASK, projectId = null, timeProvider = mockTimeProvider)
-                                issueRepository.save(issue)
-                                operationResults["issue-create-$opId"] = true
-                            }
-                            2 -> {
-                                // Create session
-                                val session = Session.createWithKey(SessionKey("session-$opId"), projectId = null, timeProvider = mockTimeProvider)
-                                sessionRepository.save(session)
-                                operationResults["session-create-$opId"] = true
-                            }
-                            3 -> {
-                                // Read operations
-                                projectRepository.findAll()
-                                issueRepository.findByProject(ProjectId.generate())
-                                sessionRepository.findAll()
-                                operationResults["read-$opId"] = true
-                            }
-                            4 -> {
-                                // Update operations
-                                val projects = projectRepository.findAll()
-                                if (projects.isNotEmpty()) {
-                                    val project = projects.random()
-                                    project.updateName("Updated-$opId")
-                                    projectRepository.save(project)
-                                }
-                                operationResults["update-$opId"] = true
-                            }
-                            5 -> {
-                                // Delete operations  
-                                val sessions = sessionRepository.findAll()
-                                if (sessions.isNotEmpty()) {
-                                    val session = sessions.random()
-                                    sessionRepository.delete(session.sessionKey)
-                                }
-                                operationResults["delete-$opId"] = true
-                            }
+            // Sixteen sessions take and finish tasks of one project until none is left
+            withTimeout(120_000) {
+                atOnce(16) { number ->
+                    val agent = h.Agent("worker-$number")
+                    while (finished.size < items.size) {
+                        val task = agent.call("session_get_next_task").obj("task")
+                        if (task == null) {
+                            delay(10)
+                            continue
                         }
-                    } catch (e: Exception) {
-                        // Some failures are acceptable due to race conditions
-                        operationResults["error-$opId"] = false
+                        val key = task.str("key")!!
+                        agent.call("issue_start_issue", "id" to key)
+                        finished += task.str("title")!!
+                        agent.call("issue_complete_issue", "id" to key)
                     }
-                    
-                    delay(Random.nextLong(1, 5)) // Random delays to increase race conditions
                 }
             }
 
-            // Should complete without deadlocks
-            withTimeout(60000) { // 1 minute timeout
-                jobs.awaitAll()
+            finished.size shouldBe items.size
+            finished.toSet() shouldBe items.map { it["title"] }.toSet()
+            (1..12).forEach { chain ->
+                finished.filter { it.startsWith("chain $chain ") } shouldBe (1..4).map { "chain $chain step $it" }
             }
-
-            // Verify some operations succeeded
-            val successfulOps = operationResults.values.count { it }
-            val totalOps = operationResults.size
-            
-            println("Successful cross-repository operations: $successfulOps/$totalOps")
-            // Should have reasonable success rate (not all operations may succeed due to race conditions)
-            // In RED phase, we expect some failures due to race conditions
-            println("Success rate check: $successfulOps/$totalOps operations succeeded")
-            // Relaxing the assertion for RED phase - at least 75% should succeed
-            (successfulOps.toDouble() / totalOps) shouldBeGreaterThan 0.75
+            planner.call("project_get_status").str("done") shouldBe "48/48"
+            db.connectionsInUse shouldBe 0
         }
     }
 

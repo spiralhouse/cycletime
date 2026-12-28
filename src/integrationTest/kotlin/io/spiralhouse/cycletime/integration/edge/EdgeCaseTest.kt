@@ -2,15 +2,11 @@ package io.spiralhouse.cycletime.integration.edge
 
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
-import io.ktor.server.testing.*
 import io.spiralhouse.cycletime.test.utils.testSDKApplication
-import kotlinx.coroutines.delay
-import java.util.UUID
 
 /**
  * Edge Case and Error Scenario Integration Tests (SDK Migration - SPI-710)
@@ -36,109 +32,63 @@ import java.util.UUID
 class EdgeCaseTest : StringSpec() {
     init {
 
-    "should handle extremely long session IDs".config(enabled = false) {
-        // Session ID length validation not implemented - deferred to future enhancement
+    "should handle extremely long session IDs" {
         testSDKApplication {
-            val longSessionId = "a".repeat(1000)
-
             val response = client.post("/mcp") {
-                header("Mcp-Session-Id", longSessionId)
+                header("Mcp-Session-Id", "a".repeat(1000))
                 contentType(ContentType.Application.Json)
-                setBody("""{"jsonrpc":"2.0","method":"test","id":1}""")
+                setBody("""{"jsonrpc":"2.0","method":"tools/list","id":1}""")
             }
 
-            response.status shouldBe HttpStatusCode.BadRequest
-            response.bodyAsText() shouldContain "session ID too long"
+            response.status shouldBe HttpStatusCode.Unauthorized
+            response.bodyAsText() shouldContain "Invalid or expired session ID"
         }
     }
 
-    "should handle mixed valid and invalid batch requests".config(enabled = false) {
-        // Batch request validation not implemented - deferred to future enhancement
+    "should handle mixed valid and invalid batch requests" {
         testSDKApplication {
-            val sessionId = "batch-mixed-${UUID.randomUUID()}"
-
             val response = client.post("/mcp") {
-                header("Mcp-Session-Id", sessionId)
                 contentType(ContentType.Application.Json)
-                setBody("""
-                    [
-                        {"jsonrpc":"2.0","method":"tools/list","id":1},
-                        {"method":"invalid","id":2},
-                        {"jsonrpc":"2.0","method":"resources/list","id":3}
-                    ]
-                """.trimIndent())
+                setBody("""[{"jsonrpc":"2.0","method":"tools/list","id":1},{"method":"invalid","id":2}]""")
             }
 
-            // Should reject entire batch if any request is invalid
             response.status shouldBe HttpStatusCode.BadRequest
+            response.bodyAsText() shouldContain "Batch requests are not supported"
         }
     }
 
-    "should handle CORS preflight with invalid origin".config(enabled = false) {
-        // CORS origin validation not implemented - deferred to future enhancement
+    "should handle CORS preflight with invalid origin" {
         testSDKApplication {
-            val response = client.options("/mcp") {
-                header("Origin", "http://evil.com")
+            val preflight = client.options("/mcp") {
+                header("Origin", "http://evil.example")
                 header("Access-Control-Request-Method", "POST")
             }
+            val call = client.post("/mcp") {
+                header("Origin", "http://evil.example")
+                contentType(ContentType.Application.Json)
+                setBody("""{"jsonrpc":"2.0","method":"tools/list","id":1}""")
+            }
 
-            // Should reject or allow based on CORS policy
-            // Typically reject unknown origins
+            preflight.headers["Access-Control-Allow-Origin"] shouldBe null
+            call.status shouldBe HttpStatusCode.Forbidden
         }
     }
 
-    "should recover from server errors gracefully".config(enabled = false) {
-        // Error recovery mechanisms not implemented - deferred to future enhancement
+    "should recover from server errors gracefully" {
         testSDKApplication {
-            val sessionId = "error-recovery-${UUID.randomUUID()}"
-
-            // Send request that causes server error
-            val errorResponse = client.post("/mcp") {
-                header("Mcp-Session-Id", sessionId)
+            val first = client.post("/mcp") {
                 contentType(ContentType.Application.Json)
                 setBody("""{"jsonrpc":"2.0","method":"error_causing_method","id":1}""")
             }
-
-            // Server should return error response, not crash
-            errorResponse.status shouldBe HttpStatusCode.Accepted // Or 500
-
-            // Subsequent requests should still work
-            val normalResponse = client.post("/mcp") {
-                header("Mcp-Session-Id", sessionId)
+            val next = client.post("/mcp") {
+                header("Mcp-Session-Id", first.headers["Mcp-Session-Id"]!!)
                 contentType(ContentType.Application.Json)
                 setBody("""{"jsonrpc":"2.0","method":"tools/list","id":2}""")
             }
 
-            normalResponse.status shouldBe HttpStatusCode.Accepted
-        }
-    }
-
-    "should handle SSE connection from multiple tabs/windows".config(enabled = false) {
-        // Multi-connection handling strategy not fully defined - deferred to future enhancement
-        testSDKApplication {
-            val sessionId = "multi-tab-${UUID.randomUUID()}"
-
-            // Simulate 3 tabs opening SSE connections with same session
-            client.prepareGet("/mcp/events") {
-                header("Mcp-Session-Id", sessionId)
-            }.execute { response ->
-                response.status shouldBe HttpStatusCode.OK
-            }
-
-            client.prepareGet("/mcp/events") {
-                header("Mcp-Session-Id", sessionId)
-            }.execute { response ->
-                response.status shouldBe HttpStatusCode.OK
-            }
-
-            client.prepareGet("/mcp/events") {
-                header("Mcp-Session-Id", sessionId)
-            }.execute { response ->
-                response.status shouldBe HttpStatusCode.OK
-            }
-
-            // All should receive events
-            // (or last connection replaces previous - implementation choice)
+            first.bodyAsText() shouldContain "-32601"
+            next.status shouldBe HttpStatusCode.OK
+            next.bodyAsText() shouldContain "session_get_next_task"
         }
     }
     }

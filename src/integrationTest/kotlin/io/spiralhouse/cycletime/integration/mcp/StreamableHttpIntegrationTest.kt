@@ -441,6 +441,7 @@ class StreamableHttpIntegrationTest : StringSpec({
             // Neither subscriptions nor change notifications exist, so neither is claimed
             resources!!["subscribe"]?.jsonPrimitive?.boolean shouldNotBe true
             resources["listChanged"]?.jsonPrimitive?.boolean shouldNotBe true
+            capabilities["logging"] shouldBe null
 
             val tools = capabilities["tools"]?.jsonObject
             tools shouldNotBe null
