@@ -34,9 +34,8 @@ import kotlinx.coroutines.runBlocking
  * - Validate error messages are actionable
  *
  * Architecture Context:
- * SDKSessionManager replaces the stateful EventBus channel management with
- * stateless per-request session lookup. Sessions are stored in the database
- * and retrieved based on session ID from request metadata.
+ * SDKSessionManager looks the session up for each request. Sessions are stored in the
+ * database and found by the session ID from the request metadata.
  */
 class SDKSessionManagerTest : StringSpec({
     lateinit var sessionService: SessionApplicationService

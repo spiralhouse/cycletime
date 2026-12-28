@@ -38,8 +38,14 @@ data class Progress(val done: Int, val canceled: Int, val total: Int) {
 
 data class ProjectRow(val project: ProjectSummary, val progress: Progress)
 
-/** Who is on a started task: this user from the dashboard, a live agent session, or nobody any more. */
-enum class Worker { SELF, OTHER, NOBODY }
+/** Who is on a started task: this user from the dashboard, another live session, or nobody any more. */
+sealed interface Worker {
+    data object Self : Worker
+
+    /** @property name null when the page may not or cannot say who it is */
+    data class Other(val name: String?, val via: String?) : Worker
+    data object Nobody : Worker
+}
 
 data class ProjectOverview(
     val project: Project,
@@ -214,9 +220,8 @@ class DashboardApplicationService(
         val held = unitOfWork.execute { heldByOthers(tasks, self, agentState, timeProvider) }
         return {
             when {
-                it.claimedBy == self && !it.isInterrupted -> Worker.SELF
-                it.id in held -> Worker.OTHER
-                else -> Worker.NOBODY
+                it.claimedBy == self && !it.isInterrupted -> Worker.Self
+                else -> held[it.id]?.let { hold -> Worker.Other(hold.who, hold.via) } ?: Worker.Nobody
             }
         }
     }

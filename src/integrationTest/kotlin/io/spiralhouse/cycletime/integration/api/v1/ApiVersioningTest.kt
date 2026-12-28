@@ -46,7 +46,7 @@ import org.slf4j.LoggerFactory
  * ### Coverage
  * - Project endpoints at `/api/v1/projects`
  * - Workflow endpoints at `/api/v1/workflows`
- * - Issue endpoints at `/api/v1/issues` and nested routes
+ * - Issue endpoints at `/api/v1/projects/{projectId}/issues`
  * - Transition endpoints at `/api/v1/workflows/{id}/transitions`
  *
  * ## Why This Will FAIL Initially

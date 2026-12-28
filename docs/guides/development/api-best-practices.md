@@ -6,7 +6,7 @@ description: "API design patterns, error handling conventions, and development b
 dependencies: []
 related: [../../reference/api/rest-api-reference.md, ../getting-started/api-quick-start.md, api-migration-guide.md]
 keywords: [api, best-practices, patterns, conventions]
-last_updated: 2025-10-19
+last_updated: 2026-12-28
 ---
 
 
@@ -141,7 +141,7 @@ flowchart TD
 
     Client --> 400[400 Bad Request]
     Client --> 404[404 Not Found]
-    Client --> 409[409 Conflict]
+    Client --> 422[422 Unprocessable]
 
     Server --> 500[500 Internal Error]
     Server --> 503[503 Service Unavailable]
@@ -151,7 +151,7 @@ flowchart TD
 |------|---------|-----------------|
 | 400 | Invalid request | Validation failure, malformed JSON |
 | 404 | Resource not found | Invalid ID, wrong context |
-| 409 | Conflict | Business rule violation |
+| 422 | The task's state does not allow it | A change of status that the rules forbid |
 | 500 | Server error | Unexpected exception |
 | 503 | Service unavailable | Database down |
 
@@ -190,10 +190,9 @@ Consistent error format across all endpoints:
 GET /api/v1/projects/{projectId}/issues/{issueId}
 ```
 
-**Query Parameters**: Resource filtering/options
+**Query Parameters**: Options
 ```
 POST /api/v1/workflows?template=default
-GET /api/v1/issues?status=IN_PROGRESS&assignee=john (future)
 ```
 
 ### Resource Actions
@@ -278,7 +277,7 @@ flowchart TD
     B -->|Yes| D{Schema Valid?}
     D -->|No| C
     D -->|Yes| E{Business Rules?}
-    E -->|No| F[400/409 Error]
+    E -->|No| F[400/422 Error]
     E -->|Yes| G[Process Request]
 ```
 
@@ -391,26 +390,16 @@ ETag: "33a64df551425fcc55e4d42a148795d9f25f89d4"
 Last-Modified: Wed, 21 Oct 2024 07:28:00 GMT
 ```
 
-## Security Patterns (Future)
+## Security
 
-### Authentication
+Every request except `GET /health` needs an access token:
+
 ```http
 Authorization: Bearer <token>
 ```
 
-### Rate Limiting
-```http
-X-RateLimit-Limit: 1000
-X-RateLimit-Remaining: 999
-X-RateLimit-Reset: 1609459200
-```
-
-### CORS Headers
-```http
-Access-Control-Allow-Origin: *
-Access-Control-Allow-Methods: GET, POST, PUT, DELETE
-Access-Control-Allow-Headers: Content-Type, Authorization
-```
+A local server keeps its token in `~/.cycletime/token`. On a team server, each person creates their own.
+A request without a valid token gets 401.
 
 ## API Evolution Guidelines
 
@@ -418,7 +407,7 @@ Access-Control-Allow-Headers: Content-Type, Authorization
 
 **New Endpoints**: Add under existing version
 ```
-/api/v1/projects/{id}/archive  // New in v1.1
+/api/v1/projects/{id}/archive  // An example: this one does not exist
 ```
 
 **New Fields**: Add as optional
@@ -551,38 +540,10 @@ Use this for:
 - Deployment verification
 - Debugging connectivity issues
 
-## Migration Patterns
+## Migrating from Addresses without a Version
 
-### From Legacy to v1
-
-**Step 1**: Parallel Implementation
-```kotlin
-// Support both during transition
-val projectUrl = if (useV1) {
-    "/api/v1/projects"
-} else {
-    "/api/projects"
-}
-```
-
-**Step 2**: Gradual Migration
-```kotlin
-// Migrate endpoint by endpoint
-suspend fun getProject(id: String): Response {
-    return try {
-        client.get("/api/v1/projects/$id")
-    } catch (e: Exception) {
-        // Fallback to legacy
-        client.get("/api/projects/$id")
-    }
-}
-```
-
-**Step 3**: Clean Cutover
-```kotlin
-// Remove legacy support
-val baseUrl = "/api/v1"
-```
+`/api/projects`, `/api/issues` and `/api/workflows` answer 404. The
+[API migration guide](api-migration-guide.md) lists what replaces each of them.
 
 ## API Client Best Practices
 

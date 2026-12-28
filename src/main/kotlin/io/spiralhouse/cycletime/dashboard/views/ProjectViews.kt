@@ -82,11 +82,11 @@ fun FlowContent.overview(view: ProjectOverview, now: Instant) {
                     issueRow(view.board, issue) {
                         span {
                             +when (worker) {
-                                Worker.SELF -> "You started this here"
-                                Worker.OTHER -> "Being worked on"
-                                Worker.NOBODY -> "Nobody is working on it now, so the next agent may resume it"
+                                Worker.Self -> "You started this here"
+                                is Worker.Other -> named(worker) ?: "Being worked on"
+                                Worker.Nobody -> "Nobody is working on it now, so the next agent may resume it"
                             }
-                            issue.claimedAt?.takeIf { worker != Worker.NOBODY }?.let { +", since "; moment(it, now) }
+                            issue.claimedAt?.takeIf { worker != Worker.Nobody }?.let { +", since "; moment(it, now) }
                         }
                     }
                 }

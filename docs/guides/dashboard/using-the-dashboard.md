@@ -7,7 +7,7 @@ dependencies: []
 related: []
 keywords: [dashboard, board, settings, theme, retention, backup, api keys]
 audience: [users]
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 ---
 
 # Dashboard and Settings
@@ -36,7 +36,9 @@ Drag its card to another column, or open **Move** on the card and choose a statu
 
 The rules are the same as for an agent. A task with open blockers does not start, and the page says why. If an agent changed the task while your page was open, your move is refused rather than overwriting it.
 
-Starting a task here reserves it for you for 30 minutes. After that, an agent that asks for work may be offered it.
+If someone else is working on the task, the page says so and asks why you take it over. Your reason is added to the task. On a team server you are told who it is, such as "Ann is working on it (Claude Code, since 5 min)".
+
+Starting a task here reserves it for you for 30 minutes, also when the server restarts. After that, an agent that asks for work may be offered it.
 
 ## Settings
 

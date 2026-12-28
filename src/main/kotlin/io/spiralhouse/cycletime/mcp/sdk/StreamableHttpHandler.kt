@@ -65,6 +65,7 @@ class StreamableHttpHandler(
     private val toolProviders: List<io.spiralhouse.cycletime.mcp.tools.ToolProvider> = emptyList(),
     private val resourceProviders: List<io.spiralhouse.cycletime.mcp.resources.ResourceProvider> = emptyList(),
     private val config: StreamableHttpConfig = StreamableHttpConfig(),
+    private val onSessionStart: suspend (session: String, client: String) -> Unit = { _, _ -> },
     private val onSessionEnd: suspend (String) -> Unit = {}
 ) {
     private val liveSessions = LiveSessions(config.maxSessionsPerCaller, config.maxSessions)
@@ -323,6 +324,15 @@ class StreamableHttpHandler(
             }
         }
         throw ResourceNotFoundException(uri)
+    }
+
+    /** Passes on what the program at the other end calls itself, if it says so. */
+    private suspend fun introduceClient(request: JsonObject, sessionId: String?) {
+        val info = (request["params"] as? JsonObject)?.get("clientInfo") as? JsonObject
+        val name = listOf("title", "name").firstNotNullOfOrNull { field ->
+            (info?.get(field) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        }
+        if (name != null) onSessionStart(sessionId ?: "anonymous", name)
     }
 
     /**
@@ -801,7 +811,10 @@ class StreamableHttpHandler(
             METHOD_TOOLS_LIST -> buildToolsListResponse(id)
             METHOD_RESOURCES_LIST -> buildResourcesListResponse(id)
             METHOD_RESOURCES_READ -> buildResourcesReadResponse(id, requestObj)
-            METHOD_INITIALIZE -> buildInitializeResponse(id)
+            METHOD_INITIALIZE -> {
+                introduceClient(requestObj, sessionId)
+                buildInitializeResponse(id)
+            }
             METHOD_TEMPLATES_LIST -> buildResourceTemplatesResponse(id)
             METHOD_TOOLS_CALL -> withContext(McpSession(sessionId ?: "anonymous")) {
                 buildToolsCallResponse(id, requestObj)

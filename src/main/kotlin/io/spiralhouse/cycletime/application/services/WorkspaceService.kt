@@ -8,6 +8,7 @@ import io.spiralhouse.cycletime.domain.repositories.AgentStateRepository
 import io.spiralhouse.cycletime.domain.repositories.ProjectRepository
 import io.spiralhouse.cycletime.domain.repositories.UnitOfWork
 import io.spiralhouse.cycletime.domain.services.TimeProvider
+import io.spiralhouse.cycletime.domain.valueobjects.OneLine
 import io.spiralhouse.cycletime.domain.valueobjects.ProjectId
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
@@ -26,6 +27,13 @@ class WorkspaceService(
     suspend fun touch() {
         val caller = currentCaller()
         graphLock.withLock { unitOfWork.execute { agentState.recordActivity(caller, timeProvider.now()) } }
+    }
+
+    /** Notes which program the calling session works with, for teammates it stands in the way of. */
+    suspend fun introduce(client: String) {
+        val caller = currentCaller()
+        val name = OneLine.inSentence(PROGRAMS[client] ?: client) ?: return
+        graphLock.withLock { unitOfWork.execute { agentState.recordClient(caller, name, timeProvider.now()) } }
     }
 
     /** Links the current folder to the project; false when the request names no folder. */
@@ -99,5 +107,8 @@ class WorkspaceService(
 
     private companion object {
         const val MAX_PATH_LENGTH = 1000
+
+        /** Programs that give an identifier instead of a name. */
+        val PROGRAMS = mapOf("claude-code" to "Claude Code")
     }
 }

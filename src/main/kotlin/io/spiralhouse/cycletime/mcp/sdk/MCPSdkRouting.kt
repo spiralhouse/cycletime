@@ -3,7 +3,10 @@ package io.spiralhouse.cycletime.mcp.sdk
 import io.ktor.server.application.*
 import io.ktor.server.routing.*
 import io.ktor.server.plugins.di.*
+import io.spiralhouse.cycletime.application.context.currentRequestContext
 import io.spiralhouse.cycletime.application.services.NextTaskService
+import io.spiralhouse.cycletime.application.services.WorkspaceService
+import io.spiralhouse.cycletime.infrastructure.auth.personalSession
 import io.spiralhouse.cycletime.mcp.providers.ProjectResourceProvider
 import io.spiralhouse.cycletime.mcp.providers.IssueResourceProvider
 import io.spiralhouse.cycletime.mcp.providers.SessionResourceProvider
@@ -12,6 +15,7 @@ import io.spiralhouse.cycletime.mcp.tools.DefaultIssueToolProvider
 import io.spiralhouse.cycletime.mcp.tools.DefaultSessionToolProvider
 import io.spiralhouse.cycletime.mcp.sdk.SDKSessionManager
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 import kotlin.time.Duration.Companion.seconds
@@ -48,6 +52,7 @@ fun Routing.configureMCPStreamableHttp(config: StreamableHttpConfig? = null) {
     // Resolve dependencies from DI
     val sessionManager: SDKSessionManager by application.dependencies
     val nextTasks: NextTaskService by application.dependencies
+    val workspaces: WorkspaceService by application.dependencies
     val mcpSdkServer: MCPSdkServer by application.dependencies
 
     // Resolve tool providers for tools/list delegation (SPI-764)
@@ -92,6 +97,7 @@ fun Routing.configureMCPStreamableHttp(config: StreamableHttpConfig? = null) {
         toolProviders = toolProviders,
         resourceProviders = resourceProviders,
         config = handlerConfig,
+        onSessionStart = workspaces::introduceOnTeamServer,
         onSessionEnd = nextTasks::release
     )
 
@@ -117,4 +123,11 @@ fun Routing.configureMCPStreamableHttp(config: StreamableHttpConfig? = null) {
     val initTime = System.currentTimeMillis() - startTime
     logger.info("MCP Streamable HTTP transport configured at /mcp in ${initTime}ms")
     logger.info("Streamable HTTP endpoints active: POST /mcp (JSON-RPC), GET /mcp (SSE)")
+}
+
+/** The new [session] is not in the request that starts it, so its later name is worked out here. */
+private suspend fun WorkspaceService.introduceOnTeamServer(session: String, client: String) {
+    val context = currentRequestContext()?.takeUnless { it.principal.isLocalOwner } ?: return
+    val name = context.clientSession ?: personalSession(context.principal, session)
+    withContext(context.copy(clientSession = name)) { introduce(client) }
 }

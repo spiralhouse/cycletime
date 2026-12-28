@@ -44,7 +44,7 @@ import org.slf4j.LoggerFactory
  *
  * ### Endpoints to Remove
  * - `/api/issues` → Use `/api/v1/projects/{projectId}/issues`
- * - `/api/issues/{id}` → Use `/api/v1/issues/{id}` or nested route
+ * - `/api/issues/{id}` → Use `/api/v1/projects/{projectId}/issues/{issueId}`
  * - `/api/projects` → Use `/api/v1/projects`
  * - `/api/workflows` → Use `/api/v1/workflows`
  * - `/api/workflows/{template}` → Use `/api/v1/workflows?template={template}`

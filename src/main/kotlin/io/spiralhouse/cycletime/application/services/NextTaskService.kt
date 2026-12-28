@@ -25,8 +25,8 @@ data class NextTaskResult(
     /** Leaf tasks of the project that are not finished, and all of them. */
     val unfinished: Int = 0,
     val total: Int = 0,
-    /** Tasks of the project that other live sessions are working on. */
-    val othersInProgress: List<Issue> = emptyList()
+    /** Tasks of the project that other live sessions are working on, each with whose session it is. */
+    val othersInProgress: List<Pair<Issue, String>> = emptyList()
 ) {
     /** Why [choice] is the next task, in words. */
     fun why(board: Board): String? = choice?.let {
@@ -78,6 +78,7 @@ class NextTaskService(
                     othersInProgress = open
                         .filter { it.status == IssueStatus.IN_PROGRESS && it.id in held && it.id != choice?.issue?.id }
                         .sortedWith(TaskGraph.projectOrder)
+                        .map { it to (held.getValue(it.id).who ?: "another session") }
                 )
             }
         }
@@ -121,7 +122,7 @@ class NextTaskService(
         }
     }
 
-    private fun explain(graph: TaskGraph, open: List<Issue>, held: Map<IssueId, String>): List<Waiting> =
+    private fun explain(graph: TaskGraph, open: List<Issue>, held: Map<IssueId, Hold>): List<Waiting> =
         open.sortedWith(compareByDescending<Issue> { graph.urgency(it).priority.level }.then(TaskGraph.projectOrder))
             .map { issue ->
                 val parent = graph.heldByAncestor(issue)
@@ -131,7 +132,7 @@ class NextTaskService(
                     parent != null -> parent.blockedReason?.let { "parent is blocked: $it" } ?: "parent is canceled"
                     blockers.isNotEmpty() -> null
                     issue.status == IssueStatus.IN_REVIEW -> "in review"
-                    else -> held[issue.id] ?: "not ready"
+                    else -> held[issue.id]?.note ?: "not ready"
                 }
                 Waiting(issue, blockers, note)
             }

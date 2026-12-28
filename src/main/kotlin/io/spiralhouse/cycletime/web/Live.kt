@@ -54,7 +54,7 @@ class Live private constructor(private val html: String, private val version: St
             createHTML(prettyPrint = false).div {
                 id = "notice"
                 attributes["hx-swap-oob"] = "innerHTML"
-                notice(it, warn = status != HttpStatusCode.OK, more)
+                notice(it, warn = status != HttpStatusCode.OK, NOTICE_TEXT, more)
             }
         }
         call.pageHeaders()
@@ -77,12 +77,15 @@ class Live private constructor(private val html: String, private val version: St
     }
 }
 
+/** The id of what the notice says, for a field in it to be described by. */
+const val NOTICE_TEXT = "notice-text"
+
 /** Where a change made on the page is confirmed or refused, and where a lost connection shows. */
 fun FlowContent.messages(notice: String? = null, warn: Boolean = false, more: FlowContent.() -> Unit = {}) {
     div {
         id = "notice"
         attributes["aria-live"] = "polite"
-        notice?.let { notice(it, warn, more) }
+        notice?.let { notice(it, warn, NOTICE_TEXT, more) }
     }
     p("box warn") {
         id = "connection"
