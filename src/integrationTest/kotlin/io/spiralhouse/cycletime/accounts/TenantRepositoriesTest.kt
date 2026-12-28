@@ -52,7 +52,7 @@ class TenantRepositoriesTest : StringSpec({
         val sessions = TenantScopedSessionRepository(ExposedSessionRepository(time, db), tenancy)
         val state = TenantScopedAgentStateRepository(ExposedAgentStateRepository(time, db), tenancy)
         val audit = TenantScopedAuditLogRepository(ExposedAuditLogRepository(time, db), tenancy)
-        val project = Project.create("Plan", "of ${team.name}", time)
+        val project = Project.create("Plan", "of ${team.name}", time, user.login.uppercase())
         val story = Issue.create("Story", null, IssueType.STORY, projectId = project.id, timeProvider = time)
         val sub = Issue.create(
             "Step", null, IssueType.SUBTASK, parentId = story.id, projectId = project.id, timeProvider = time
@@ -104,7 +104,8 @@ class TenantRepositoriesTest : StringSpec({
             issues.exists(b.story.id) shouldBe false
             projects.exists(b.project.id) shouldBe false
             projects.findById(b.project.id).shouldBeNull()
-            projects.findByKey(projects.findById(project.id)!!.key!!)!!.id shouldBe project.id
+            projects.findByKey(project.key!!)!!.id shouldBe project.id
+            projects.findByKey(b.project.key!!).shouldBeNull()
         }
     }
 
