@@ -242,7 +242,7 @@ private const val MAX_RELATED = 50
 private fun FlowContent.related(board: Board, title: String, issues: List<Issue>, from: Int) {
     if (issues.isEmpty()) return
     h2 { +title }
-    if (issues.size > MAX_RELATED) {
+    if (issues.size > MAX_RELATED || from > 0) {
         val shown = if (from < issues.size) "${from + 1} to ${minOf(from + MAX_RELATED, issues.size)}" else "None"
         p("hint") { +"$shown of ${issues.size}" }
     }
@@ -257,7 +257,8 @@ private fun FlowContent.relatedPages(issue: Issue, longest: Int, from: Int) {
     nav("pager") {
         attributes["aria-label"] = "Pages"
         fun to(offset: Int) = address(issuePath(issue.id), "from" to offset.takeIf { it > 0 })
-        if (from > 0) a(href = to(maxOf(0, from - MAX_RELATED)), classes = "button quiet") { +"Previous" }
-        if (from + MAX_RELATED < longest) a(href = to(from + MAX_RELATED), classes = "button quiet") { +"Next" }
+        // From past the end, back means the last entries, not another empty part
+        if (from > 0) a(href = to(maxOf(0, minOf(from, longest) - MAX_RELATED)), classes = "button quiet") { +"Previous" }
+        if (from < longest - MAX_RELATED) a(href = to(from + MAX_RELATED), classes = "button quiet") { +"Next" }
     }
 }

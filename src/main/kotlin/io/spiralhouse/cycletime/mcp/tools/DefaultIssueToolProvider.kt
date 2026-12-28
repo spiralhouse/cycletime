@@ -373,7 +373,7 @@ class DefaultIssueToolProvider(
         val blocking = graph.blocking(issue).sortedWith(TaskGraph.projectOrder)
         val children = graph.children(issue).sortedWith(TaskGraph.projectOrder)
         fun <T> part(list: List<T>) = list.drop(offset).take(MAX_LIMIT)
-        fun total(list: List<*>) = list.size.takeIf { it > MAX_LIMIT }
+        fun total(list: List<*>) = list.size.takeIf { it > part(list).size }
         val heldNote = issueService.heldElsewhere(listOf(issue))[issue.id]
         return compact(
             "key" to board.key(issue),
