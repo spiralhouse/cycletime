@@ -10,7 +10,6 @@ import io.ktor.utils.io.ClosedByteChannelException
 import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
-import io.ktor.server.sse.*
 import io.ktor.sse.*
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.spiralhouse.cycletime.application.context.McpSession
@@ -639,75 +638,6 @@ class StreamableHttpHandler(
     private fun limitedCaller(call: ApplicationCall): String? {
         val person = call.signedIn ?: return call.request.local.remoteHost
         return person.takeUnless { it.isLocalOwner }?.userId
-    }
-
-    /**
-     * Handle GET requests to /mcp endpoint.
-     * Opens SSE stream for server-initiated messages.
-     */
-    suspend fun handleGet(call: ApplicationCall) {
-        try {
-            // 1. Security: Validate Origin header
-            validateOrigin(call.request.header("Origin"))
-
-            // 2. Session Validation: Require session ID
-            val sessionId = call.request.header("Mcp-Session-Id")
-            if (sessionId == null) {
-                logger.warn("GET request missing Mcp-Session-Id header")
-                // Return JSON error explicitly (ignore Accept header)
-                return call.respondText(
-                    """{"error":"Missing session ID"}""",
-                    ContentType.Application.Json,
-                    HttpStatusCode.BadRequest
-                )
-            }
-
-            // 3. Session Validation: Verify session exists in database
-            // Security: Database-backed validation prevents session hijacking
-            if (existingSession(sessionId) == null || liveSessions.hasEnded(sessionId)) {
-                // Return JSON error explicitly (ignore Accept header)
-                return call.respondText(
-                    """{"error":"$UNKNOWN_SESSION"}""",
-                    ContentType.Application.Json,
-                    HttpStatusCode.NotFound
-                )
-            }
-
-            logger.info("Opening SSE stream for session: $sessionId")
-
-            // 4. Open SSE stream - use respondOutputStream to keep connection open
-            // FIX (SPI-766): respondOutputStream bypasses ContentNegotiation and keeps connection open for SSE
-            // Note: ContentNegotiation must be configured to accept text/event-stream
-            // (see Application.kt configureKtorFeatures)
-            // This is a simplified implementation for stream setup
-            // In production, would integrate with server-initiated message queue
-            call.response.header("Cache-Control", "no-cache")
-            call.response.header("Connection", "keep-alive")
-            call.respondOutputStream(contentType = ContentType.Text.EventStream, status = HttpStatusCode.OK) {
-                // Write a minimal SSE event to establish connection
-                // Format: "data: <message>\n\n"
-                write("data: {\"type\":\"connected\",\"sessionId\":\"$sessionId\"}\n\n".toByteArray())
-                flush()
-                // Connection is now established - in production would keep open for more events
-            }
-        } catch (e: InvalidOriginException) {
-            logger.warn("Origin validation failed: ${e.message}")
-            // Return JSON error explicitly (ignore Accept header)
-            call.respondText(
-                """{"error":"Invalid origin"}""",
-                ContentType.Application.Json,
-                HttpStatusCode.Forbidden
-            )
-        } catch (e: Exception) {
-            rethrowIfCallerLeft(e, "GET")
-            logger.error("GET request failed", e)
-            // Return JSON error explicitly (ignore Accept header)
-            call.respondText(
-                """{"error":"Internal server error"}""",
-                ContentType.Application.Json,
-                HttpStatusCode.InternalServerError
-            )
-        }
     }
 
     /**

@@ -33,7 +33,9 @@ MCP moved from SSE (Server-Sent Events) to Streamable HTTP transport:
 **Current Implementation**: Custom Streamable HTTP handler (SPI-759, SPI-763)
 - SSE transport removed in SPI-763
 - Custom handler built on Ktor to bridge to MCP Kotlin SDK v0.7.6
-- Single `/mcp` endpoint supporting both POST and GET methods
+- Single `/mcp` endpoint. Requests are POSTed; GET answers 405 with `Allow: POST`, because the
+  server sends nothing on its own. If tasks are ever to be announced to agents, a real stream comes
+  back
 
 **Why Custom Handler?**
 The MCP Kotlin SDK v0.7.6 does not yet provide server-side Streamable HTTP transport with Ktor (open PR blocked by Ktor routing DSL limitations). CycleTime implements a custom handler that will migrate to official SDK support when available.
@@ -45,7 +47,6 @@ The MCP Kotlin SDK v0.7.6 does not yet provide server-side Streamable HTTP trans
 ```mermaid
 graph TB
     Client[Claude Code Client] -->|POST /mcp<br/>Accept: application/json, text/event-stream| Endpoint[/mcp Endpoint]
-    Client -->|GET /mcp<br/>Server messages| Endpoint
 
     subgraph "Ktor Server"
         Endpoint --> Handler[StreamableHttpHandler]
@@ -134,7 +135,7 @@ import org.slf4j.LoggerFactory
  * Streamable HTTP transport handler for MCP protocol.
  *
  * Implements MCP Specification 2025-06-18 Streamable HTTP transport with:
- * - Single /mcp endpoint for POST and GET requests
+ * - Single /mcp endpoint
  * - Dual-mode responses (JSON or SSE based on Accept header)
  * - Session management via Mcp-Session-Id header
  * - Origin header validation for security
@@ -217,42 +218,6 @@ class StreamableHttpHandler(
             call.respond(HttpStatusCode.InternalServerError, buildJsonObject {
                 put("error", e.message)
             })
-        }
-    }
-
-    suspend fun handleGet(call: ApplicationCall) {
-        try {
-            // Validate security
-            validateOrigin(call.request.origin)
-
-            // Extract session ID (required for GET)
-            val sessionId = call.request.header("Mcp-Session-Id")
-                ?: return call.respond(HttpStatusCode.BadRequest, buildJsonObject {
-                    put("error", "Mcp-Session-Id header required")
-                })
-
-            logger.info("Opening SSE stream for session: $sessionId")
-
-            // Open SSE stream for server-initiated messages
-            call.response.header("MCP-Protocol-Version", "2025-06-18")
-            if (sessionId != null) {
-                call.response.header("Mcp-Session-Id", sessionId)
-            }
-
-            call.respondSse {
-                sessionManager.subscribeToServerMessages(sessionId) { message ->
-                    send(ServerSentEvent(
-                        data = message.toString(),
-                        id = java.util.UUID.randomUUID().toString()
-                    ))
-                }
-            }
-        } catch (e: InvalidOriginException) {
-            logger.warn("Origin validation failed: ${e.message}")
-            call.respond(HttpStatusCode.Forbidden)
-        } catch (e: Exception) {
-            logger.error("GET request failed", e)
-            call.respond(HttpStatusCode.InternalServerError)
         }
     }
 
@@ -409,12 +374,15 @@ Mcp-Session-Id: <session-id>
 
 ```kotlin
 // Client connects to single /mcp endpoint
-// POST for requests, GET for server-initiated messages
+// POST for requests; there is no server stream
 
 // Server routes to handler
 route("/mcp") {
     post { handler.handlePost(call) }
-    get { handler.handleGet(call) }
+    get {
+        call.response.header(HttpHeaders.Allow, "POST")
+        call.respond(HttpStatusCode.MethodNotAllowed)
+    }
 }
 ```
 
@@ -740,7 +708,10 @@ post("/mcp") { /* POST logic */ }
 // Single unified endpoint
 route("/mcp") {
     post { handler.handlePost(call) }
-    get { handler.handleGet(call) }
+    get {
+        call.response.header(HttpHeaders.Allow, "POST")
+        call.respond(HttpStatusCode.MethodNotAllowed)
+    }
 }
 ```
 

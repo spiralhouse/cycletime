@@ -328,8 +328,10 @@ MCP Tool → Application Service → Domain Entity → Repository → Database
 CycleTime implements the Streamable HTTP transport per MCP specification (2025-06-18) for Claude Code v2.0.25+ compatibility.
 
 **Transport Architecture:**
-- **Ktor Integration:** Native Ktor routing with POST and GET endpoints
-- **Streamable HTTP:** POST /mcp (JSON-RPC requests), GET /mcp (Server-Sent Events)
+- **Ktor Integration:** Native Ktor routing with one POST endpoint
+- **Streamable HTTP:** POST /mcp (JSON-RPC requests). The server sends nothing on its own, so it
+  offers no stream: GET /mcp answers 405, which the specification allows. If tasks are ever to be
+  announced to agents, a real stream comes back.
 - **Protocol:** JSON-RPC 2.0 with MCP extensions
 - **Session Management:** Stateless per-request with database persistence
 - **Security:** Origin validation, request size limits, rate limiting
@@ -337,7 +339,7 @@ CycleTime implements the Streamable HTTP transport per MCP specification (2025-0
 **Components:**
 - `MCPSdkServer.kt` - Server initialization and capability configuration
 - `MCPSdkRouting.kt` - Streamable HTTP transport routing
-- `StreamableHttpHandler.kt` - POST/GET request handling with security controls
+- `StreamableHttpHandler.kt` - POST request handling with security controls
 - `sdk/adapters/` - Bridge between business logic and transport layer
   - `SDKToolAdapter` - Adapts ToolProvider to SDK tool registration
   - `SDKResourceAdapter` - Adapts ResourceProvider to SDK resource registration
@@ -379,7 +381,6 @@ graph TB
     end
 
     Claude[Claude Code v2.0.25+] -->|POST /mcp<br/>JSON-RPC| Handler
-    Claude -->|GET /mcp<br/>SSE| Handler
     Handler --> Security
     Security --> Routing
     Routing --> Server

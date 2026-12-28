@@ -31,8 +31,8 @@ flowchart LR
     Services --> Repositories --> H2[(H2)]
 ```
 
-- `mcp/sdk/MCPSdkRouting.kt` collects the providers and serves `/mcp`: `POST` for requests, `GET` for
-  an event stream.
+- `mcp/sdk/MCPSdkRouting.kt` collects the providers and serves `/mcp`: `POST` for requests. `GET`
+  answers 405: the server sends nothing on its own, so it offers no event stream.
 - `mcp/sdk/StreamableHttpHandler.kt` checks the request and its session, and answers `initialize`,
   `ping`, `tools/list`, `tools/call`, `resources/list`, `resources/templates/list` and
   `resources/read`.
