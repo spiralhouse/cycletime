@@ -6,6 +6,7 @@ import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receiveParameters
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.RoutingContext
 import io.spiralhouse.cycletime.dashboard.views.address
 import io.spiralhouse.cycletime.dashboard.views.counted
 import io.spiralhouse.cycletime.infrastructure.auth.security
@@ -101,35 +102,47 @@ fun Route.settingsPages(scope: SettingsScope, cleanUpRuns: Boolean) {
     }
 
     getPage(PATH) {
+        if (call.refusedWithToken(scope)) return@getPage
         val selection = scope.select(call, call.request.queryParameters["team"])
         call.show(selection ?: checkNotNull(scope.select(call, null)))
     }
 
-    postPage(PATH) {
+    settingsPost(scope, PATH) {
         val form = call.receiveParameters()
         val selection = scope.select(call, form["team"])
         if (selection == null) {
-            return@postPage call.respondPage(Page("Not your team", call.signedInName, Section.SETTINGS) {
+            return@settingsPost call.respondPage(Page("Not your team", call.signedInName, Section.SETTINGS) {
                 p { +"Only an owner or administrator of a team can change its settings. Nothing was saved." }
             }, HttpStatusCode.Forbidden)
         }
         val change = form.settingsChange()
         val review = scope.settings.review(selection.owner, change)
         if (review.errors.isNotEmpty() || (review.wouldPurge > 0 && form["confirm"] != "yes")) {
-            return@postPage call.show(selection, change, review)
+            return@settingsPost call.show(selection, change, review)
         }
         scope.settings.save(scope.userId(call), selection.owner, change)
         call.done(form.savedSection(change), (selection.owner as? SharedOwner.Team)?.id)
     }
 
-    postPage("$PATH/backup") {
+    settingsPost(scope, "$PATH/backup") {
         val local = call.application.localData
-            ?: return@postPage call.respondPage(Page("Not available", call.signedInName, Section.SETTINGS) {
+            ?: return@settingsPost call.respondPage(Page("Not available", call.signedInName, Section.SETTINGS) {
                 p { +"On a team server, backups are made by whoever runs the server." }
             }, HttpStatusCode.NotFound)
         local.backUp()
         call.done("backup", null)
     }
+}
+
+/** Every write of the settings pages goes through here. */
+private fun Route.settingsPost(scope: SettingsScope, path: String, body: suspend RoutingContext.() -> Unit) =
+    postPage(path) { if (!call.refusedWithToken(scope)) body() }
+
+/** Answers a call with a token on a team server, and says whether it did. */
+private suspend fun ApplicationCall.refusedWithToken(scope: SettingsScope): Boolean {
+    val refusal = scope.refusal() ?: return false
+    respondPage(Page("Not with a token", signedInName, Section.SETTINGS) { p { +refusal } }, HttpStatusCode.Forbidden)
+    return true
 }
 
 private class LocalFiles(val data: LocalData, val databaseBytes: Long?, val backups: List<BackupFile>)

@@ -68,6 +68,10 @@ private val NOT_YOUR_TEAM = mapOf(SettingsService.TEAM to "You do not own or adm
 /** The request's body, or null after answering that it makes no sense. */
 @Suppress("SwallowedException") // the answer says all there is to say
 private suspend fun ApplicationCall.settingsRequest(scope: SettingsScope): SettingsRequest? {
+    scope.refusal()?.let {
+        respondErrors(HttpStatusCode.Forbidden, mapOf("sign-in" to it))
+        return null
+    }
     val text = receiveText().ifBlank { "{}" }
     val body = try {
         Json.parseToJsonElement(text) as? JsonObject
@@ -116,15 +120,17 @@ private fun Map<String, String>.toJson() = buildJsonObject {
 private suspend fun ApplicationCall.respondSettings(scope: SettingsScope, selection: Selection) {
     val shared = selection.owner?.let { scope.settings.shared(it) }
     val theme = scope.settings.theme(scope.userId(this))
+    val showKeys = scope.refusal() == null
     respondJson(HttpStatusCode.OK, buildJsonObject {
         put(SettingsService.THEME, theme.value)
         if (shared != null) {
             put(SettingsService.RETENTION, shared.retentionDays)
-            KEY_FIELDS.forEach { (field, tracker) -> put(field, (shared.keys[tracker] as? KeyState.Saved)?.masked) }
+            // Not even the end of a key, or that there is one, for a token on a team server.
+            if (showKeys) KEY_FIELDS.forEach { (field, tracker) -> put(field, (shared.keys[tracker] as? KeyState.Saved)?.masked) }
         }
         (selection.owner as? SharedOwner.Team)?.let { put("team", it.id) }
         putJsonObject("info") {
-            shared?.keys?.forEach { (tracker, state) ->
+            shared?.keys?.takeIf { showKeys }?.forEach { (tracker, state) ->
                 put("${tracker.id}KeySource", when (state) {
                     KeyState.None -> "none"
                     is KeyState.Saved -> "saved"

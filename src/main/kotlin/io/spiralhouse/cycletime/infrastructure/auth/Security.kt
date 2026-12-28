@@ -138,7 +138,8 @@ fun Application.installSecurity(security: Security) {
         security.onActivity()
         call.attributes.put(PrincipalKey, signIn.principal)
         val session = ownSession(signIn, clientSession, call.request.header("Mcp-Session-Id"))
-        withContext(RequestContext(signIn.principal, decoded, session)) { proceed() }
+        val context = RequestContext(signIn.principal, decoded, session, browserSession = signIn.ambient)
+        withContext(context) { proceed() }
     }
 }
 

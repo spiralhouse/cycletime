@@ -1,7 +1,10 @@
 package io.spiralhouse.cycletime.settings
 
+import io.spiralhouse.cycletime.application.context.Principal
+import io.spiralhouse.cycletime.application.context.RequestContext
 import io.spiralhouse.cycletime.application.services.DataRetentionService
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import kotlin.time.Duration.Companion.days
 
@@ -16,10 +19,16 @@ class RetentionJob(private val settings: SettingsService, private val retention:
         for (owner in all) guarded(owner.key) { clean(owner) }
     }
 
-    private suspend fun clean(owner: SharedOwner) = SettingsService.actingFor(owner) {
+    private suspend fun clean(owner: SharedOwner) = withContext(RequestContext(cleaner(owner))) {
         // Read every time, so that a changed setting counts from the next run on.
         val days = settings.retentionDays(owner)
         if (retention.expiredAfter(days) > 0) retention.purgeExpiredDeletions(days.days)
+    }
+
+    /** Nobody asked for a clean-up, so it acts as the server, for this one owner. */
+    private fun cleaner(owner: SharedOwner) = when (owner) {
+        SharedOwner.Local -> Principal.local
+        is SharedOwner.Team -> Principal("system:retention", "Clean-up", setOf(owner.id), isLocalOwner = false)
     }
 
     // Not inside the loop: the native compiler cannot handle a rethrow around a suspending call there.

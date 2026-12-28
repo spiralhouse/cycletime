@@ -28,11 +28,13 @@ data class Principal(
  *
  * @property workspace absolute path of the caller's project folder (git root when there is one)
  * @property clientSession id of the calling agent session, used to tell parallel agents apart
+ * @property browserSession signed in by the cookie of a person's browser, not by a token a program holds
  */
 data class RequestContext(
     val principal: Principal,
     val workspace: String? = null,
-    val clientSession: String? = null
+    val clientSession: String? = null,
+    val browserSession: Boolean = false
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<RequestContext>
 }

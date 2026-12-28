@@ -1,7 +1,5 @@
 package io.spiralhouse.cycletime.settings
 
-import io.spiralhouse.cycletime.application.context.Principal
-import io.spiralhouse.cycletime.application.context.RequestContext
 import io.spiralhouse.cycletime.application.context.currentRequestContext
 import io.spiralhouse.cycletime.application.services.DataRetentionService
 import io.spiralhouse.cycletime.web.Theme
@@ -109,16 +107,23 @@ class SettingsService(
         const val RETENTION = "retentionDays"
         const val TEAM = "team"
 
-        /** Runs [block] as the current user limited to [owner], or as the clean-up job without one. */
+        /**
+         * Runs [block] as the caller, limited to [owner]. It only ever narrows: a caller who does not
+         * already have [owner] is refused, whoever asked.
+         */
         suspend fun <T> actingFor(owner: SharedOwner, block: suspend () -> T): T {
-            val current = currentRequestContext()?.principal
-            val principal = when (owner) {
-                SharedOwner.Local -> Principal.local
-                is SharedOwner.Team ->
-                    current?.copy(teamIds = setOf(owner.id))
-                        ?: Principal("system:retention", "Clean-up", setOf(owner.id), isLocalOwner = false)
+            val current = checkNotNull(currentRequestContext()) { "Settings need a caller" }
+            val caller = current.principal
+            return when (owner) {
+                SharedOwner.Local -> {
+                    check(caller.isLocalOwner) { "The local settings are for the local user" }
+                    block()
+                }
+                is SharedOwner.Team -> {
+                    check(owner.id in caller.teamIds) { "The caller has no access to this team" }
+                    withContext(current.copy(principal = caller.copy(teamIds = setOf(owner.id)))) { block() }
+                }
             }
-            return withContext(RequestContext(principal)) { block() }
         }
     }
 }
