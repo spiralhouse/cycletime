@@ -606,9 +606,10 @@ class IssueRoutesUnitTest : StringSpec({
                 setBody(UpdateIssueRequest(title = "Valid Title"))
             }
 
-            response.status shouldBe HttpStatusCode.InternalServerError
+            response.status shouldBe HttpStatusCode.BadRequest
             val error = response.body<ErrorResponse>()
-            error.error shouldContain "Internal server error"
+            error.error shouldContain "Business rule violation"
+            error.details.orEmpty() shouldContain "not allowed"
 
             coVerify(exactly = 1) { mockIssueService.getIssue(issueId) }
             coVerify(exactly = 1) { mockIssueService.updateIssue(any()) }
@@ -630,9 +631,10 @@ class IssueRoutesUnitTest : StringSpec({
                 setBody(UpdateIssueRequest(title = "Valid Title"))
             }
 
-            response.status shouldBe HttpStatusCode.InternalServerError
+            response.status shouldBe HttpStatusCode.BadRequest
             val error = response.body<ErrorResponse>()
-            error.error shouldContain "Internal server error"
+            error.error shouldContain "Business rule violation"
+            error.details.orEmpty() shouldContain "not allowed"
 
             coVerify(exactly = 1) { mockIssueService.getIssue(issueId) }
             coVerify(exactly = 1) { mockIssueService.updateIssue(any()) }
@@ -753,9 +755,10 @@ class IssueRoutesUnitTest : StringSpec({
         ) {
             val response = jsonClient().delete("/api/v1/projects/${testProject.id.value}/issues/${issueId.value}")
 
-            response.status shouldBe HttpStatusCode.InternalServerError
+            response.status shouldBe HttpStatusCode.BadRequest
             val error = response.body<ErrorResponse>()
-            error.error shouldContain "Internal server error"
+            error.error shouldContain "Business rule violation"
+            error.details.orEmpty() shouldContain "child issues"
 
             coVerify(exactly = 1) { mockIssueService.getIssue(issueId) }
             coVerify(exactly = 1) { mockIssueService.deleteIssue(issueId) }
