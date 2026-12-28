@@ -8,6 +8,7 @@ import io.spiralhouse.cycletime.application.context.RequestContext
 import io.spiralhouse.cycletime.application.services.NextTaskService
 import io.spiralhouse.cycletime.application.services.WorkspaceService
 import io.spiralhouse.cycletime.application.services.WorkspaceSummaryService
+import io.spiralhouse.cycletime.application.services.isStartedOnDashboard
 import io.spiralhouse.cycletime.infrastructure.persistence.ExposedIssueRepository
 import io.spiralhouse.cycletime.settings.installSettings
 import io.spiralhouse.cycletime.web.installWebAssets
@@ -37,7 +38,9 @@ private fun Application.taskSessionHooks(): AgentSessionHooks {
         override suspend fun interrupted(clientSession: String) = nextTasks.interrupted(clientSession)
         override suspend fun stillHere(clientSession: String) =
             withContext(RequestContext(Principal.local, clientSession = clientSession)) { workspaces.touch() }
-        override suspend fun claimants(): Set<String> = issues.findAll().mapNotNullTo(mutableSetOf()) { it.claimedBy }
+        override suspend fun claimants(): Set<String> = issues.findAll()
+            .filterNot { it.isStartedOnDashboard }
+            .mapNotNullTo(mutableSetOf()) { it.claimedBy }
     }
 }
 
@@ -55,7 +58,7 @@ interface AgentSessionHooks {
     /** The session's process is still running, however long since it last asked for anything. */
     suspend fun stillHere(clientSession: String)
 
-    /** The sessions that hold a claim on some task. */
+    /** The agent sessions that hold a claim on some task. A person on the dashboard has no process that could end. */
     suspend fun claimants(): Set<String>
 }
 

@@ -18,6 +18,9 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.spiralhouse.cycletime.domain.valueobjects.IssueStatus
 import io.spiralhouse.cycletime.domain.valueobjects.Priority
+import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.sql.transactions.transaction
+import java.nio.file.Files
 
 private val LIVE = Regex("""hx-get="([^"]+)"""")
 
@@ -279,6 +282,32 @@ class DashboardPagesTest : StringSpec({
             answer shouldNotContain "Take it over"
             status(second.id.value) shouldBe IssueStatus.IN_PROGRESS
             status(first.id.value) shouldBe IssueStatus.BACKLOG
+        }
+    }
+
+    "a restart ends what agents without a process held, and leaves what a person started for its 30 minutes" {
+        val database = inMemoryDatabase()
+        val folder = Files.createTempDirectory("ct-restart")
+        dashboardServer(database, folder) {
+            val project = project()
+            story(project, "Mine")
+            val theirs = story(project, "Theirs")
+            browser.get("/dashboard")
+            submit("/dashboard/projects/ALPHA/board", "issue" to "ALPHA-1", "from" to "backlog", "status" to "in_progress")
+                .status shouldBe HttpStatusCode.Found
+            asAgent { issues.startIssue(theirs.id) }
+        }
+        dashboardServer(database, folder) {
+            browser.get("/dashboard/issues/ALPHA-1").bodyAsText() shouldContain "You, from this dashboard"
+            browser.get("/dashboard/issues/ALPHA-2").bodyAsText() shouldContain "Nobody now"
+            val mine = issues.board().graph.byId.values.single { it.title == "Mine" }.id
+            asAgent("agent-2") { runCatching { issues.completeIssue(mine) } }
+                .exceptionOrNull()!!.message!! shouldContain "Cannot complete ALPHA-1: started on the dashboard (just now)"
+
+            transaction(Database.connect(database)) {
+                exec("UPDATE issues SET claimed_at = DATEADD('MINUTE', -30, claimed_at) WHERE title = 'Mine'")
+            }
+            asAgent("agent-2") { issues.completeIssue(mine) }
         }
     }
 

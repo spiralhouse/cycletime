@@ -38,7 +38,7 @@ The rules are the same as for an agent. A task with open blockers does not start
 
 If someone else is working on the task, the page says so and asks why you take it over. Your reason is added to the task. On a team server you are told who it is, such as "Ann is working on it (Claude Code, since 5 min)".
 
-Starting a task here reserves it for you for 30 minutes. After that, an agent that asks for work may be offered it.
+Starting a task here reserves it for you for 30 minutes, also when the server restarts. After that, an agent that asks for work may be offered it.
 
 ## Settings
 
