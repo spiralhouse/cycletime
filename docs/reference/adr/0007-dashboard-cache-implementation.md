@@ -2,18 +2,18 @@
 title: "ADR-0007: Dashboard cache in memory"
 type: reference
 domain: [architecture, decisions, dashboard]
-description: "Decision to cache dashboard data in an in-memory LRU cache"
+description: "No longer in use: decision to cache dashboard data in an in-memory LRU cache"
 dependencies: []
 related: [../api/dashboard-api.md]
 keywords: [adr, dashboard, cache, lru]
-last_updated: 2025-11-21
+last_updated: 2026-12-28
 ---
 
 # ADR 0007: Dashboard Cache Implementation with In-Memory LRU
 
 ## Status
 
-**Accepted** (SPI-690 - Dashboard Implementation)
+**No longer in use** (December 2026). The cache was removed. The pages read the database at each request, see [How the web pages are built](../../concepts/dashboard/dashboard-architecture-concept.md). The text below is the decision as it was made for SPI-690.
 
 ## Context
 

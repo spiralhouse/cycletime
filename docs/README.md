@@ -6,7 +6,7 @@ description: "Start page of the documentation, sorted by what you want to do"
 dependencies: []
 related: [../README.md, contributing/document-standards.md]
 keywords: [documentation, index, overview]
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 ---
 
 # CycleTime documentation
@@ -18,6 +18,7 @@ New here? Read the [README](../README.md) first.
 - [Install](guides/getting-started/installation-guide.md)
 - [Your first project](guides/getting-started/quick-start-guide.md)
 - [Troubleshooting](guides/getting-started/troubleshooting.md)
+- [Dashboard and settings](guides/dashboard/using-the-dashboard.md)
 - [How the next task is chosen](reference/next-task.md)
 - [Sync with Linear and GitHub Issues](guides/sync.md)
 - [Restore deleted projects and tasks](guides/operations/soft-deletion-recovery.md)
@@ -43,6 +44,7 @@ New here? Read the [README](../README.md) first.
 - [Contributing](../CONTRIBUTING.md), [development setup](guides/development/development-setup.md)
 - [Launch architecture](architecture/decisions/ADR-010-launch-architecture.md): the current design. Where another document says something else, this one is right.
 - [Architecture overview](architecture/overview.md), [decisions](architecture/decisions/) and [older decisions](reference/adr/)
+- [How the web pages are built](concepts/dashboard/dashboard-architecture-concept.md)
 - [Testing strategy](concepts/testing/testing-strategy.md), [tests in parallel](guides/testing/parallel-testing-guide.md)
 - [CI/CD pipeline](concepts/cicd/cicd-pipeline-concept.md), [release guide](guides/operations/release-process-guide.md)
 - [Definition of done](reference/definition-of-done.md)

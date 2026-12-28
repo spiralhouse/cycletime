@@ -13,7 +13,7 @@ last_updated: 2026-12-27
 
 # Settings
 
-You do not need any of these for normal use. CycleTime has no settings file; it reads environment variables.
+You do not need any of these for normal use. CycleTime has no settings file; it reads environment variables. The theme, how long deleted items are kept, and the Linear and GitHub keys are on the Settings page of the [dashboard](../dashboard/using-the-dashboard.md#settings).
 
 To set one for the plugin, put it in `~/.claude/settings.json` and start a new session:
 

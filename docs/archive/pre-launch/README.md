@@ -5,6 +5,7 @@ These describe CycleTime as it was before [ADR-010](../../architecture/decisions
 | Folder | Now see |
 |---|---|
 | `cicd/` | [CI/CD pipeline](../../concepts/cicd/cicd-pipeline-concept.md), [release guide](../../guides/operations/release-process-guide.md) |
+| `dashboard/` | [How the web pages are built](../../concepts/dashboard/dashboard-architecture-concept.md), [dashboard and settings](../../guides/dashboard/using-the-dashboard.md) |
 | `getting-started/` | [Your first project](../../guides/getting-started/quick-start-guide.md) |
 | `mcp-sdk/` | [Transport decision](../../architecture/mcp-streamable-http-decision.md) |
 | `operations/` | [Monitoring](../../guides/operations/observability-guide.md), [restoring deleted items](../../guides/operations/soft-deletion-recovery.md) |
