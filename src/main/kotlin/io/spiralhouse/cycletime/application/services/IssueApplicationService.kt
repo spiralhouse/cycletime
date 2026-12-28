@@ -318,16 +318,24 @@ class IssueApplicationService(
 
     /**
      * Soft-deletes an issue and its descendants; with [keepChildren] the children are detached
-     * first and survive. Deleting a deleted issue succeeds.
+     * first and survive. Deleting a deleted issue succeeds. A task that another live session
+     * holds, or one above it, is deleted only with [force] and a [reason].
      *
      * @throws IssueNotFoundException if the issue never existed
+     * @throws StatusChangeRefusedException if the task is held and [force] is not set
      */
-    suspend fun deleteIssue(issueId: IssueId, keepChildren: Boolean = false) {
+    suspend fun deleteIssue(
+        issueId: IssueId,
+        keepChildren: Boolean = false,
+        force: Boolean = false,
+        reason: String? = null
+    ) {
         graphLock.withLock {
             unitOfWork.execute {
                 val existing = issueRepository.findIncludingDeleted(issueId)
                     ?: throw IssueNotFoundException(issueId)
                 if (existing.deletedAt == null) {
+                    Work().requireNotHeld(existing, withDescendants = !keepChildren, force, reason)
                     if (keepChildren) {
                         issueRepository.findByParent(issueId).forEach {
                             val detached = it.toSnapshot().copy(parentId = null, updatedAt = timeProvider.now())
@@ -859,6 +867,28 @@ class IssueApplicationService(
             )
             put(moved)
             return moved
+        }
+
+        /** Refuses to delete what another session holds, and notes on [issue] that it was forced. */
+        suspend fun requireNotHeld(issue: Issue, withDescendants: Boolean, force: Boolean, reason: String?) {
+            if (force && reason.isNullOrBlank()) throw ValidationException("force needs a reason")
+            val graph = graph()
+            val below = if (withDescendants) unfinishedBelow(graph.children(issue), graph) else emptyList()
+            val held = heldByOthersAmong(listOf(issue) + below)
+            if (held.isEmpty()) return
+            val notes = listOfNotNull(held[issue.id]) +
+                below.mapNotNull { child -> held[child.id]?.let { "${name(child)}: $it" } }
+            if (!force) {
+                throw StatusChangeRefusedException(
+                    "Cannot delete ${name(issue)}: ${notes.joinToString("; ")}.",
+                    " Fix that, or pass force=true with a reason",
+                    held = true
+                )
+            }
+            val note = "Forced delete (${notes.joinToString("; ")}): $reason"
+            issue.updateDescription(listOfNotNull(issue.description, note).joinToString("\n\n"))
+            put(issue)
+            save()
         }
 
         suspend fun heldByOthersAmong(list: List<Issue>): Map<IssueId, String> =

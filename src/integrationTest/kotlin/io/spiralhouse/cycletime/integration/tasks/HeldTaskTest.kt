@@ -112,6 +112,40 @@ class HeldTaskTest : StringSpec({
         a.call("issue_get_issue", "id" to "APP-2").str("status") shouldBe "canceled"
     }
 
+    "deleting a held task needs force and a reason, which stay with it" {
+        a.call("issue_start_issue", "id" to "APP-1")
+
+        val refusal = b.refusal("issue_delete_issue", "id" to "APP-1")
+        refusal shouldContain "Cannot delete APP-1: another session is working on it"
+        refusal shouldContain "force=true with a reason"
+        b.refusal("issue_delete_issue", "id" to "APP-1", "force" to true) shouldContain "reason"
+        status() shouldBe "in_progress"
+
+        b.call("issue_delete_issue", "id" to "APP-1", "force" to true, "reason" to "no longer wanted")
+        b.call("issue_restore_issue", "id" to "APP-1")
+        b.call("issue_get_issue", "id" to "APP-1").str("description")!! shouldContain "no longer wanted"
+    }
+
+    "deleting a parent of a held task is refused too" {
+        a.call("issue_create_issue", "title" to "part", "parent" to "APP-1")
+        a.call("issue_start_issue", "id" to "APP-2")
+
+        b.refusal("issue_delete_issue", "id" to "APP-1") shouldContain "APP-2: another session is working on it"
+        a.call("issue_get_issue", "id" to "APP-2").str("status") shouldBe "in_progress"
+
+        b.call("issue_delete_issue", "id" to "APP-1", "force" to true, "reason" to "dropped")
+    }
+
+    "the holder deletes its own task, and anyone deletes one whose session ended" {
+        a.call("issue_create_issue", "title" to "second")
+        a.call("issue_start_issue", "id" to "APP-1")
+        a.call("issue_delete_issue", "id" to "APP-1")
+
+        a.call("issue_start_issue", "id" to "APP-2")
+        a.inContext { h.nextTasks.interrupted("alice") }
+        b.call("issue_delete_issue", "id" to "APP-2")
+    }
+
     "a session that ended, however it ended, holds nothing back" {
         val endings = listOf<suspend () -> Unit>(
             { h.nextTasks.release("alice") },

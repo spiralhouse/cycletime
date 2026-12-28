@@ -287,7 +287,8 @@ private fun Route.deleteNestedIssueRoute() {
                 return@executeServiceCall
             }
 
-            service.deleteIssue(issueId)
+            val force = call.request.queryParameters["force"].toBoolean()
+            service.deleteIssue(issueId, force = force, reason = call.request.queryParameters["reason"])
             call.respondNoContent()
         }
     }

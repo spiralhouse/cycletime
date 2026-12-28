@@ -148,11 +148,11 @@ class DefaultIssueToolProvider(
             "delete_issue",
             "Delete task",
             "Delete an issue and its subtasks (restorable for 30 days).",
-            listOf(idParam),
+            listOf(idParam) + forceParams,
             workspaces,
             ToolHints(destructive = true, idempotent = true)
         ) { args ->
-            issueService.deleteIssue(id(args))
+            issueService.deleteIssue(id(args), force = args.flag("force"), reason = args.text("reason"))
             compact("deleted" to args.required("id"))
         },
         tool(
