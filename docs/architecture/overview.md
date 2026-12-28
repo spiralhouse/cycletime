@@ -416,7 +416,7 @@ graph TB
 - [PRD.md](../reference/PRD.md) - Product Requirements Document
 - [overview.md](overview.md) - Technical Architecture (this document)
 - [rest-api-reference.md](../reference/api/rest-api-reference.md) - REST API Documentation
-- OpenAPI Documentation - Available at `/swagger` endpoint when server is running
+- OpenAPI description - a running server answers with it at `/openapi.yaml`
 - [deployment-guide.md](../operations/deployment-guide.md) - Infrastructure and Deployment
 - [ADR Directory](../reference/adr/) - Architecture Decision Records
 

@@ -56,7 +56,7 @@ each message to `POST http://127.0.0.1:<port>/mcp` with:
     X-CycleTime-Workspace: <git root, else working folder>   (percent-encoded UTF-8)
     X-CycleTime-Client-Session: <id unique to this bridge process>
 
-`/mcp`, `/api/**`, `/dashboard/**`, `/metrics` and `/swagger` all refuse unauthenticated calls.
+`/mcp`, `/api/**`, `/dashboard/**`, `/metrics` and `/openapi.yaml` all refuse unauthenticated calls.
 `/health` stays open and reveals only up/down and version. If the server dies, the bridge restarts it
 and resends requests that never reached it. A newer bridge asks an older server to stop and starts its own.
 

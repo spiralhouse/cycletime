@@ -398,14 +398,14 @@ private fun Route.configureLegacyIssueRoutes() {
     get {
         call.respondNotFound(
             "Legacy endpoint not found",
-            "This endpoint has been removed. Use /api/v1/projects/{projectId}/issues instead. See documentation at /swagger"
+            "This endpoint has been removed. Use /api/v1/projects/{projectId}/issues instead. $SEE_API_DESCRIPTION"
         )
     }
 
     post {
         call.respondNotFound(
             "Legacy endpoint not found",
-            "This endpoint has been removed. Use /api/v1/projects/{projectId}/issues instead. See documentation at /swagger"
+            "This endpoint has been removed. Use /api/v1/projects/{projectId}/issues instead. $SEE_API_DESCRIPTION"
         )
     }
 
@@ -414,21 +414,21 @@ private fun Route.configureLegacyIssueRoutes() {
         get {
             call.respondNotFound(
                 "Legacy endpoint not found",
-                "This endpoint has been removed. Use $ISSUE_ADDRESS instead. See documentation at /swagger"
+                "This endpoint has been removed. Use $ISSUE_ADDRESS instead. $SEE_API_DESCRIPTION"
             )
         }
 
         put {
             call.respondNotFound(
                 "Legacy endpoint not found",
-                "This endpoint has been removed. Use $ISSUE_ADDRESS instead. See documentation at /swagger"
+                "This endpoint has been removed. Use $ISSUE_ADDRESS instead. $SEE_API_DESCRIPTION"
             )
         }
 
         delete {
             call.respondNotFound(
                 "Legacy endpoint not found",
-                "This endpoint has been removed. Use $ISSUE_ADDRESS instead. See documentation at /swagger"
+                "This endpoint has been removed. Use $ISSUE_ADDRESS instead. $SEE_API_DESCRIPTION"
             )
         }
 
@@ -436,7 +436,7 @@ private fun Route.configureLegacyIssueRoutes() {
         post("/status") {
             call.respondNotFound(
                 "Legacy endpoint not found",
-                "This endpoint has been removed. Use $ISSUE_ADDRESS/status instead. See documentation at /swagger"
+                "This endpoint has been removed. Use $ISSUE_ADDRESS/status instead. $SEE_API_DESCRIPTION"
             )
         }
 
@@ -444,7 +444,7 @@ private fun Route.configureLegacyIssueRoutes() {
         get("/hierarchy") {
             call.respondNotFound(
                 "Legacy endpoint not found",
-                "This endpoint has been removed. Use $ISSUE_ADDRESS/hierarchy instead. See documentation at /swagger"
+                "This endpoint has been removed. Use $ISSUE_ADDRESS/hierarchy instead. $SEE_API_DESCRIPTION"
             )
         }
     }

@@ -9,7 +9,7 @@ info:
     **Sign-in.** Every call but `/health` needs the access token: `Authorization: Bearer <token>`. On your own
     computer it is in the file `token` in CycleTime's data folder (`~/.cycletime/token`). On a team server you
     create one on the team's Access tokens page. If you are signed in to the dashboard in this browser, the calls
-    on this page work without it.
+    described here work without it.
 
     **Rules for issues**
     - Epics contain stories, and stories contain subtasks. An epic has no parent and no estimate. A story may
@@ -1023,7 +1023,7 @@ components:
               example: /api/v1/projects/{projectId}/issues
         documentation:
           type: string
-          example: /swagger
+          example: /openapi.yaml
 
     CreateProject:
       type: object

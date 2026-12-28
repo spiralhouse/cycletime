@@ -209,9 +209,6 @@ dependencies {
     implementation("io.ktor:ktor-client-cio:${libs.versions.ktor.get()}")
     implementation("io.ktor:ktor-client-content-negotiation:${libs.versions.ktor.get()}")
 
-    // Swagger UI - API documentation
-    implementation("io.ktor:ktor-server-swagger:${libs.versions.ktor.get()}")
-
     // Exposed ORM - Used for H2 database access
     implementation(libs.exposed.core)
     implementation(libs.exposed.dao)

@@ -9,6 +9,7 @@ import kotlinx.html.*
 import io.spiralhouse.cycletime.api.dto.ApiRootResponse
 import io.spiralhouse.cycletime.api.dto.ApiEndpoints
 import io.spiralhouse.cycletime.api.middleware.*
+import io.spiralhouse.cycletime.api.routes.API_DESCRIPTION
 import io.spiralhouse.cycletime.api.routes.configureProjectRoutes
 import io.spiralhouse.cycletime.api.routes.configureIssueRoutes
 import io.spiralhouse.cycletime.api.routes.configureWorkflowRoutes
@@ -104,7 +105,7 @@ object ApiConfiguration {
                             workflows = "/api/v1/workflows",
                             issues = "/api/v1/projects/{projectId}/issues"
                         ),
-                        documentation = "/swagger"
+                        documentation = API_DESCRIPTION
                     ))
                 } catch (e: Exception) {
                     LoggerFactory.getLogger("ApiConfiguration").error("The API description failed", e)

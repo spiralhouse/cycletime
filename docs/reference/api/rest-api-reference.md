@@ -85,7 +85,7 @@ Returns API version information and available resource endpoints for programmati
     "workflows": "/api/v1/workflows",
     "issues": "/api/v1/projects/{projectId}/issues"
   },
-  "documentation": "/swagger"
+  "documentation": "/openapi.yaml"
 }
 ```
 

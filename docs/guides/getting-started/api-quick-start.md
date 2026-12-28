@@ -82,4 +82,4 @@ The status moves one step at a time. `BACKLOG` cannot go straight to `IN_PROGRES
 | `404` | There is no such project or issue |
 | `409` | The change breaks a rule |
 
-The server describes the API at `/swagger`. Open the dashboard first, so that your browser is signed in. The full list of calls is in the [REST API reference](../../reference/api/rest-api-reference.md).
+The server describes the API at `/openapi.yaml`, an OpenAPI file that a browser shows as text and API tools can read. Open the dashboard first, so that your browser is signed in. The full list of calls is in the [REST API reference](../../reference/api/rest-api-reference.md).

@@ -120,4 +120,4 @@ curl -s "$API/projects/$PROJECT/issues" -H "Authorization: Bearer $TOKEN" -H "Co
 
 - [REST API reference](../../reference/api/rest-api-reference.md)
 - [API best practices](api-best-practices.md)
-- [OpenAPI specification](../../../src/main/resources/openapi/documentation.yaml), also shown by a running server at `/swagger`
+- [OpenAPI specification](../../../src/main/resources/openapi/documentation.yaml), also served by a running server at `/openapi.yaml`
