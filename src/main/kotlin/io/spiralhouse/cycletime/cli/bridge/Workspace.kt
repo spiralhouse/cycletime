@@ -2,6 +2,7 @@ package io.spiralhouse.cycletime.cli.bridge
 
 import java.net.URLEncoder
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.text.Normalizer
@@ -30,12 +31,17 @@ fun findWorkspace(
  */
 private fun mainRepository(root: Path): Path? = runCatching {
     val pointer = root.resolve(".git")
-    if (!Files.isRegularFile(pointer)) return null
-    val gitDirectory = root.resolve(Files.readString(pointer).trim().removePrefix("gitdir:").trim())
+    if (!Files.isRegularFile(pointer, LinkOption.NOFOLLOW_LINKS)) return null
+    val gitDirectory = root.resolve(Files.readString(pointer).trim().removePrefix("gitdir:").trim()).toRealPath()
     // Only a worktree's git directory names a common one.
     val commonFile = gitDirectory.resolve("commondir")
     if (!Files.isRegularFile(commonFile)) return null
     val common = gitDirectory.resolve(Files.readString(commonFile).trim()).toRealPath()
+    // Anyone can put a .git file in a folder they hand over. Only git writes these two things:
+    // the worktree's directory inside the repository, and there the way back to this folder.
+    if (gitDirectory.parent != common.resolve("worktrees")) return null
+    val back = gitDirectory.resolve(Files.readString(gitDirectory.resolve("gitdir")).trim())
+    if (back.fileName.toString() != ".git" || !Files.isSameFile(back.parent, root)) return null
     // A bare repository has no checkout of its own; its directory then stands for all of them.
     if (common.fileName.toString() == ".git") common.parent else common
 }.getOrNull()

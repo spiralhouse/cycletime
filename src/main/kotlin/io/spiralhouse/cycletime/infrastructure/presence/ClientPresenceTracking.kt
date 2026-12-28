@@ -6,6 +6,7 @@ import io.ktor.server.application.call
 import io.ktor.server.request.header
 import io.ktor.util.AttributeKey
 import io.spiralhouse.cycletime.agentSessionHooks
+import io.spiralhouse.cycletime.application.context.currentRequestContext
 import io.spiralhouse.cycletime.infrastructure.auth.signedIn
 import io.spiralhouse.cycletime.infrastructure.metrics.MCPMetrics
 
@@ -24,7 +25,10 @@ fun Application.installClientPresence(presence: ClientPresence) {
         if (call.signedIn == null) return@intercept
         val session = call.request.header(CLIENT_SESSION_HEADER)
         val process = call.request.header(CLIENT_PROCESS_HEADER)?.let(ClientProcess::parse)
-        if (session != null && process != null) presence.register(session, process)
+        // Only the bridge, which signs in with the token, holds sessions under their own name.
+        if (session != null && process != null && session == currentRequestContext()?.clientSession) {
+            presence.register(session, process)
+        }
         val hooks = application.agentSessionHooks ?: return@intercept
         presence.sweep(claimants = hooks::claimants, gone = hooks::interrupted, alive = hooks::stillHere)
         MCPMetrics.setActiveSessions(presence.size)

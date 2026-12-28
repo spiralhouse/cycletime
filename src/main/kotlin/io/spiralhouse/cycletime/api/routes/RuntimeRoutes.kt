@@ -17,8 +17,11 @@ import io.spiralhouse.cycletime.infrastructure.database.DatabaseBackups
 import io.spiralhouse.cycletime.infrastructure.presence.clientPresence
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.slf4j.LoggerFactory
 import java.nio.file.Paths
 import javax.sql.DataSource
+
+private val logger = LoggerFactory.getLogger("io.spiralhouse.cycletime.api.routes.RuntimeRoutes")
 
 /** What the `cycletime` command asks of a running server. All need a sign-in, like all of /api. */
 fun Application.configureRuntimeRoutes(backups: DatabaseBackups, dataSource: DataSource) {
@@ -57,8 +60,17 @@ fun Application.configureRuntimeRoutes(backups: DatabaseBackups, dataSource: Dat
                     }
                 }
                 call.respondText(file.toString(), ContentType.Text.Plain)
+            } catch (e: IllegalArgumentException) {
+                // Our own refusals of the path, which already say what is wrong.
+                call.respondText(e.message ?: "Not a usable path", status = HttpStatusCode.BadRequest)
             } catch (e: Exception) {
-                call.respondText(e.message ?: "Backup failed", status = HttpStatusCode.InternalServerError)
+                logger.error("Backup failed", e)
+                call.respondText(
+                    "CycleTime could not write the backup${if (target.isEmpty()) "" else " to $target"}. " +
+                        "Check that the folder exists, is writable and has free space. " +
+                        "The cause is in CycleTime's log (logs/cycletime.log in its data folder).",
+                    status = HttpStatusCode.InternalServerError
+                )
             }
         }
     }

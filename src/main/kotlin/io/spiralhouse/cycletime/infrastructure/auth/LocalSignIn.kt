@@ -15,10 +15,13 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import io.spiralhouse.cycletime.application.context.Principal
 import io.spiralhouse.cycletime.domain.services.TimeProvider
+import io.spiralhouse.cycletime.infrastructure.config.writePrivateFile
 import io.spiralhouse.cycletime.web.page
 import io.spiralhouse.cycletime.web.respondPage
 import kotlinx.html.p
 import kotlinx.html.pre
+import java.nio.file.Files
+import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Mac
@@ -26,7 +29,15 @@ import javax.crypto.spec.SecretKeySpec
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 
-const val DASHBOARD_COOKIE = "cycletime_local"
+private const val DASHBOARD_COOKIE = "cycletime_local"
+
+/** Cookies on localhost are shared by every port, so each server names its own. */
+private fun dashboardCookieName(call: ApplicationCall): String {
+    val port = call.request.header(HttpHeaders.Host).orEmpty().substringAfterLast(':', "")
+    return if (port.isNotEmpty() && port.all(Char::isDigit)) "${DASHBOARD_COOKIE}_$port" else DASHBOARD_COOKIE
+}
+
+private fun ApplicationCall.dashboardCookie(): String? = request.cookies.rawCookies[dashboardCookieName(this)]
 
 fun constantTimeEquals(one: String, other: String): Boolean =
     MessageDigest.isEqual(one.toByteArray(), other.toByteArray())
@@ -51,13 +62,24 @@ class TokenAuthenticator(private val token: String) : RequestAuthenticator {
 
 /**
  * Signs a browser in to the local dashboard: the command line trades the token for a code that
- * works once, the browser trades the code for a signed cookie.
+ * works once, the browser trades the code for a signed cookie. Sessions that were signed out are
+ * kept in [endedFile] until their cookie would have expired anyway.
  */
 class DashboardSignIn(
     private val secret: String,
-    private val timeProvider: TimeProvider
+    private val timeProvider: TimeProvider,
+    private val endedFile: Path
 ) : RequestAuthenticator {
     private val codes = ConcurrentHashMap<String, Long>()
+
+    /** Session id to expiry. A file that exists but cannot be read stops the server. */
+    private val ended = ConcurrentHashMap<String, Long>().apply {
+        if (Files.exists(endedFile)) {
+            Files.readAllLines(endedFile).forEach { line ->
+                line.substringAfter(' ', "").toLongOrNull()?.let { put(line.substringBefore(' '), it) }
+            }
+        }
+    }
 
     fun newCode(): String {
         val now = now()
@@ -71,21 +93,38 @@ class DashboardSignIn(
     fun redeem(code: String): String? {
         val expires = codes.remove(code) ?: return null
         if (expires < now()) return null
-        val until = now() + COOKIE_LIFE.inWholeSeconds
-        return "$until.${sign(until)}"
+        val session = "${now() + COOKIE_LIFE.inWholeSeconds}.${LocalSecrets.randomHex(16)}"
+        return "$session.${sign(session)}"
+    }
+
+    /** Signs the browser holding [cookie] out: the value is refused from now on. */
+    @Synchronized
+    fun end(cookie: String) {
+        val (id, until) = read(cookie) ?: return
+        ended[id] = until
+        ended.values.removeIf { it < now() }
+        writePrivateFile(endedFile, ended.entries.joinToString("") { "${it.key} ${it.value}\n" })
+    }
+
+    /** The session id and expiry of a cookie this server signed and that has not expired. */
+    private fun read(cookie: String): Pair<String, Long>? {
+        val parts = cookie.split('.')
+        if (parts.size != 3) return null
+        val (expiry, id, signature) = parts
+        val until = expiry.toLongOrNull() ?: return null
+        val valid = until >= now() && constantTimeEquals(signature, sign("$expiry.$id"))
+        return if (valid) id to until else null
     }
 
     override suspend fun authenticate(call: ApplicationCall): Authenticated? {
-        val value = call.request.cookies.rawCookies[DASHBOARD_COOKIE] ?: return null
-        val until = value.substringBefore('.').toLongOrNull() ?: return null
-        val valid = until >= now() && constantTimeEquals(value.substringAfter('.'), sign(until))
-        return if (valid) Authenticated(Principal.local, ambient = true) else null
+        val (id, _) = call.dashboardCookie()?.let(::read) ?: return null
+        return if (ended.containsKey(id)) null else Authenticated(Principal.local, ambient = true)
     }
 
-    private fun sign(until: Long): String {
+    private fun sign(session: String): String {
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(SecretKeySpec(secret.toByteArray(), "HmacSHA256"))
-        return mac.doFinal("dashboard|$until".toByteArray()).joinToString("") { "%02x".format(it) }
+        return mac.doFinal("dashboard|$session".toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
     private fun now(): Long = timeProvider.now().epochSeconds
@@ -117,7 +156,8 @@ fun Application.installDashboardSignIn(signIn: DashboardSignIn) {
                 call.respondPage(expired, HttpStatusCode.Unauthorized)
                 return@get
             }
-            call.response.cookies.append(dashboardCookie(cookie, DashboardSignIn.COOKIE_LIFE.inWholeSeconds))
+            val life = DashboardSignIn.COOKIE_LIFE.inWholeSeconds
+            call.response.cookies.append(dashboardCookie(call, cookie, life))
             call.response.header(HttpHeaders.CacheControl, "no-store")
             call.response.header("Referrer-Policy", "no-referrer")
             call.respondRedirect("/dashboard")
@@ -129,14 +169,15 @@ fun Application.installDashboardSignIn(signIn: DashboardSignIn) {
                 call.respondText("Cross-site request refused", status = HttpStatusCode.Forbidden)
                 return@post
             }
-            call.response.cookies.append(dashboardCookie("", 0))
+            call.dashboardCookie()?.let(signIn::end)
+            call.response.cookies.append(dashboardCookie(call, "", 0))
             call.respondRedirect("/login")
         }
     }
 }
 
-private fun dashboardCookie(value: String, maxAgeSeconds: Long) = Cookie(
-    name = DASHBOARD_COOKIE,
+private fun dashboardCookie(call: ApplicationCall, value: String, maxAgeSeconds: Long) = Cookie(
+    name = dashboardCookieName(call),
     value = value,
     path = "/",
     httpOnly = true,

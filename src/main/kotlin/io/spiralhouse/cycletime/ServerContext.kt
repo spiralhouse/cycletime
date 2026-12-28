@@ -28,7 +28,9 @@ class ServerContext(
 
             val home = settings.home.prepare()
             security.addAuthenticator(TokenAuthenticator(LocalSecrets.token(home)))
-            val signIn = DashboardSignIn(LocalSecrets.sessionSecret(home), timeProvider)
+            val signIn = DashboardSignIn(
+                LocalSecrets.sessionSecret(home), timeProvider, home.root.resolve("signed-out-sessions")
+            )
             security.addAuthenticator(signIn)
             return ServerContext(settings, security, signIn)
         }

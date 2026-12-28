@@ -130,6 +130,7 @@ class RuntimeProcessTest : StringSpec({
         val worktree = Files.createDirectories(program.root.resolve("repo-wt"))
         val gitDirectory = Files.createDirectories(repository.resolve(".git/worktrees/repo-wt"))
         Files.writeString(gitDirectory.resolve("commondir"), "../..\n")
+        Files.writeString(gitDirectory.resolve("gitdir"), "${worktree.resolve(".git")}\n")
         Files.writeString(worktree.resolve(".git"), "gitdir: $gitDirectory\n")
 
         val bridge = program.bridge(repository).initialize()
@@ -263,6 +264,19 @@ class RuntimeProcessTest : StringSpec({
         metrics shouldContain "cycletime_mcp_active_sessions 1.0"
         metrics shouldNotContain "Secret name"
         bridge.close()
+    }
+
+    "a backup that cannot be written says so plainly and logs the cause" {
+        program.serve()
+        val notAFolder = Files.createFile(program.root.resolve("file"))
+
+        val result = program.run("backup", notAFolder.resolve("copy.zip").toString())
+
+        result.code shouldNotBe 0
+        result.err shouldContain "could not write the backup to"
+        result.err shouldNotContain "Exception"
+        result.err shouldNotContain "org.h2"
+        Files.readString(program.home.resolve("logs/cycletime.log")) shouldContain "Backup failed"
     }
 
     "a damaged database or backup says what is wrong and how to get the data back" {

@@ -20,6 +20,7 @@ import io.spiralhouse.cycletime.application.context.Principal
 import io.spiralhouse.cycletime.application.context.RequestContext
 import io.spiralhouse.cycletime.infrastructure.config.RunMode
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
 
 /**
  * A successful sign-in.
@@ -136,8 +137,21 @@ fun Application.installSecurity(security: Security) {
 
         security.onActivity()
         call.attributes.put(PrincipalKey, signIn.principal)
-        withContext(RequestContext(signIn.principal, decoded, clientSession)) { proceed() }
+        val session = ownSession(signIn, clientSession, call.request.header("Mcp-Session-Id"))
+        withContext(RequestContext(signIn.principal, decoded, session)) { proceed() }
     }
+}
+
+/**
+ * The name claims are held under. Session ids are chosen or repeated by the caller, so only the
+ * local token, whose holder owns everything anyway, is taken at its word. For anyone else the
+ * name starts with their own user id: naming another's session gets them a session of their own.
+ */
+private fun ownSession(signIn: Authenticated, clientSession: String?, mcpSession: String?): String? {
+    if (signIn.principal.isLocalOwner && !signIn.ambient) return clientSession
+    val named = clientSession ?: mcpSession ?: return null
+    val digest = MessageDigest.getInstance("SHA-256").digest(named.toByteArray())
+    return "${signIn.principal.userId}|" + digest.take(16).joinToString("") { "%02x".format(it) }
 }
 
 private fun decodeWorkspace(header: String): String? {
