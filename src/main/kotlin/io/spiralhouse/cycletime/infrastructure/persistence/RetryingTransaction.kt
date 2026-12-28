@@ -1,11 +1,13 @@
 package io.spiralhouse.cycletime.infrastructure.persistence
 
 import kotlinx.coroutines.delay
+import org.jetbrains.exposed.sql.Key
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.Transaction
 import org.jetbrains.exposed.sql.transactions.TransactionManager
 import org.jetbrains.exposed.sql.transactions.experimental.newSuspendedTransaction
 import java.sql.SQLException
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 
 private const val ATTEMPTS = 30
@@ -27,29 +29,51 @@ const val DATABASE_BUSY_MESSAGE = "Other work was changing the same data, so not
 /** Whether the work was given up because other work was changing the same rows. */
 fun Throwable.isDatabaseBusy(): Boolean = hasSqlState(BUSY)
 
+/** The collision that means a transaction has to start again, whoever caught it on the way out. */
+private val collision = Key<Throwable>()
+private val savepoints = AtomicLong()
+
 /**
  * A transaction that starts again when it collides with another writer, running the whole block
- * anew: the block must not change anything outside itself except the database. Inside a transaction
- * that is already running, the block joins it and the outer one does the starting again.
+ * anew: the block must not change anything outside itself except the database.
+ *
+ * Inside a transaction that is already running on [database], the block is a part of it: the same
+ * connection, committed or taken back with the rest, and only the outer one starts again. A part
+ * that fails takes back what it wrote and nothing else, so catching its failure is safe.
  */
 internal suspend fun <T> retryingTransaction(
     database: Database,
     block: suspend Transaction.() -> T
 ): T {
-    if (TransactionManager.currentOrNull() != null) {
-        return newSuspendedTransaction(transactionContext(), database, statement = block)
-    }
+    val running = TransactionManager.currentOrNull()
+    if (running != null && running.db == database) return running.part(block)
     var attempt = 1
     while (true) {
         try {
             return newSuspendedTransaction(transactionContext(), database) {
                 maxAttempts = 1
-                block()
+                val result = block()
+                getUserData(collision)?.let { throw it }
+                result
             }
         } catch (e: SQLException) {
             waitOrGiveUp(e, attempt++)
         }
     }
+}
+
+@Suppress("TooGenericExceptionCaught")
+private suspend fun <T> Transaction.part(block: suspend Transaction.() -> T): T {
+    val before = connection.setSavepoint("part_${savepoints.incrementAndGet()}")
+    val result = try {
+        block()
+    } catch (e: Throwable) {
+        // After a collision the database may already have taken back everything, savepoint included
+        if (e.hasSqlState(COLLISIONS)) putUserData(collision, e) else connection.rollback(before)
+        throw e
+    }
+    connection.releaseSavepoint(before)
+    return result
 }
 
 private suspend fun waitOrGiveUp(error: SQLException, attempt: Int) {

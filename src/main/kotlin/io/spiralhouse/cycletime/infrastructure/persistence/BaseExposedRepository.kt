@@ -2,7 +2,6 @@ package io.spiralhouse.cycletime.infrastructure.persistence
 
 import io.spiralhouse.cycletime.domain.services.TimeProvider
 import org.jetbrains.exposed.sql.*
-import org.jetbrains.exposed.sql.transactions.TransactionManager
 
 /**
  * Base repository class for Exposed ORM implementations.
@@ -45,33 +44,8 @@ abstract class BaseExposedRepository(
     protected val database: Database
 ) {
 
-    /**
-     * Executes a database query with proper transaction management.
-     * 
-     * Consolidated transaction management logic that:
-     * - Reuses existing transactions when called from UnitOfWork
-     * - Creates new transactions for standalone operations
-     * - Uses the injected database instance
-     * - Properly handles concurrent access through Exposed's transaction management
-     *
-     * This method eliminates 25-30 lines of duplication from each repository implementation.
-     *
-     * @param block The query to execute
-     * @return The query result
-     */
-    protected suspend fun <T> dbQuery(block: suspend () -> T): T {
-        // Check if we're already in a transaction (e.g., from UnitOfWork)
-        val currentTransaction = TransactionManager.currentOrNull()
-        
-        return if (currentTransaction != null) {
-            // We're already in a transaction - execute directly without creating a new one
-            // This preserves UnitOfWork behavior and transaction boundaries
-            block()
-        } else {
-            // No transaction - create one on the injected database (thread-safe)
-            retryingTransaction(database) { block() }
-        }
-    }
+    /** Runs [block] as a part of the running transaction, or in one of its own. */
+    protected suspend fun <T> dbQuery(block: suspend () -> T): T = retryingTransaction(database) { block() }
 
     /**
      * Checks if a record exists in the specified table with the given condition.

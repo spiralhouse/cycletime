@@ -11,7 +11,6 @@ import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.kotlin.datetime.timestamp
 import org.jetbrains.exposed.sql.selectAll
-import org.jetbrains.exposed.sql.transactions.TransactionManager
 import org.jetbrains.exposed.sql.upsert
 
 /** What people chose, one row per choice. No row means the default. Keys are never stored here. */
@@ -60,9 +59,7 @@ class SettingsStore(private val database: Database, private val timeProvider: Ti
         block()
     }
 
-    private suspend fun <T> tx(block: suspend () -> T): T =
-        if (TransactionManager.currentOrNull() != null) block()
-        else retryingTransaction(database) { block() }
+    private suspend fun <T> tx(block: suspend () -> T): T = retryingTransaction(database) { block() }
 
     private companion object {
         const val LOCK = "lock"

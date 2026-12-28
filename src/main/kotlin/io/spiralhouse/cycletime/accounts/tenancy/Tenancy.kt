@@ -12,7 +12,6 @@ import io.spiralhouse.cycletime.infrastructure.database.ProjectsTable
 import kotlinx.coroutines.withContext
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.selectAll
-import org.jetbrains.exposed.sql.transactions.TransactionManager
 
 /** The team has not paid: its data can be read and exported, not changed. */
 class TeamReadOnlyException(reason: String) : DomainException(reason)
@@ -53,10 +52,8 @@ class Tenancy(
         writeRefusal(teamId)?.let { throw TeamReadOnlyException(it) }
     }
 
-    /** Joins the caller's transaction when there is one, as the Exposed repositories do. */
-    suspend fun <T> tx(block: suspend () -> T): T =
-        if (TransactionManager.currentOrNull() != null) block()
-        else retryingTransaction(database) { block() }
+    /** A part of the caller's transaction when there is one, as with the Exposed repositories. */
+    suspend fun <T> tx(block: suspend () -> T): T = retryingTransaction(database) { block() }
 }
 
 /** Runs [block] with access to one team, for background work such as sync. */
