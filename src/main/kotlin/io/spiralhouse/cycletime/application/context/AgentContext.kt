@@ -4,8 +4,12 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 
-/** The MCP transport session of the current request, set by the /mcp handler. */
-class McpSession(val id: String) : AbstractCoroutineContextElement(Key) {
+/**
+ * The MCP transport session of the current request, set by the /mcp handler.
+ *
+ * @property program what the client called itself when it connected, safe to print inside a sentence
+ */
+class McpSession(val id: String, val program: String? = null) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<McpSession>
 }
 

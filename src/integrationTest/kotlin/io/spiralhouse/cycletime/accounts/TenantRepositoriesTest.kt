@@ -297,7 +297,7 @@ class TenantRepositoriesTest : StringSpec({
 
     "the holder of a session is named to a teammate only" {
         val session = "${b.user.id}|1"
-        b.acting { state.recordClient(session, "Claude Code", time.now()) }
+        b.acting { state.recordActivity(session, time.now(), "Claude Code") }
         a.acting { state.holders(listOf(session)) } shouldBe emptyMap()
         b.acting { state.holders(listOf(session, "dashboard:${b.user.id}", "${a.user.id}|1", "anonymous")) } shouldBe mapOf(
             session to SessionHolder("bob", "Claude Code", isCaller = true),

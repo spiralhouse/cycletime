@@ -6,6 +6,7 @@ import io.ktor.server.routing.routing
 import io.spiralhouse.cycletime.application.config.RetentionConfig
 import io.spiralhouse.cycletime.application.services.DataRetentionService
 import io.spiralhouse.cycletime.application.services.SessionApplicationService
+import io.spiralhouse.cycletime.application.services.WorkspaceService
 import io.spiralhouse.cycletime.domain.services.TimeProvider
 import io.spiralhouse.cycletime.infrastructure.auth.security
 import io.spiralhouse.cycletime.infrastructure.config.RunMode
@@ -26,6 +27,7 @@ fun Application.installSettings() {
     val retention: DataRetentionService by dependencies
     val config: RetentionConfig by dependencies
     val sessions: SessionApplicationService by dependencies
+    val workspaces: WorkspaceService by dependencies
     val secrets: SecretStore by dependencies
 
     val settings = SettingsService(
@@ -42,7 +44,7 @@ fun Application.installSettings() {
         settingsApi(scope)
         settingsPages(scope, cleanUpRuns = config.enableAutoPurge)
     }
-    if (config.enableAutoPurge) startCleanUp(RetentionJob(settings, retention, sessions), teamMode)
+    if (config.enableAutoPurge) startCleanUp(RetentionJob(settings, retention, sessions, workspaces), teamMode)
 }
 
 /** At the start, because a local server rarely runs for a whole day, and then daily. */

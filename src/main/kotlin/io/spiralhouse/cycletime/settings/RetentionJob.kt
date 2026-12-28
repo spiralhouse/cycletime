@@ -5,6 +5,7 @@ import io.spiralhouse.cycletime.application.context.Principal
 import io.spiralhouse.cycletime.application.context.RequestContext
 import io.spiralhouse.cycletime.application.services.DataRetentionService
 import io.spiralhouse.cycletime.application.services.SessionApplicationService
+import io.spiralhouse.cycletime.application.services.WorkspaceService
 import io.spiralhouse.cycletime.infrastructure.database.Migration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
@@ -20,7 +21,8 @@ val SessionUseMigration = Migration(51, "session last use") {
 class RetentionJob(
     private val settings: SettingsService,
     private val retention: DataRetentionService,
-    private val sessions: SessionApplicationService
+    private val sessions: SessionApplicationService,
+    private val workspaces: WorkspaceService
 ) {
     private val logger = LoggerFactory.getLogger(RetentionJob::class.java)
 
@@ -32,6 +34,7 @@ class RetentionJob(
             guarded("the deleted items of ${owner.key}") { purge(owner) }
             guarded("the unused sessions of ${owner.key}") {
                 sessions.cleanupExpiredSessions(SessionApplicationService.DEFAULT_SESSION_MAX_AGE)
+                workspaces.forgetSilentSessions(SessionApplicationService.DEFAULT_SESSION_MAX_AGE)
             }
         }
     }

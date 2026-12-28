@@ -11,6 +11,7 @@ class LiveSessions(private val perCaller: Int, private val total: Int) {
     /** Each caller's sessions, the one idle longest first. */
     private val held = HashMap<String, LinkedHashSet<String>>()
     private val owners = HashMap<String, String>()
+    private val programs = HashMap<String, String>()
     private val ended = LinkedHashSet<String>()
 
     /** Notes that [caller] has just used [session] and returns the sessions to end for it. */
@@ -26,6 +27,15 @@ class LiveSessions(private val perCaller: Int, private val total: Int) {
         return over
     }
 
+    /** Remembers what [caller]'s program calls itself, for as long as their [session] lives. */
+    @Synchronized
+    fun introduce(caller: String, session: String, program: String) {
+        if (owners[session] == caller) programs[session] = program
+    }
+
+    @Synchronized
+    fun program(session: String?): String? = programs[session]
+
     @Synchronized
     fun hasEnded(session: String): Boolean = session in ended
 
@@ -35,6 +45,7 @@ class LiveSessions(private val perCaller: Int, private val total: Int) {
         own.remove(session)
         if (own.isEmpty()) held.remove(caller)
         owners.remove(session)
+        programs.remove(session)
         ended.add(session)
         if (ended.size > REMEMBERED_ENDED) ended.remove(ended.first())
         return session

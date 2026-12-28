@@ -18,7 +18,15 @@ import io.ktor.http.contentType
 import io.ktor.server.application.Application
 import io.ktor.server.plugins.di.dependencies
 import io.spiralhouse.cycletime.accounts.Team
+import io.spiralhouse.cycletime.accounts.tenancy.asTeam
+import io.spiralhouse.cycletime.application.commands.CreateIssueCommand
+import io.spiralhouse.cycletime.application.commands.CreateProjectCommand
 import io.spiralhouse.cycletime.application.services.DataRetentionService
+import io.spiralhouse.cycletime.application.services.IssueApplicationService
+import io.spiralhouse.cycletime.application.services.ProjectApplicationService
+import io.spiralhouse.cycletime.domain.valueobjects.IssueType
+import io.spiralhouse.cycletime.infrastructure.database.ClientSessionsTable
+import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
 import io.spiralhouse.cycletime.infrastructure.database.SessionStatesTable
 import io.spiralhouse.cycletime.integration.dashboard.dashboardServer
 import io.spiralhouse.cycletime.security.securityServer
@@ -27,6 +35,7 @@ import io.spiralhouse.cycletime.settings.SessionUseMigration
 import io.spiralhouse.cycletime.settings.SharedOwner
 import kotlinx.datetime.Clock
 import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
@@ -73,7 +82,33 @@ private class Sessions(private val application: Application) {
     fun update() = transaction(database) { SessionUseMigration.apply(this) }
 
     suspend fun cleanUp(vararg owners: SharedOwner) =
-        RetentionJob(application.settingsService(), retention, application.sessions()).run { owners.toList() }
+        RetentionJob(application.settingsService(), retention, application.sessions(), application.workspaces())
+            .run { owners.toList() }
+
+    /** Notes that the agent session [name] was last heard from [days] ago. */
+    fun heard(name: String, days: Int) = transaction(database) {
+        ClientSessionsTable.insert {
+            it[id] = name
+            it[lastSeenAt] = Clock.System.now() - days.days
+        }
+        Unit
+    }
+
+    fun remembered(): List<String> = transaction(database) {
+        ClientSessionsTable.selectAll().map { it[ClientSessionsTable.id] }
+    }
+
+    /** Lets the agent session [name] hold the task [title], however long ago it took it. */
+    fun hold(title: String, name: String) = transaction(database) {
+        IssuesTable.update({ IssuesTable.title eq title }) { it[claimedBy] = name } shouldBe 1
+    }
+}
+
+private suspend fun Application.task(title: String) {
+    val projects: ProjectApplicationService by dependencies
+    val issues: IssueApplicationService by dependencies
+    val project = projects.createProject(CreateProjectCommand(name = "Work", description = null, key = "WORK"))
+    issues.createIssue(CreateIssueCommand(title, type = IssueType.STORY, projectId = project.id))
 }
 
 class SessionCleanUpTest : StringSpec({
@@ -146,6 +181,47 @@ class SessionCleanUpTest : StringSpec({
             sessions.endTrials()
             sessions.age(6)
             client.agent(used, annsToken).status shouldBe HttpStatusCode.OK
+        }
+    }
+
+    "what is known of agents silent for a week is forgotten, unless they hold a task" {
+        dashboardServer(cleanUpAtStart = false) {
+            val sessions = Sessions(application)
+            application.task("Held")
+            sessions.hold("Held", "holder")
+            sessions.heard("holder", days = 30)
+            sessions.heard("silent", days = 8)
+            sessions.heard("recent", days = 6)
+
+            sessions.cleanUp(SharedOwner.Local)
+
+            sessions.remembered() shouldContainExactlyInAnyOrder listOf("holder", "recent")
+        }
+    }
+
+    "on a team server each clean-up forgets silent agents of its own team only" {
+        securityServer(cleanUpAtStart = false) {
+            val red = team.accounts.createTeam(user("ann").id, "Red")
+            val blue = team.accounts.createTeam(user("bob").id, "Blue")
+            asTeam(red.id, "test") { application.task("Red's") }
+            asTeam(blue.id, "test") { application.task("Blue's") }
+            val sessions = Sessions(application)
+            sessions.hold("Red's", "ann|1")
+            sessions.hold("Blue's", "ann|2")
+            for (known in listOf("ann|1", "ann|2")) {
+                sessions.heard("${red.id}/$known", days = 30)
+                sessions.heard("${blue.id}/$known", days = 30)
+            }
+
+            sessions.cleanUp(red.owner())
+            // Holding a task of the other team does not count
+            sessions.remembered() shouldContainExactlyInAnyOrder
+                listOf("${red.id}/ann|1", "${blue.id}/ann|1", "${blue.id}/ann|2")
+
+            // A team whose trial has ended is cleaned up as well
+            sessions.endTrials()
+            sessions.cleanUp(red.owner(), blue.owner())
+            sessions.remembered() shouldContainExactlyInAnyOrder listOf("${red.id}/ann|1", "${blue.id}/ann|2")
         }
     }
 })

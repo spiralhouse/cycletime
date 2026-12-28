@@ -65,7 +65,6 @@ class StreamableHttpHandler(
     private val toolProviders: List<io.spiralhouse.cycletime.mcp.tools.ToolProvider> = emptyList(),
     private val resourceProviders: List<io.spiralhouse.cycletime.mcp.resources.ResourceProvider> = emptyList(),
     private val config: StreamableHttpConfig = StreamableHttpConfig(),
-    private val onSessionStart: suspend (session: String, client: String) -> Unit = { _, _ -> },
     private val onSessionEnd: suspend (String) -> Unit = {}
 ) {
     private val liveSessions = LiveSessions(config.maxSessionsPerCaller, config.maxSessions)
@@ -94,6 +93,9 @@ class StreamableHttpHandler(
         private const val METHOD_TOOLS_CALL = "tools/call"
         private const val METHOD_SESSION_END = "notifications/cycletime/session_end"
         private const val SERVER_NAME = "cycletime-ce"
+
+        /** Programs that give an identifier instead of a name. */
+        private val PROGRAMS = mapOf("claude-code" to "Claude Code")
         private const val INSTRUCTIONS =
             "CycleTime keeps this project's tasks, their order and dependencies between sessions. " +
                 "For what to work on, call session_get_next_task before starting; never guess the order. " +
@@ -326,13 +328,18 @@ class StreamableHttpHandler(
         throw ResourceNotFoundException(uri)
     }
 
-    /** Passes on what the program at the other end calls itself, if it says so. */
+    /**
+     * Remembers what the program at the other end calls itself, if it says so. Only its first tool
+     * call writes that down: connecting must neither fail nor wait nor fill the database for a name.
+     */
     private suspend fun introduceClient(request: JsonObject, sessionId: String?) {
+        val caller = currentRequestContext()?.principal?.userId
         val info = (request["params"] as? JsonObject)?.get("clientInfo") as? JsonObject
         val name = listOf("title", "name").firstNotNullOfOrNull { field ->
             (info?.get(field) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
         }
-        if (name != null) onSessionStart(sessionId ?: "anonymous", name)
+        val shown = name?.let { OneLine.inSentence(PROGRAMS[it] ?: it) }
+        if (caller != null && sessionId != null && shown != null) liveSessions.introduce(caller, sessionId, shown)
     }
 
     /**
@@ -816,7 +823,7 @@ class StreamableHttpHandler(
                 buildInitializeResponse(id)
             }
             METHOD_TEMPLATES_LIST -> buildResourceTemplatesResponse(id)
-            METHOD_TOOLS_CALL -> withContext(McpSession(sessionId ?: "anonymous")) {
+            METHOD_TOOLS_CALL -> withContext(McpSession(sessionId ?: "anonymous", liveSessions.program(sessionId))) {
                 buildToolsCallResponse(id, requestObj)
             }
             METHOD_SESSION_END -> {

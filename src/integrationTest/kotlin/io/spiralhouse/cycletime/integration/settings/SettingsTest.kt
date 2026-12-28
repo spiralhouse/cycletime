@@ -201,7 +201,7 @@ class SettingsTest : StringSpec({
             val time: io.spiralhouse.cycletime.domain.services.TimeProvider by application.dependencies
             val secrets: SecretStore by application.dependencies
             val service = SettingsService(SettingsStore(database, time), TrackerKeys(secrets), retention, 30)
-            val job = RetentionJob(service, retention, application.sessions())
+            val job = RetentionJob(service, retention, application.sessions(), application.workspaces())
             suspend fun left() = asAgent { issues.listDeletedIssues() }.issues.map { it.title }
 
             job.run { listOf(SharedOwner.Local) }

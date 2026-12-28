@@ -1,6 +1,8 @@
 package io.spiralhouse.cycletime.accounts
 
+import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
@@ -13,6 +15,7 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.parametersOf
 import io.ktor.server.testing.ApplicationTestBuilder
@@ -24,6 +27,9 @@ import io.spiralhouse.cycletime.infrastructure.config.DataHome
 import io.spiralhouse.cycletime.infrastructure.config.RunMode
 import io.spiralhouse.cycletime.infrastructure.config.RuntimeSettings
 import io.spiralhouse.cycletime.module
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -36,8 +42,13 @@ import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.transactions.transaction
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import kotlin.time.Duration.Companion.seconds
 
 private const val MCP_CLIENT = "claude-code"
+private const val PATIENCE = 20L
 
 /** An agent as it reaches a team server: a token, and after the greeting only the MCP session id. */
 private class TeamAgent(private val client: HttpClient, private val token: String) {
@@ -56,10 +67,11 @@ private class TeamAgent(private val client: HttpClient, private val token: Strin
     }
 
     suspend fun greet(program: String?) = apply {
-        rpc("initialize", buildJsonObject {
+        val answer = rpc("initialize", buildJsonObject {
             put("protocolVersion", "2025-06-18")
             program?.let { put("clientInfo", buildJsonObject { put("name", it); put("version", "1") }) }
         })
+        answer.keys shouldContain "serverInfo"
     }
 
     /** What the agent reads, whether the call worked or not. */
@@ -118,6 +130,12 @@ private class NamesServer(private val builder: ApplicationTestBuilder) {
     fun call(login: String, name: String) = sql("UPDATE users SET display_name = ? WHERE login = '$login'", name)
 
     suspend fun agent(of: Person, program: String? = MCP_CLIENT) = TeamAgent(builder.client, of.token).greet(program)
+
+    suspend fun connect(who: Person): HttpStatusCode = builder.client.post("/mcp") {
+        header(HttpHeaders.Authorization, "Bearer ${who.token}")
+        contentType(ContentType.Application.Json)
+        setBody("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"x"}}}""")
+    }.status
 
     suspend fun move(who: Person, path: String, from: String, to: String): String = who.browser.submitForm(
         path, parametersOf("issue" to listOf("APP-1"), "from" to listOf(from), "status" to listOf(to))
@@ -242,6 +260,64 @@ class HolderNamesTest : StringSpec({
             refused.call("issue_update_issue", "id" to "APP-1", "status" to "todo", "force" to "true", "reason" to "she is ill")
             query("SELECT description FROM issues WHERE issue_number = 1") shouldBe
                 "Forced change (another session is working on it (just now)): she is ill"
+        }
+    }
+
+    "connecting writes no agent down; the first tool call does, with the program's name" {
+        names {
+            val known = "SELECT STRING_AGG(COALESCE(client_name, '-'), ',' ORDER BY id) FROM client_sessions " +
+                "WHERE id LIKE '%/${ben.user.id}|%'"
+            sql("DELETE FROM client_sessions")
+            val agents = List(3) { agent(ben) }
+            query("SELECT COUNT(*) FROM client_sessions") shouldBe "0"
+            repeat(2) { agents.first().call("project_list_projects") }
+            query(known) shouldBe "Claude Code"
+        }
+    }
+
+    "connecting works when nothing can be written down about agents" {
+        names {
+            sql("ALTER TABLE client_sessions RENAME TO elsewhere")
+            agent(ben)
+            sql("ALTER TABLE elsewhere RENAME TO client_sessions")
+            agent(ben).call("project_list_projects") shouldContain "APP"
+        }
+    }
+
+    "a person who has left the team is told to sign in again, not that the server failed" {
+        names {
+            sql("DELETE FROM memberships WHERE user_id = '${ben.user.id}'")
+            connect(ben) shouldBe HttpStatusCode.Unauthorized
+        }
+    }
+
+    "connecting does not wait for a call that is changing tasks" {
+        names {
+            val anns = agent(ann).apply { call("project_list_projects") }
+            val locked = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            // Whoever reports in next waits for this row, and with it everybody who changes tasks
+            val holder = thread {
+                transaction(database) {
+                    exec("SELECT id FROM client_sessions FOR UPDATE") { while (it.next()) Unit }
+                    locked.countDown()
+                    release.await(PATIENCE, TimeUnit.SECONDS)
+                }
+            }
+            locked.await(PATIENCE, TimeUnit.SECONDS)
+            coroutineScope {
+                val call = async(Dispatchers.IO) { anns.call("project_list_projects") }
+                val waiting = "SELECT COUNT(*) FROM information_schema.sessions WHERE blocker_id IS NOT NULL"
+                eventually(PATIENCE.seconds) { query(waiting) shouldBe "1" }
+
+                agent(ben)
+                call.isActive shouldBe true
+                query(waiting) shouldBe "1"
+
+                release.countDown()
+                call.await() shouldContain "APP"
+            }
+            holder.join()
         }
     }
 })
