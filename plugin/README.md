@@ -20,7 +20,12 @@ Then start a new session. The first one downloads the CycleTime program for your
 
 Claude Code older than 2.1.292 does not know the terminal command above. Use `claude plugin marketplace add spiralhouse/cycletime` and then `claude plugin install cycletime@spiralhouse`.
 
-Works on macOS (Apple and Intel) and on Linux with glibc (x86_64 and arm64), which is nearly every distribution. On Alpine and other systems it needs Java 21 or newer.
+Works on:
+
+- macOS 11 or newer. On Intel Macs there is a limit: the compiler that makes the program, GraalVM Community, has no builds for Intel Macs after 25.0.1. CycleTime itself is still updated there, but the Java runtime inside the program gets no more fixes.
+- Linux with glibc 2.31 or newer (x86_64 and arm64), for example Debian 11 and Ubuntu 20.04.
+
+On Alpine and other systems it needs Java 21 or newer.
 
 ## Use
 
