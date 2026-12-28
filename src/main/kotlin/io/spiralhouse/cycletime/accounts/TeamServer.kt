@@ -65,6 +65,7 @@ class TeamServer(
     val credentials = CredentialService(store)
     val oauth = OAuthService(store, config.mcpResource, fetcher)
 
+    val export = TeamExport(store)
     private val webhook = stripe?.let { StripeWebhook(store, billing, it) }
     private val auth = WebAuth(config, credentials)
 
@@ -140,7 +141,7 @@ class TeamServer(
         signInRoutes(config, identity, accounts, credentials, auth, signInLimit)
         accountRoutes(config, accounts, credentials, auth)
         oauthRoutes(config, oauth, accounts, auth, oauthLimit, registrationLimit)
-        billingRoutes(billing, webhook, TeamExport(store), accounts, auth, gate)
+        billingRoutes(billing, webhook, export, accounts, auth, gate)
     }
 
     private companion object {

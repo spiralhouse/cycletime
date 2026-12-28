@@ -1,5 +1,15 @@
 package io.spiralhouse.cycletime.billing
 
+import io.spiralhouse.cycletime.infrastructure.database.IssueLabelsTable
+import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
+import io.spiralhouse.cycletime.infrastructure.database.ProjectsTable
+import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.transactions.transaction
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -64,6 +74,9 @@ private fun paying(block: suspend Paying.() -> Unit): suspend () -> Unit = {
         }
     }
 }
+
+private const val ISSUES = 250
+private const val ISSUES_LAST = ISSUES - 1
 
 class BillingTest : StringSpec({
 
@@ -286,6 +299,57 @@ class BillingTest : StringSpec({
                 val stranger = browser()
                 stranger.signIn(f, "eve")
                 stranger.get("/teams/${team.id}/export").status shouldBe HttpStatusCode.NotFound
+            }
+        }()
+    }
+
+    "an export holds every row, and a team has one download at a time" {
+        paying {
+            f.web {
+                val web = browser()
+                web.signIn(f, "ann")
+                transaction(f.database) {
+                    ProjectsTable.insert {
+                        it[id] = "p1"
+                        it[name] = "Big"
+                        it[teamId] = team.id
+                        it[createdAt] = f.time.now()
+                        it[updatedAt] = f.time.now()
+                    }
+                    repeat(ISSUES) { n ->
+                        IssuesTable.insert {
+                            it[id] = "i$n"
+                            it[projectId] = "p1"
+                            it[title] = "Issue $n"
+                            it[description] = "a \"quoted\"\nline \\ $n"
+                            it[type] = "story"
+                            it[createdAt] = f.time.now()
+                            it[updatedAt] = f.time.now()
+                        }
+                    }
+                    IssueLabelsTable.insert {
+                        it[issueId] = "i$ISSUES_LAST"
+                        it[label] = "urgent"
+                    }
+                }
+
+                val export = Json.parseToJsonElement(web.get("/teams/${team.id}/export").bodyAsText()).jsonObject
+                export.getValue("projects").jsonArray.size shouldBe 1
+                export.getValue("issues").jsonArray.map {
+                    it.jsonObject.getValue("description").jsonPrimitive.content
+                } shouldContain "a \"quoted\"\nline \\ $ISSUES_LAST"
+                export.getValue("issues").jsonArray.size shouldBe ISSUES
+                export.getValue("dependencies").jsonArray.size shouldBe 0
+                export.getValue("labels").jsonArray.size shouldBe 1
+
+                f.server.export.alone(team.id) {
+                    web.get("/teams/${team.id}/export").status shouldBe HttpStatusCode.TooManyRequests
+                    val stranger = browser()
+                    stranger.signIn(f, "eve")
+                    stranger.get("/teams/${team.id}/export").status shouldBe HttpStatusCode.NotFound
+                } shouldBe true
+                web.get("/teams/${team.id}/export").status shouldBe HttpStatusCode.OK
+                f.server.gate.used shouldBe 0
             }
         }()
     }
