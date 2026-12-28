@@ -211,6 +211,21 @@ class TenantRepositoriesTest : StringSpec({
         a.audit.findAll(100).shouldBeEmpty()
     }
 
+    "another team's newer audit entries do not push a team's own out of a limited list" {
+        val plain = ExposedAuditLogRepository(fixture.time, fixture.database)
+        fun entry(side: Side) = AuditLog.manualPurge("project", side.project.id.value, "someone", fixture.time.now())
+        val older = entry(a).also { plain.create(it) }
+        fixture.time.advance(1.minutes)
+        val newer = entry(a).also { plain.create(it) }
+        fixture.time.advance(1.minutes)
+        repeat(3) { plain.create(entry(b)) }
+
+        a.acting {
+            audit.findAll(2).map { it.id } shouldBe listOf(newer.id, older.id)
+            audit.findAll(1).map { it.id } shouldBe listOf(newer.id)
+        }
+    }
+
     "sessions belong to the team that opened them" {
         val mine = Session.create(a.project.id, fixture.time)
         val theirs = Session.create(b.project.id, fixture.time)

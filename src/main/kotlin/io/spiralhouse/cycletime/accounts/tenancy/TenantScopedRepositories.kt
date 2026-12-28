@@ -174,5 +174,6 @@ class TenantScopedAuditLogRepository(
     override suspend fun create(auditLog: AuditLog) = inner.create(auditLog)
     override suspend fun findByEntityId(entityId: String) = inner.findByEntityId(entityId).visible()
     override suspend fun findById(id: AuditLogId) = listOfNotNull(inner.findById(id)).visible().firstOrNull()
-    override suspend fun findAll(limit: Int) = inner.findAll(limit).visible()
+    // Filtered before limiting, so other teams' entries take none of the caller's places.
+    override suspend fun findAll(limit: Int) = inner.findAll(Int.MAX_VALUE).visible().take(limit)
 }
