@@ -1,6 +1,8 @@
 package io.spiralhouse.cycletime.accounts
 
 import com.sun.management.UnixOperatingSystemMXBean
+import io.ktor.server.request.uri
+import io.ktor.http.encodeURLParameter
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.server.application.Application
@@ -93,12 +95,23 @@ class TeamServer(
         return Authenticated(Principal(user.id, user.displayName, teams, isLocalOwner = false), ambient = true)
     }
 
+    /**
+     * For a browser asking for a dashboard page: sign-in, which leads back there. Someone signed in
+     * already is in no team yet, and would only be asked to sign in again and again.
+     */
+    private suspend fun signInPage(call: ApplicationCall): String {
+        if (auth.current(call) != null) return "/account"
+        val asked = if (call.request.path() == "/") "/dashboard" else call.request.uri
+        return "/sign-in?return_to=${asked.encodeURLParameter()}"
+    }
+
     fun secure(security: Security) {
         val system = ManagementFactory.getOperatingSystemMXBean() as? UnixOperatingSystemMXBean
         config.startWarnings(system?.maxFileDescriptorCount)
             .forEach { LoggerFactory.getLogger(TeamServer::class.java).warn(it) }
         security.addAuthenticator(RequestAuthenticator(::authenticate))
         security.clientAddress = { it.clientAddress(config) }
+        security.signInPage = ::signInPage
         security.challenge = { call ->
             bearerChallenge(config, invalidToken = call.request.headers[HttpHeaders.Authorization] != null)
         }

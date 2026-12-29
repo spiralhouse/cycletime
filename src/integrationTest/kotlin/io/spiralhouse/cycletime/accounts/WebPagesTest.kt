@@ -1,5 +1,7 @@
 package io.spiralhouse.cycletime.accounts
 
+import io.ktor.http.Url
+import io.ktor.client.HttpClient
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -29,6 +31,48 @@ class WebPagesTest : StringSpec({
 
     beforeEach { f = TeamFixture() }
     afterEach { f.close() }
+
+    "a signed-out browser is sent to sign in and then to the page it asked for" {
+        val ann = f.user("ann")
+        f.server.accounts.createTeam(ann.id, "Acme")
+        f.web {
+            val asked = mapOf(
+                "/" to "/dashboard",
+                "/dashboard" to "/dashboard",
+                "/dashboard/projects/p1?filter=a%20b&x=1" to "/dashboard/projects/p1?filter=a%20b&x=1"
+            )
+            for ((address, landing) in asked) {
+                val visitor = browser()
+                val turned = visitor.page(address)
+                turned.status shouldBe HttpStatusCode.Found
+                val signInPage = Url(turned.headers[HttpHeaders.Location]!!)
+                signInPage.encodedPath shouldBe "/sign-in"
+                signInPage.parameters["return_to"] shouldBe landing
+                visitor.signIn(f, "ann", landing).headers[HttpHeaders.Location] shouldBe landing
+            }
+        }
+    }
+
+    "someone signed in who is in no team yet is sent to the account page, not to sign in again" {
+        f.web {
+            val newcomer = browser()
+            newcomer.signIn(f, "cat")
+            val turned = newcomer.page("/dashboard")
+            turned.status shouldBe HttpStatusCode.Found
+            Url(turned.headers[HttpHeaders.Location]!!).encodedPath shouldBe "/account"
+        }
+    }
+
+    "callers that are not browsers are still answered 401" {
+        f.web {
+            for (address in listOf("/", "/dashboard", "/dashboard/projects/p1")) {
+                browser().get(address).status shouldBe HttpStatusCode.Unauthorized
+                browser().get(address) { header(HttpHeaders.Accept, "application/json") }.status shouldBe
+                    HttpStatusCode.Unauthorized
+            }
+            browser().page("/api/probe").status shouldBe HttpStatusCode.Unauthorized
+        }
+    }
 
     "sign in, create a team, invite, join, make a token and leave, all through the pages" {
         f.web {
@@ -174,3 +218,6 @@ private suspend fun io.ktor.client.HttpClient.submitWithOrigin(path: String, csr
     submitForm(path, io.ktor.http.parameters { append("csrf", csrf); append("name", "x") }) {
         header(HttpHeaders.Origin, origin)
     }.status
+
+private suspend fun HttpClient.page(address: String) =
+    get(address) { header(HttpHeaders.Accept, "text/html,application/xhtml+xml,*/*;q=0.8") }
