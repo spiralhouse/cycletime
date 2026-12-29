@@ -4,6 +4,7 @@ import io.ktor.server.application.*
 import io.ktor.server.plugins.callid.*
 import io.ktor.server.plugins.calllogging.*
 import io.ktor.server.request.*
+import io.spiralhouse.cycletime.infrastructure.http.hasUndecodableAddress
 import org.slf4j.LoggerFactory
 import org.slf4j.event.Level
 import java.util.UUID
@@ -59,9 +60,10 @@ object RequestLogging {
             
             // Health checks and open dashboard pages asking for news every few seconds are noise
             filter { call ->
-                call.request.queryParameters["live"] == null &&
-                !call.request.path().startsWith("/health") &&
-                !call.request.path().startsWith("/metrics")
+                !call.hasUndecodableAddress &&
+                    call.request.queryParameters["live"] == null &&
+                    !call.request.path().startsWith("/health") &&
+                    !call.request.path().startsWith("/metrics")
             }
             
             // Custom format for log messages
