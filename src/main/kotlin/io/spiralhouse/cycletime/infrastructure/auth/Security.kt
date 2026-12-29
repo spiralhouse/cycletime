@@ -57,6 +57,9 @@ class Security(val mode: RunMode) {
     /** Host names (without port) a request may be addressed to; null accepts any. */
     var allowedHosts: Set<String>? = null
 
+    /** Where a browser that asks for a page without being signed in is sent. */
+    var signInPage: suspend (ApplicationCall) -> String = { "/login" }
+
     /** The `WWW-Authenticate` value sent with a 401. */
     var challenge: (ApplicationCall) -> String = { "Bearer realm=\"cycletime\"" }
 
@@ -146,7 +149,7 @@ fun Application.installSecurity(security: Security) {
         val signIn = security.authenticate(call)
         if (signIn == null) {
             if (wantsPage(call)) {
-                answerUnlessGone { call.respondRedirect("/login") }
+                answerUnlessGone { call.respondRedirect(security.signInPage(call)) }
             } else {
                 call.response.header(HttpHeaders.WWWAuthenticate, security.challenge(call))
                 call.refuse(HttpStatusCode.Unauthorized, "Authentication required")
