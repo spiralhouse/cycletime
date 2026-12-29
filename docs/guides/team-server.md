@@ -88,10 +88,8 @@ we ship does so.
 - CycleTime gets 768 MB, half of it for the heap. If it runs out it exits and is started again.
   Under the heaviest load we put on it (10,000 tasks, up to 1,000 callers, many of them not reading
   their answers) it peaked at 562 MB; the machine needs room for that and for the proxy.
-- `/health` answers `503` while more than 90 % of the heap is in use, garbage not yet collected
-  included, so after a burst it can do so until Java next collects, on a quiet server perhaps long
-  after. Nothing in this set-up restarts or cuts off the server for that (Docker only marks the
-  container unhealthy); do not let a monitor or proxy of your own do so on this answer alone.
+- `/health` answers `503` while memory is really short: more than 90 % of the old part of the heap
+  was still in use after Java last collected it. Garbage waiting to be collected does not count.
 - CycleTime works on 8 requests of signed-in callers at once, one person on at most half of them;
   `CYCLETIME_CONCURRENT_REQUESTS` changes the number. Further requests wait their turn. One that
   would wait more than 20 seconds, or finds the queue full, is answered `503` before anything is

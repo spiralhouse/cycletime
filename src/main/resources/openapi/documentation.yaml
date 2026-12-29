@@ -88,7 +88,7 @@ paths:
                   mcp: {status: healthy, message: Active, details: {activeSessions: '0'}}
                 timestamp: '2026-01-01T00:00:00Z'
         '503':
-          description: The database cannot be reached
+          description: The database cannot be reached, or memory is really short
           content:
             application/json:
               schema:
