@@ -13,6 +13,8 @@ import io.spiralhouse.cycletime.infrastructure.database.TaskTakeoversTable
 import io.spiralhouse.cycletime.infrastructure.database.WorkspacesTable
 import kotlinx.datetime.Instant
 import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.sql.notExists
+import org.jetbrains.exposed.sql.Expression
 import org.jetbrains.exposed.sql.Op
 import org.jetbrains.exposed.sql.Query
 import org.jetbrains.exposed.sql.SortOrder
@@ -73,10 +75,12 @@ class ExposedAgentStateRepository(
 
     override suspend fun forgetSurplus(newcomer: String): Int = dbQuery {
         deleteSurplusSessions(MAX_SESSIONS, newcomer, Op.TRUE, holders())
+            .also { if (it > 0) forgetTakeoversOfForgotten(Op.TRUE, TaskTakeoversTable.clientSession) }
     }
 
     override suspend fun forgetSilent(before: Instant): Int = dbQuery {
         ClientSessionsTable.deleteWhere { (lastSeenAt less before) and (id notInSubQuery holders()) }
+            .also { forgetTakeoversOfForgotten(Op.TRUE, TaskTakeoversTable.clientSession) }
     }
 
     private fun holders(): Query =
@@ -142,4 +146,15 @@ internal fun deleteSurplusSessions(limit: Int, newcomer: String, scope: Op<Boole
         .orderBy(ClientSessionsTable.lastSeenAt to SortOrder.ASC, ClientSessionsTable.id to SortOrder.ASC)
         .limit(surplus.toInt())
     return ClientSessionsTable.deleteWhere { id inSubQuery silent }
+}
+
+/**
+ * Drops what was noted in [scope] about sessions that are no longer remembered.
+ *
+ * @param rememberedAs the name such a session has in the sessions table
+ */
+internal fun forgetTakeoversOfForgotten(scope: Op<Boolean>, rememberedAs: Expression<String>) {
+    TaskTakeoversTable.deleteWhere {
+        scope and notExists(ClientSessionsTable.selectAll().where { ClientSessionsTable.id eq rememberedAs })
+    }
 }

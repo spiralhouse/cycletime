@@ -6,6 +6,8 @@ import io.ktor.server.response.respondRedirect
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.spiralhouse.cycletime.application.context.RequestContext
+import io.spiralhouse.cycletime.application.context.Principal
 import io.spiralhouse.cycletime.infrastructure.auth.SignedOutEverywhereKey
 import io.spiralhouse.cycletime.accounts.AccountService
 import io.spiralhouse.cycletime.accounts.CredentialService
@@ -15,6 +17,7 @@ import io.spiralhouse.cycletime.infrastructure.auth.AuthenticationException
 import kotlinx.html.a
 import kotlinx.html.p
 import org.slf4j.LoggerFactory
+import kotlinx.coroutines.withContext
 
 fun Route.signInRoutes(
     config: TeamModeConfig,
@@ -86,7 +89,12 @@ fun Route.signInRoutes(
         call.handlingAccountErrors {
             val (signedIn, _) = auth.form(call)
             credentials.signOutEverywhere(signedIn.user.id)
-            call.application.attributes.getOrNull(SignedOutEverywhereKey)?.endSessions(signedIn.user.id)
+            call.application.attributes.getOrNull(SignedOutEverywhereKey)?.let { agentSessions ->
+                // These pages carry no request context, and without one no task of theirs is in sight.
+                val teams = accounts.teamsOf(signedIn.user.id).map { it.team.id }.toSet()
+                val person = Principal(signedIn.user.id, signedIn.user.displayName, teams, isLocalOwner = false)
+                withContext(RequestContext(person)) { agentSessions.endSessions(person.userId) }
+            }
             auth.signOut(call)
             call.seeOther("/sign-in")
         }

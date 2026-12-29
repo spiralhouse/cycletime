@@ -199,7 +199,8 @@ class HolderNamesTest : StringSpec({
             move(ben, BOARD, "in_progress", "todo") shouldContain "APP-1: Ann started it on the dashboard 5 min ago."
             page(ben, TASK) shouldContain "Ann (dashboard)"
 
-            bens.call("session_get_next_task", "project" to "APP") shouldContain "APP-2"
+            val offered = Json.parseToJsonElement(bens.call("session_get_next_task", "project" to "APP")).jsonObject
+            offered["task"]!!.jsonObject.getValue("key").jsonPrimitive.content shouldBe "APP-2"
             agent(ann).call("issue_get_issue", "id" to "APP-2") shouldContain "offered to Ben (Claude Code) just now"
         }
     }
