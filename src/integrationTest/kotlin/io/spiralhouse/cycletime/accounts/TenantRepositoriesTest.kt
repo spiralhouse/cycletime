@@ -18,6 +18,7 @@ import io.spiralhouse.cycletime.accounts.tenancy.TenantScopedSessionRepository
 import io.spiralhouse.cycletime.accounts.tenancy.TenantScopedWorkflowRepository
 import io.spiralhouse.cycletime.application.context.Principal
 import io.spiralhouse.cycletime.application.context.RequestContext
+import io.spiralhouse.cycletime.domain.repositories.Takeover
 import io.spiralhouse.cycletime.domain.repositories.IssueQuery
 import io.spiralhouse.cycletime.domain.entities.AuditLog
 import io.spiralhouse.cycletime.domain.entities.Issue
@@ -316,6 +317,26 @@ class TenantRepositoriesTest : StringSpec({
         shouldThrow<ValidationException> { workflows.softDelete(id) }
         shouldThrow<ValidationException> { workflows.restore(id) }
         shouldThrow<ValidationException> { workflows.purge(id) }
+    }
+
+    "what is noted about a takeover goes with the team's own forgotten sessions only" {
+        val (kept, gone) = "${a.user.id}|~kept" to "${a.user.id}|~gone"
+        val note = Takeover("Claude Code", fixture.time.now())
+        a.acting {
+            state.recordActivity(kept, time.now() + 2.days)
+            state.recordActivity(gone, time.now())
+            state.recordTakeover(story.id, kept, note)
+            state.recordTakeover(story.id, gone, note)
+        }
+        b.acting { state.recordTakeover(story.id, "${b.user.id}|~unrecorded", note) }
+
+        a.acting { state.forgetSilent(time.now() + 1.days) } shouldBe 1
+
+        a.acting {
+            state.takeover(story.id, kept) shouldBe note
+            state.takeover(story.id, gone) shouldBe null
+        }
+        b.acting { state.takeover(story.id, "${b.user.id}|~unrecorded") } shouldBe note
     }
 
     "the holder of a session is named to a teammate only" {

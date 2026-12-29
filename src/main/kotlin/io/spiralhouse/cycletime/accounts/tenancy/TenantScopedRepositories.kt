@@ -23,11 +23,14 @@ import io.spiralhouse.cycletime.domain.valueobjects.SessionKey
 import io.spiralhouse.cycletime.domain.valueobjects.WorkflowId
 import io.spiralhouse.cycletime.application.context.currentRequestContext
 import io.spiralhouse.cycletime.infrastructure.database.ClientSessionsTable
+import io.spiralhouse.cycletime.infrastructure.database.TaskTakeoversTable
 import io.spiralhouse.cycletime.infrastructure.database.IssuesTable
 import io.spiralhouse.cycletime.infrastructure.database.ProjectsTable
 import io.spiralhouse.cycletime.infrastructure.database.SessionStatesTable
 import io.spiralhouse.cycletime.infrastructure.persistence.deleteSurplusSessions
+import io.spiralhouse.cycletime.infrastructure.persistence.forgetTakeoversOfForgotten
 import kotlinx.datetime.Instant
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.inSubQuery
 import org.jetbrains.exposed.sql.Op
 import org.jetbrains.exposed.sql.Query
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
@@ -157,6 +160,7 @@ class TenantScopedAgentStateRepository(
         tenancy.tx {
             val own = ClientSessionsTable.id like "$team/${newcomer.substringBefore('|')}|%"
             deleteSurplusSessions(MAX_SESSIONS_PER_PERSON, "$team/$newcomer", own, holdersIn(team))
+                .also { if (it > 0) forgetTakeoversIn(team) }
         }
     }
 
@@ -174,7 +178,7 @@ class TenantScopedAgentStateRepository(
         tenancy.tx {
             ClientSessionsTable.deleteWhere {
                 (id like "$team/%") and (lastSeenAt less before) and (id notInSubQuery holdersIn(team))
-            }
+            }.also { forgetTakeoversIn(team) }
         }
     }
 
@@ -188,6 +192,12 @@ class TenantScopedAgentStateRepository(
     override suspend fun takeover(issue: IssueId, session: String): Takeover? = inner.takeover(issue, session)
 
     override suspend fun forgetTakeover(issue: IssueId, session: String) = inner.forgetTakeover(issue, session)
+
+    private fun forgetTakeoversIn(team: String) = forgetTakeoversOfForgotten(
+        TaskTakeoversTable.issueId inSubQuery
+            IssuesTable.innerJoin(ProjectsTable).select(IssuesTable.id).where { ProjectsTable.teamId eq team },
+        concat(stringLiteral("$team/"), TaskTakeoversTable.clientSession)
+    )
 
     private fun holdersIn(team: String): Query = IssuesTable.innerJoin(ProjectsTable)
         .select(concat(stringLiteral("$team/"), IssuesTable.claimedBy))

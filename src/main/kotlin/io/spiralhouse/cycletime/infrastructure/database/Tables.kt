@@ -3,6 +3,7 @@ package io.spiralhouse.cycletime.infrastructure.database
 import io.spiralhouse.cycletime.accounts.ACCOUNT_TABLES
 import io.spiralhouse.cycletime.billing.BILLING_TABLES
 import io.spiralhouse.cycletime.settings.SettingsTable
+import org.jetbrains.exposed.sql.ReferenceOption
 import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.dao.id.IdTable
 import org.jetbrains.exposed.sql.Column
@@ -170,7 +171,7 @@ object ClientSessionsTable : Table("client_sessions") {
 
 /** Which session a task was taken from by another one of the same person. */
 object TaskTakeoversTable : Table("task_takeovers") {
-    val issueId = varchar("issue_id", 100)
+    val issueId = varchar("issue_id", 100).references(IssuesTable.id, onDelete = ReferenceOption.CASCADE)
     val clientSession = varchar("client_session", 200)
     val program = varchar("program", 100).nullable()
     val takenAt = timestamp("taken_at")
@@ -205,7 +206,6 @@ object TableRegistry {
         AuditLogsTable,
         WorkspacesTable,
         ClientSessionsTable,
-        TaskTakeoversTable,
         SettingsTable,
 
         // Tables with dependencies on ProjectsTable
@@ -214,7 +214,8 @@ object TableRegistry {
 
         // Tables with dependencies on IssuesTable
         IssueDependenciesTable, // References IssuesTable
-        IssueLabelsTable        // References IssuesTable
+        IssueLabelsTable,       // References IssuesTable
+        TaskTakeoversTable      // References IssuesTable
     ) + ACCOUNT_TABLES + BILLING_TABLES
 
     /**

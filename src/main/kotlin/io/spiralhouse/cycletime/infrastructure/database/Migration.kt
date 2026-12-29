@@ -37,7 +37,8 @@ object Migrations {
             exec(
                 "CREATE TABLE IF NOT EXISTS task_takeovers (issue_id VARCHAR(100) NOT NULL, " +
                     "client_session VARCHAR(200) NOT NULL, program VARCHAR(100), taken_at TIMESTAMP NOT NULL, " +
-                    "PRIMARY KEY (issue_id, client_session))"
+                    "PRIMARY KEY (issue_id, client_session), " +
+                    "FOREIGN KEY (issue_id) REFERENCES issues(id) ON DELETE CASCADE)"
             )
         }
     )
