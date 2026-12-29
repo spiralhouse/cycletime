@@ -3,8 +3,10 @@
 probe HOST SECONDS TOKEN   once a second, GET /health and a signed-in tool call over https
 hold HOST PORT COUNT SECONDS [plain]
                            keeps COUNT half-sent connections open, replacing those the server drops
-office HOST SECONDS TOKEN  50 people behind one address, each with 7 open connections, at work;
-                           person n signs in with TOKEN followed by n
+office HOST SECONDS TOKEN [PEOPLE [ARRIVING]]
+                           50 people behind one address, each with 7 open connections, at work;
+                           person n signs in with TOKEN followed by n. Their sessions arrive
+                           over ARRIVING seconds (30).
 limit HOST LIMIT TOKEN     what a caller gets with more than LIMIT connections open, and far more
 uploads HOST COUNT SECONDS TOKEN
                            opens as many signed-in requests whose body trickles in as it can, up to
@@ -117,15 +119,16 @@ def connect(host, port=443):
     return asyncio.wait_for(asyncio.open_connection(host, port, ssl=CONTEXT, server_hostname=NAME), 10)
 
 
-async def office(host, seconds, token):
+async def office(host, seconds, token, people=50, arriving=30.0):
     # A busy moment: each person's five agent sessions have a call under way at once, one connection
     # each, and the browser holds two.
-    people, sessions, each = 50, 5, 1
+    sessions, each = 5, 1
     browser = 2
     end = time.monotonic() + seconds
     counts = {"requests": 0, "open": 0, "most": 0}
     failures = collections.Counter()
     slowest = [0.0]
+    times = []
 
     def post(person, session, method, params):
         body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
@@ -147,7 +150,8 @@ async def office(host, seconds, token):
                 status, _ = await asyncio.wait_for(read_answer(reader), 10)
                 if status != 200:
                     failures[status] += 1
-                slowest[0] = max(slowest[0], time.monotonic() - started)
+                times.append(time.monotonic() - started)
+                slowest[0] = max(slowest[0], times[-1])
                 counts["requests"] += 1
                 await asyncio.sleep(8)  # inside the proxy's 10 s keep-alive
             except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError) as error:
@@ -160,7 +164,8 @@ async def office(host, seconds, token):
                 await asyncio.sleep(1)
 
     async def agent(person, number):
-        await asyncio.sleep((person * sessions + number) % 250 / 250 * 30)  # arriving over 30 s
+        total = people * sessions
+        await asyncio.sleep((person * sessions + number) % total / total * arriving)
         hello = post(person, None, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                                   "clientInfo": {"name": "proof", "version": "1"}})
         reader, writer = await connect(host)
@@ -185,7 +190,8 @@ async def office(host, seconds, token):
         *(agent(person, number) for person in range(1, people + 1) for number in range(sessions)),
         *(tab(n) for n in range(people * browser)))
     print(f"  office: {people} people, {counts['most']} connections open at once, "
-          f"{counts['requests']} requests, {sum(failures.values())} failed, slowest {slowest[0]:.2f}s" +
+          f"{counts['requests']} requests, {sum(failures.values())} failed, "
+          f"95 % within {sorted(times)[int(len(times) * 0.95)] if times else 0:.2f}s, slowest {slowest[0]:.2f}s" +
           (f" {dict(failures)}" if failures else ""))
     sys.exit(0 if not failures and counts["most"] == people * (sessions * each + browser) else 1)
 
@@ -296,7 +302,8 @@ async def spoof(host):
 
 
 if sys.argv[1] == "office":
-    asyncio.run(office(sys.argv[2], float(sys.argv[3]), sys.argv[4]))
+    asyncio.run(office(sys.argv[2], float(sys.argv[3]), sys.argv[4], *map(int, sys.argv[5:6]),
+                       *map(float, sys.argv[6:7])))
 elif sys.argv[1] == "uploads":
     asyncio.run(uploads(sys.argv[2], int(sys.argv[3]), float(sys.argv[4]), sys.argv[5]))
 elif sys.argv[1] == "limit":

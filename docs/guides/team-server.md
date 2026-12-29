@@ -212,6 +212,8 @@ repository, and have your service manager restart the server when it exits.
 
   Then run `/mcp` in Claude Code and authenticate. The browser asks which team the agent may use.
   An agent stays signed in for 90 days, or until it has been idle for 30, then asks again.
+- Another MCP client has to speak protocol version 2025-06-18, or accept it from the server, which
+  offers no other.
 - A closed or reconnected Claude Code does not lock you out of a task it had started: your next
   session is told to start it again, and that moves it over. Teammates are refused while it is held
   ([who holds a task](../reference/next-task.md#who-holds-a-task)).
