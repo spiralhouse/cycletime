@@ -35,6 +35,7 @@ import io.spiralhouse.cycletime.module
 import java.nio.file.Files
 import java.util.UUID
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -126,8 +127,19 @@ private class SharedTeam(private val builder: ApplicationTestBuilder) {
         return session
     }
 
-    suspend fun next(token: String, session: String): String =
-        tool(token, "session_get_next_task", """{"project":"SW"}""", mapOf("Mcp-Session-Id" to session))
+    suspend fun next(token: String, session: String): JsonObject =
+        answer(token, session, "session_get_next_task", """{"project":"SW"}""")
+
+    suspend fun answer(token: String, session: String, name: String, arguments: String): JsonObject =
+        Json.parseToJsonElement(tool(token, name, arguments, mapOf("Mcp-Session-Id" to session))).jsonObject
+
+    /** The sessions written down in the database under this id. */
+    fun stored(session: String): Int = transaction(database) {
+        exec("SELECT COUNT(*) FROM session_states WHERE session_key = '$session'") { rows ->
+            rows.next()
+            rows.getInt(1)
+        }!!
+    }
 
     suspend fun aliceSignsOutEverywhere() {
         val browser = builder.createClient {
@@ -191,6 +203,20 @@ class ClaimOwnershipTest : StringSpec({
         }
     }
 
+    "a person can still end their own MCP session, when that is what holds the claim" {
+        testApplication {
+            val team = SharedTeam(this).apply { start() }
+            val headers = mapOf("Mcp-Session-Id" to team.hello(team.alice))
+            team.aliceClaims(headers)
+
+            team.post(
+                team.alice, "/mcp", """{"jsonrpc":"2.0","id":2,"method":"notifications/cycletime/session_end"}""", headers
+            )
+
+            team.claim() shouldBe null
+        }
+    }
+
     "a person can still end their own" {
         testApplication {
             val team = SharedTeam(this).apply { start() }
@@ -213,10 +239,10 @@ class ClaimOwnershipTest : StringSpec({
             val latest = team.hello(team.alice)
 
             team.knows(team.alice, old) shouldBe false
-            team.next(team.bob, team.hello(team.bob)) shouldContain "\"task\":{\"key\":\"SW-2\""
-            val offered = team.next(team.alice, latest)
-            offered shouldContain "\"task\":{\"key\":\"SW-1\""
-            offered shouldContain "interrupted"
+            team.next(team.bob, team.hello(team.bob)).offered() shouldBe "SW-2"
+            val again = team.next(team.alice, latest)
+            again.offered() shouldBe "SW-1"
+            again.text("why").shouldNotBeNull() shouldContain "interrupted"
         }
     }
 
@@ -224,12 +250,14 @@ class ClaimOwnershipTest : StringSpec({
         testApplication {
             val team = SharedTeam(this).apply { start() }
             val old = team.aliceStarts()
+            team.stored(old) shouldBe 1
 
             team.aliceSignsOutEverywhere()
 
             team.knows(team.alice, old) shouldBe false
-            team.next(team.bob, team.hello(team.bob)) shouldContain "\"task\":{\"key\":\"SW-2\""
-            team.next(team.alice, team.hello(team.alice)) shouldContain "\"task\":{\"key\":\"SW-1\""
+            team.stored(old) shouldBe 0
+            team.next(team.bob, team.hello(team.bob)).offered() shouldBe "SW-2"
+            team.next(team.alice, team.hello(team.alice)).offered() shouldBe "SW-1"
         }
     }
 
@@ -238,13 +266,20 @@ class ClaimOwnershipTest : StringSpec({
             val team = SharedTeam(this).apply { start() }
             val old = team.aliceStarts()
             val latest = team.hello(team.alice)
-            val headers = mapOf("Mcp-Session-Id" to latest)
+            val first = """{"id":"SW-1"}"""
 
-            team.next(team.alice, latest) shouldContain "\"resume\":"
-            team.tool(team.alice, "issue_start_issue", """{"id":"SW-1"}""", headers) shouldContain "takenOver"
-            team.tool(team.alice, "issue_complete_issue", """{"id":"SW-1"}""", headers) shouldContain "\"done\""
-            team.tool(team.alice, "issue_complete_issue", """{"id":"SW-1"}""", mapOf("Mcp-Session-Id" to old))
+            val told = team.next(team.alice, latest)
+            told.offered() shouldBe "SW-2"
+            told.text("resume").shouldNotBeNull() shouldContain "SW-1"
+            team.answer(team.alice, latest, "issue_start_issue", first).text("takenOver").shouldNotBeNull()
+            team.answer(team.alice, latest, "issue_complete_issue", first).text("done") shouldBe "SW-1"
+            team.tool(team.alice, "issue_complete_issue", first, mapOf("Mcp-Session-Id" to old))
                 .shouldContain("took it over")
         }
     }
 })
+
+private fun JsonObject.text(field: String): String? = get(field)?.jsonPrimitive?.content
+
+/** The key of the task that the answer says to do next. */
+private fun JsonObject.offered(): String? = get("task")?.jsonObject?.text("key")
