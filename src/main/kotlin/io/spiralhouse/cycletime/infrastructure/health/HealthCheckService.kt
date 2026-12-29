@@ -9,6 +9,8 @@ import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
 import org.jetbrains.exposed.exceptions.ExposedSQLException
 import org.jetbrains.exposed.sql.transactions.transaction
+import java.lang.management.ManagementFactory
+import java.lang.management.MemoryType
 import java.sql.ResultSet
 import java.sql.SQLException
 import kotlin.time.measureTimedValue
@@ -71,6 +73,9 @@ class HealthCheckService(
         // Memory thresholds
         private const val MEMORY_DEGRADED_THRESHOLD = 0.70 // 70%
         private const val MEMORY_UNHEALTHY_THRESHOLD = 0.90 // 90%
+
+        // "Tenured Gen", "G1 Old Gen", "old generation space" (native image)
+        private val OLD_GENERATION_NAMES = listOf("tenured", "old")
 
         // Database thresholds
         private const val DB_DEGRADED_LATENCY_MS = 100L
@@ -176,11 +181,9 @@ class HealthCheckService(
 
         val heapUsedMB = usedMemory / (1024 * 1024)
         val heapMaxMB = maxMemory / (1024 * 1024)
-        val usagePercent = if (maxMemory > 0) {
-            (usedMemory.toDouble() / maxMemory.toDouble())
-        } else {
-            0.0
-        }
+        // Not what is in use now: that counts garbage, which can fill a healthy server's heap
+        // until Java next has a reason to collect it
+        val usagePercent = fullnessAfterCollection(maxMemory)
 
         val status = when {
             usagePercent > MEMORY_UNHEALTHY_THRESHOLD -> HealthStatus.UNHEALTHY
@@ -203,6 +206,19 @@ class HealthCheckService(
                 "usagePercent" to (usagePercent * 100).toInt()
             )
         )
+    }
+
+    /**
+     * How full the old generation, where all that lasts ends up, was after it was last collected;
+     * zero before that. A collector without generations is judged on the whole heap. Nothing is
+     * collected for the asking.
+     */
+    private fun fullnessAfterCollection(maxHeap: Long): Double {
+        val heap = ManagementFactory.getMemoryPoolMXBeans().filter { it.type == MemoryType.HEAP }
+        val old = heap.filter { pool -> OLD_GENERATION_NAMES.any { pool.name.contains(it, ignoreCase = true) } }
+        // The native program's pools have no maximum of their own
+        val limit = old.singleOrNull()?.collectionUsage?.max?.takeIf { it > 0 } ?: maxHeap
+        return old.ifEmpty { heap }.sumOf { it.collectionUsage?.used ?: 0 }.toDouble() / limit
     }
 
     /**

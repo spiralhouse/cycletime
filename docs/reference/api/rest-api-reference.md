@@ -67,6 +67,9 @@ Says whether the server works. It is the one call that needs no token; without o
 }
 ```
 
+`heapUsedMB` is what is occupied now, garbage included. `usagePercent`, which decides the memory
+status, is how full the old part of the heap was after Java last collected it.
+
 ### API Discovery
 ```http
 GET /api/v1
