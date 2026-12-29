@@ -37,8 +37,15 @@ object Migrations {
             exec(
                 "CREATE TABLE IF NOT EXISTS task_takeovers (issue_id VARCHAR(100) NOT NULL, " +
                     "client_session VARCHAR(200) NOT NULL, program VARCHAR(100), taken_at TIMESTAMP NOT NULL, " +
-                    "PRIMARY KEY (issue_id, client_session), " +
-                    "FOREIGN KEY (issue_id) REFERENCES issues(id) ON DELETE CASCADE)"
+                    "PRIMARY KEY (issue_id, client_session))"
+            )
+        },
+        // A migration that has gone out in a build is never changed, only followed by another.
+        Migration(55, "takeover notes go with their task") {
+            exec("DELETE FROM task_takeovers WHERE issue_id NOT IN (SELECT id FROM issues)")
+            exec(
+                "ALTER TABLE task_takeovers ADD CONSTRAINT IF NOT EXISTS fk_task_takeovers_issue_id__id " +
+                    "FOREIGN KEY (issue_id) REFERENCES issues(id) ON DELETE CASCADE"
             )
         }
     )

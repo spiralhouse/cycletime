@@ -100,7 +100,9 @@ Test files are under `src/integrationTest/kotlin/io/spiralhouse/cycletime/`.
   and 1.9 s. We ship 768 MB, because 83 % leaves too little room.
 - MCP sessions are limited per signed-in person: 120 new a minute and 100 held, 10,000 held on the
   server. Past a limit the one idle longest is ended, from whoever holds most, and nobody is
-  refused. The count is kept in memory and starts again with the server.
+  refused. The count is kept in memory and starts again with the server. When a full server ends the
+  session of somebody who shares no team with the caller, its stored row stays and so does its hold
+  on tasks, which lapses as usual; after a restart that session is accepted again from its owner.
 - A request with two `Transfer-Encoding` header lines, the first of them `chunked`, is read as
   chunked and its connection stays open: the server's engine looks only at the first line. (With
   `Content-Length` beside `Transfer-Encoding` it is refused.) Behind the shipped HAProxy no such

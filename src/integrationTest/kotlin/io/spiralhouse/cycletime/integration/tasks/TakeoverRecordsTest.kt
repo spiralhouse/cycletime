@@ -1,18 +1,24 @@
 package io.spiralhouse.cycletime.integration.tasks
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.spiralhouse.cycletime.application.context.Principal
 import io.spiralhouse.cycletime.application.context.plainSessionName
 import io.spiralhouse.cycletime.infrastructure.database.DatabaseBackups
+import io.spiralhouse.cycletime.infrastructure.database.MigrationRunner
+import io.spiralhouse.cycletime.infrastructure.database.Migrations
 import io.spiralhouse.cycletime.infrastructure.database.TaskTakeoversTable
+import java.nio.file.Files
+import java.util.UUID
+import kotlin.time.Duration.Companion.days
 import org.h2.jdbcx.JdbcDataSource
+import org.jetbrains.exposed.exceptions.ExposedSQLException
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.statements.StatementType
 import org.jetbrains.exposed.sql.transactions.transaction
-import java.nio.file.Files
-import kotlin.time.Duration.Companion.days
 
 /** What is noted about a task moved between sessions goes with the session and with the task. */
 class TakeoverRecordsTest : StringSpec({
@@ -55,6 +61,26 @@ class TakeoverRecordsTest : StringSpec({
         h.issues.purge(id)
 
         records() shouldBe 0
+    }
+
+    "a database that already had the notes gets the key, without the notes left behind" {
+        val old = Database.connect(
+            "jdbc:h2:mem:shipped-${UUID.randomUUID()};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+            driver = "org.h2.Driver"
+        )
+        MigrationRunner(old, Migrations.ALL.filter { it.version <= 54 }).migrate()
+        fun orphan() = transaction(old) {
+            exec(
+                "INSERT INTO task_takeovers (issue_id, client_session, taken_at) " +
+                    "VALUES ('purged', 's', CURRENT_TIMESTAMP)"
+            )
+        }
+        orphan()
+
+        MigrationRunner(old).migrate() shouldContain 55
+
+        records(old) shouldBe 0
+        shouldThrow<ExposedSQLException> { orphan() }
     }
 
     "a backup carries it" {
