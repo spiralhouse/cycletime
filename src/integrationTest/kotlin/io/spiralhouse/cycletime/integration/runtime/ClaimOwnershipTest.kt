@@ -213,9 +213,9 @@ class ClaimOwnershipTest : StringSpec({
             val latest = team.hello(team.alice)
 
             team.knows(team.alice, old) shouldBe false
-            team.next(team.bob, team.hello(team.bob)) shouldContain "\"key\":\"SW-2\""
+            team.next(team.bob, team.hello(team.bob)) shouldContain "\"task\":{\"key\":\"SW-2\""
             val offered = team.next(team.alice, latest)
-            offered shouldContain "\"key\":\"SW-1\""
+            offered shouldContain "\"task\":{\"key\":\"SW-1\""
             offered shouldContain "interrupted"
         }
     }
@@ -228,8 +228,8 @@ class ClaimOwnershipTest : StringSpec({
             team.aliceSignsOutEverywhere()
 
             team.knows(team.alice, old) shouldBe false
-            team.next(team.bob, team.hello(team.bob)) shouldContain "\"key\":\"SW-2\""
-            team.next(team.alice, team.hello(team.alice)) shouldContain "\"key\":\"SW-1\""
+            team.next(team.bob, team.hello(team.bob)) shouldContain "\"task\":{\"key\":\"SW-2\""
+            team.next(team.alice, team.hello(team.alice)) shouldContain "\"task\":{\"key\":\"SW-1\""
         }
     }
 
@@ -240,7 +240,7 @@ class ClaimOwnershipTest : StringSpec({
             val latest = team.hello(team.alice)
             val headers = mapOf("Mcp-Session-Id" to latest)
 
-            team.next(team.alice, latest) shouldContain "issue_start_issue"
+            team.next(team.alice, latest) shouldContain "\"resume\":"
             team.tool(team.alice, "issue_start_issue", """{"id":"SW-1"}""", headers) shouldContain "takenOver"
             team.tool(team.alice, "issue_complete_issue", """{"id":"SW-1"}""", headers) shouldContain "\"done\""
             team.tool(team.alice, "issue_complete_issue", """{"id":"SW-1"}""", mapOf("Mcp-Session-Id" to old))
